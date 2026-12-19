@@ -62,12 +62,20 @@ object OkHttpProvider {
             .build()
     }
 
-    // Variant for third-party hosts (GitHub releases): no cookies, so the
-    // dashboard session can never be sent to another host.
+    // Variant for third-party hosts (GitHub releases): fresh client with default
+    // system trust (no user CAs, no mTLS, no server headers, no cookies, no SSL
+    // downgrade redirects) so the dashboard session and trust overrides never
+    // reach GitHub or APK downloads.
     val external: OkHttpClient by lazy {
-        base
-            .newBuilder()
+        OkHttpClient
+            .Builder()
             .cookieJar(okhttp3.CookieJar.NO_COOKIES)
+            .connectionPool(connectionPool)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(true)
             .build()
     }
 
