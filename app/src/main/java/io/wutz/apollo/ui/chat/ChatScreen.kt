@@ -95,6 +95,7 @@ import io.wutz.apollo.HistoryScreen
 import io.wutz.apollo.LogsScreen
 import io.wutz.apollo.NavigationController
 import io.wutz.apollo.R
+import io.wutz.apollo.applock.LocalAppLocked
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.Attachment
 import io.wutz.apollo.data.model.AttachmentSource
@@ -438,12 +439,13 @@ fun ChatScreen(
             onPermissionDenied = { scrollScope.launch { snackbarHostState.showSnackbar(voicePermissionDeniedMsg) } },
             launchExternalActivity = launchExternalActivity,
         )
-    // Voice launcher shortcut: start the conversation once its new chat exists and the socket is up.
+    // Voice launcher shortcut: start the conversation once unlocked, its new chat exists and the socket is up.
+    val appLocked = LocalAppLocked.current
     val pendingVoiceStart = NavigationController.pendingVoiceStart
     val pendingNewChat = NavigationController.pendingNewChatNavigation
-    LaunchedEffect(pendingVoiceStart, pendingNewChat, state.connectionStatus) {
+    LaunchedEffect(appLocked, pendingVoiceStart, pendingNewChat, state.connectionStatus) {
         val connected = state.connectionStatus == ConnectionStatus.CONNECTED
-        if (pendingVoiceStart != null && pendingNewChat == null && connected) {
+        if (!appLocked && pendingVoiceStart != null && pendingNewChat == null && connected) {
             NavigationController.consumePendingVoiceStart()
             startVoiceConversation()
         }
@@ -1058,166 +1060,170 @@ fun ChatScreen(
             }
         }
 
-        ChatTimelineSheet(
-            state = timelineState,
-            onDismiss = viewModel::closeTimeline,
-            onJump = viewModel::jumpToTimelineEntry,
-            onLoadMore = viewModel::loadMoreTimeline,
-            onRetry = viewModel::retryTimeline,
-        )
-
-        if (showReloginDialog) {
-            ReloginDialog(
-                onDismiss = { showReloginDialog = false },
-                onRelogin = { username, password, onResult ->
-                    viewModel.relogin(username, password, onResult)
-                },
+        if (!appLocked) {
+            ChatTimelineSheet(
+                state = timelineState,
+                onDismiss = viewModel::closeTimeline,
+                onJump = viewModel::jumpToTimelineEntry,
+                onLoadMore = viewModel::loadMoreTimeline,
+                onRetry = viewModel::retryTimeline,
             )
-        }
 
-        // /update from chat (issue #862): confirm, then the shared progress
-        // popup tracks the background update (live log tail + final state).
-        if (state.updateConfirmOpen) {
-            AlertDialog(
-                onDismissRequest = viewModel::closeUpdateConfirm,
-                title = { Text(stringResource(R.string.system_update_confirm_title)) },
-                text = { Text(stringResource(R.string.system_update_confirm_desc)) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        viewModel.closeUpdateConfirm()
-                        viewModel.applyUpdate()
-                    }) {
-                        Text(stringResource(R.string.system_confirm_update_now))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = viewModel::closeUpdateConfirm) {
-                        Text(stringResource(R.string.system_confirm_cancel))
-                    }
-                },
-            )
-        }
-        ActionProgressDialog(
-            controller = viewModel.actionProgress,
-            title = stringResource(R.string.system_update_progress_title),
-        )
+            if (showReloginDialog) {
+                ReloginDialog(
+                    onDismiss = { showReloginDialog = false },
+                    onRelogin = { username, password, onResult ->
+                        viewModel.relogin(username, password, onResult)
+                    },
+                )
+            }
 
-        // In-session model picker (issue #589) — opens on "/model".
-        if (state.showModelPicker) {
-            ModelPickerDialog(
-                providers = state.modelPickerProviders,
-                title = stringResource(R.string.chat_switch_model_title),
-                isLoading = state.modelPickerLoading && state.modelPickerProviders.isEmpty(),
-                pinnedModels = state.modelPickerPinned,
-                onPinToggle = { provider, model -> viewModel.togglePinModel(provider, model) },
-                onSelect = { provider, model ->
-                    viewModel.sendSlashModel(provider, model)
-                },
-                onDismiss = { viewModel.closeModelPicker() },
-            )
-        }
-
-        // Expensive / Data-policy model confirmation dialog (issue #589 follow-up)
-        if (state.modelSwitchConfirmMessage != null) {
-            AlertDialog(
-                onDismissRequest = { viewModel.dismissModelSwitchConfirm() },
-                title = { Text(stringResource(R.string.model_expensive_title)) },
-                text = { Text(state.modelSwitchConfirmMessage!!.asString()) },
-                confirmButton = {
-                    Button(onClick = { viewModel.confirmModelSwitchExpensive() }) {
-                        Text(stringResource(R.string.model_confirm_continue))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { viewModel.dismissModelSwitchConfirm() }) {
-                        Text(stringResource(R.string.common_cancel))
-                    }
-                },
-            )
-        }
-
-        if (showContextSheet && state.contextBreakdown != null) {
-            ContextDetailSheet(
-                breakdown = state.contextBreakdown!!,
-                usedTokens = state.usedContextTokens,
-                fullTokens = state.fullContextTokens,
-                onDismiss = { showContextSheet = false },
-            )
-        }
-
-        if (showSubagentInspectionSheet) {
-            SubagentInspectionSheet(
-                indicators = state.subagentIndicators,
-                todos = state.todos,
-                processes = state.backgroundProcesses,
-                killingProcessId = state.killingProcessId,
-                onKillProcess = { id -> viewModel.killBackgroundProcess(id) },
-                inspectingSubagentId = state.inspectingSubagentId,
-                subagentTranscript = state.subagentTranscript,
-                onToggleTranscript = { subagentId -> viewModel.toggleSubagentTranscript(subagentId) },
-                onRetryTranscript = { viewModel.retrySubagentTranscript() },
-                onSteerSubagent = { indicator, msg -> viewModel.steerSubagent(indicator, msg) },
-                onStopSubagent = { indicator -> viewModel.stopSubagent(indicator) },
-                onDismiss = {
-                    showSubagentInspectionSheet = false
-                    viewModel.closeSubagentTranscript()
-                },
-            )
-        }
-
-        state.btwState?.let { btw ->
-            SideQuestionSheet(
-                state = btw,
-                onDismiss = { viewModel.dismissBtw() },
-            )
-        }
-
-        viewingImage?.let { image ->
-            MediaViewerDialog(
-                mediaUri = image.model,
-                onDismissRequest = { viewingImage = null },
-                title = image.name.ifBlank { null },
-                mimeType = image.mimeType,
-            )
-        }
-
-        // A display card (Hermes v0.22.0) steps aside while Session Integrations is open, then returns for Continue.
-        val connectionDisplayCovered = connectionOperationState.operation?.display != null && connectorsState.isVisible
-        if (connectionOperationState.operation != null && !connectionDisplayCovered) {
-            ConnectionSetupSheet(
-                state = connectionOperationState,
-                onRespond = viewModel::respondToConnection,
-                onContinue = viewModel::continueConnectionOperation,
-                onOpenBrowser = { operationId, url ->
-                    if (ConnectorUrlValidator.isValidHttpsUrl(url)) {
-                        try {
-                            launchExternalActivity {
-                                viewModel.connectionBrowserLaunched(operationId)
-                                val intent =
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    }
-                                context.startActivity(intent)
-                            }
-                        } catch (_: Exception) {
-                            viewModel.connectionBrowserLaunchFailed()
-                            scrollScope.launch { snackbarHostState.showSnackbar(browserLaunchError) }
+            // /update from chat (issue #862): confirm, then the shared progress
+            // popup tracks the background update (live log tail + final state).
+            if (state.updateConfirmOpen) {
+                AlertDialog(
+                    onDismissRequest = viewModel::closeUpdateConfirm,
+                    title = { Text(stringResource(R.string.system_update_confirm_title)) },
+                    text = { Text(stringResource(R.string.system_update_confirm_desc)) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            viewModel.closeUpdateConfirm()
+                            viewModel.applyUpdate()
+                        }) {
+                            Text(stringResource(R.string.system_confirm_update_now))
                         }
-                    }
-                },
-                onDismiss = viewModel::continueConnectionOperation,
-                onOpenConnectors = connectorsViewModel::show,
+                    },
+                    dismissButton = {
+                        TextButton(onClick = viewModel::closeUpdateConfirm) {
+                            Text(stringResource(R.string.system_confirm_cancel))
+                        }
+                    },
+                )
+            }
+            ActionProgressDialog(
+                controller = viewModel.actionProgress,
+                title = stringResource(R.string.system_update_progress_title),
+            )
+
+            // In-session model picker (issue #589) — opens on "/model".
+            if (state.showModelPicker) {
+                ModelPickerDialog(
+                    providers = state.modelPickerProviders,
+                    title = stringResource(R.string.chat_switch_model_title),
+                    isLoading = state.modelPickerLoading && state.modelPickerProviders.isEmpty(),
+                    pinnedModels = state.modelPickerPinned,
+                    onPinToggle = { provider, model -> viewModel.togglePinModel(provider, model) },
+                    onSelect = { provider, model ->
+                        viewModel.sendSlashModel(provider, model)
+                    },
+                    onDismiss = { viewModel.closeModelPicker() },
+                )
+            }
+
+            // Expensive / Data-policy model confirmation dialog (issue #589 follow-up)
+            if (state.modelSwitchConfirmMessage != null) {
+                AlertDialog(
+                    onDismissRequest = { viewModel.dismissModelSwitchConfirm() },
+                    title = { Text(stringResource(R.string.model_expensive_title)) },
+                    text = { Text(state.modelSwitchConfirmMessage!!.asString()) },
+                    confirmButton = {
+                        Button(onClick = { viewModel.confirmModelSwitchExpensive() }) {
+                            Text(stringResource(R.string.model_confirm_continue))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { viewModel.dismissModelSwitchConfirm() }) {
+                            Text(stringResource(R.string.common_cancel))
+                        }
+                    },
+                )
+            }
+
+            if (showContextSheet && state.contextBreakdown != null) {
+                ContextDetailSheet(
+                    breakdown = state.contextBreakdown!!,
+                    usedTokens = state.usedContextTokens,
+                    fullTokens = state.fullContextTokens,
+                    onDismiss = { showContextSheet = false },
+                )
+            }
+
+            if (showSubagentInspectionSheet) {
+                SubagentInspectionSheet(
+                    indicators = state.subagentIndicators,
+                    todos = state.todos,
+                    processes = state.backgroundProcesses,
+                    killingProcessId = state.killingProcessId,
+                    onKillProcess = { id -> viewModel.killBackgroundProcess(id) },
+                    inspectingSubagentId = state.inspectingSubagentId,
+                    subagentTranscript = state.subagentTranscript,
+                    onToggleTranscript = { subagentId -> viewModel.toggleSubagentTranscript(subagentId) },
+                    onRetryTranscript = { viewModel.retrySubagentTranscript() },
+                    onSteerSubagent = { indicator, msg -> viewModel.steerSubagent(indicator, msg) },
+                    onStopSubagent = { indicator -> viewModel.stopSubagent(indicator) },
+                    onDismiss = {
+                        showSubagentInspectionSheet = false
+                        viewModel.closeSubagentTranscript()
+                    },
+                )
+            }
+
+            state.btwState?.let { btw ->
+                SideQuestionSheet(
+                    state = btw,
+                    onDismiss = { viewModel.dismissBtw() },
+                )
+            }
+
+            viewingImage?.let { image ->
+                MediaViewerDialog(
+                    mediaUri = image.model,
+                    onDismissRequest = { viewingImage = null },
+                    title = image.name.ifBlank { null },
+                    mimeType = image.mimeType,
+                    allowLocalFiles = image.allowLocalFiles,
+                )
+            }
+
+            // A display card (Hermes v0.22.0) steps aside while Session Integrations is open, then returns for Continue.
+            val connectionDisplayCovered =
+                connectionOperationState.operation?.display != null && connectorsState.isVisible
+            if (connectionOperationState.operation != null && !connectionDisplayCovered) {
+                ConnectionSetupSheet(
+                    state = connectionOperationState,
+                    onRespond = viewModel::respondToConnection,
+                    onContinue = viewModel::continueConnectionOperation,
+                    onOpenBrowser = { operationId, url ->
+                        if (ConnectorUrlValidator.isValidHttpsUrl(url)) {
+                            try {
+                                launchExternalActivity {
+                                    viewModel.connectionBrowserLaunched(operationId)
+                                    val intent =
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                    context.startActivity(intent)
+                                }
+                            } catch (_: Exception) {
+                                viewModel.connectionBrowserLaunchFailed()
+                                scrollScope.launch { snackbarHostState.showSnackbar(browserLaunchError) }
+                            }
+                        }
+                    },
+                    onDismiss = viewModel::continueConnectionOperation,
+                    onOpenConnectors = connectorsViewModel::show,
+                )
+            }
+
+            SessionIntegrationsSheet(
+                uiState = connectorsState,
+                sessionId = connectorsState.sessionId,
+                onDismiss = connectorsViewModel::hide,
+                onRefresh = { connectorsViewModel.refresh(force = true) },
+                onConnect = { slug, reconnect -> connectorsViewModel.connect(slug, reconnect) },
+                onClearError = connectorsViewModel::clearError,
             )
         }
-
-        SessionIntegrationsSheet(
-            uiState = connectorsState,
-            sessionId = connectorsState.sessionId,
-            onDismiss = connectorsViewModel::hide,
-            onRefresh = { connectorsViewModel.refresh(force = true) },
-            onConnect = { slug, reconnect -> connectorsViewModel.connect(slug, reconnect) },
-            onClearError = connectorsViewModel::clearError,
-        )
     }
 }
 

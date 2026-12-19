@@ -16,10 +16,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -28,14 +31,20 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.wutz.apollo.R
 import io.wutz.apollo.ui.common.IrisBrandLockup
 
+/** True while [AppLock] is locked, so screens can suppress separate-window overlays and side effects. */
+val LocalAppLocked = compositionLocalOf { false }
+
 /**
- * Draws [content] and, while [AppLock] is locked, an opaque lock screen above it. The content
- * stays composed underneath, so navigation, drafts and running requests survive the lock; it is
- * hidden from touch, TalkBack and the back button until the user unlocks.
+ * Draws [content] and, while [AppLock] is locked, an opaque lock screen in a non-dismissible
+ * full-screen dialog above it. The content stays composed underneath, so navigation, drafts and
+ * running requests survive the lock; it is hidden from touch, keyboard focus, TalkBack and the
+ * back button until the user unlocks.
  */
 @Composable
 fun AppLockGate(
@@ -51,18 +60,39 @@ fun AppLockGate(
         // Also closes the keyboard of a focused text field below the lock screen.
         if (locked) focusManager.clearFocus(force = true)
     }
-    Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .then(if (locked) Modifier.clearAndSetSemantics {} else Modifier),
-        ) {
-            content()
-        }
-        if (locked) {
-            BackHandler(onBack = onBackWhileLocked)
-            AppLockScreen(onUnlock = onUnlock)
+    CompositionLocalProvider(LocalAppLocked provides locked) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (locked) {
+                                Modifier
+                                    .clearAndSetSemantics {}
+                                    .focusProperties { canFocus = false }
+                            } else {
+                                Modifier
+                            },
+                        ),
+            ) {
+                content()
+            }
+            if (locked) {
+                Dialog(
+                    onDismissRequest = onBackWhileLocked,
+                    properties =
+                        DialogProperties(
+                            dismissOnBackPress = false,
+                            dismissOnClickOutside = false,
+                            usePlatformDefaultWidth = false,
+                            decorFitsSystemWindows = false,
+                        ),
+                ) {
+                    BackHandler(onBack = onBackWhileLocked)
+                    AppLockScreen(onUnlock = onUnlock)
+                }
+            }
         }
     }
 }
