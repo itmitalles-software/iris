@@ -1,6 +1,7 @@
 package io.wutz.apollo.data.remote
 
 import io.wutz.apollo.data.local.AuthManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -14,13 +15,19 @@ internal object DashboardSessionTokenRefresher {
     private val tokenPattern = Regex("""__HERMES_SESSION_TOKEN__\s*=\s*"([^"]+)"""")
     private val refreshMutex = Mutex()
 
+    private fun currentScope(): Pair<String?, String> =
+        runCatching { AuthManager.getSelectedProfileId() }.getOrNull() to AuthManager.baseUrl()
+
     // Synchronized so concurrent 401s / reconnect storms don't each fire a
     // redundant GET at the dashboard SPA (thundering-herd guard).
     @Synchronized
     fun refresh(): String? =
         try {
-            val token = fetchSync(AuthManager.baseUrl(), OkHttpProvider.probe) ?: return null
-            AuthManager.setToken(token)
+            val expectedScope = currentScope()
+            val token = fetchSync(expectedScope.second, OkHttpProvider.probe) ?: return null
+            if (currentScope() == expectedScope) {
+                AuthManager.setToken(token)
+            }
             token
         } catch (_: Exception) {
             null
@@ -29,9 +36,14 @@ internal object DashboardSessionTokenRefresher {
     suspend fun refreshAsync(): String? =
         refreshMutex.withLock {
             try {
-                val token = fetch(AuthManager.baseUrl(), OkHttpProvider.probe) ?: return@withLock null
-                AuthManager.setToken(token)
+                val expectedScope = currentScope()
+                val token = fetch(expectedScope.second, OkHttpProvider.probe) ?: return@withLock null
+                if (currentScope() == expectedScope) {
+                    AuthManager.setToken(token)
+                }
                 token
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 null
             }
@@ -54,6 +66,8 @@ internal object DashboardSessionTokenRefresher {
                     if (!response.isSuccessful) return@withContext null
                     extractToken(response)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 null
             }

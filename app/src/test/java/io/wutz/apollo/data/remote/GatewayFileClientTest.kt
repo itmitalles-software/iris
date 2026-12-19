@@ -141,9 +141,8 @@ class GatewayFileClientTest {
     }
 
     @Test
-    fun `normalizePath expands tilde`() {
-        val home = System.getenv("HOME") ?: "/home/test"
-        assertEquals("$home/foo.png", GatewayFileClient.normalizePath("~/foo.png"))
+    fun `normalizePath keeps tilde for gateway resolution`() {
+        assertEquals("~/foo.png", GatewayFileClient.normalizePath("~/foo.png"))
     }
 
     @Test

@@ -114,6 +114,22 @@ class FakeChatMessageDao : ChatMessageDao {
             )
     }
 
+    override suspend fun deleteAll() {
+        messages.clear()
+        insertionSequence = 0L
+    }
+
+    override suspend fun pruneOldSessions(keepSessions: Int) {
+        val keep =
+            messages.values
+                .groupBy { it.sessionId }
+                .entries
+                .sortedByDescending { (_, rows) -> rows.maxOfOrNull { it.timestamp } ?: 0L }
+                .take(keepSessions)
+                .mapTo(mutableSetOf()) { it.key }
+        messages.entries.removeAll { it.value.sessionId !in keep }
+    }
+
     /** Reset all stored messages. */
     fun clear() {
         messages.clear()

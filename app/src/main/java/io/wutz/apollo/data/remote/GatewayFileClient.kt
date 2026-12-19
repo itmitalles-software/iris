@@ -45,7 +45,18 @@ object GatewayFileClient {
     /** Path → content-type map from the last download of that path, so cache
      * hits can still hand the viewer the right type (the header is only known
      * when the file is actually fetched). */
+    private const val MAX_MIME_CACHE_ENTRIES = 256
     private val mimeByPath = ConcurrentHashMap<String, String>()
+
+    private fun recordMime(
+        path: String,
+        mime: String,
+    ) {
+        if (mimeByPath.size >= MAX_MIME_CACHE_ENTRIES) {
+            mimeByPath.clear()
+        }
+        mimeByPath[path] = mime
+    }
 
     /**
      * Pure builder for the authenticated download URL.
@@ -131,19 +142,14 @@ object GatewayFileClient {
                 .removeSurrounding("`")
                 .removeSurrounding("\"")
                 .removeSurrounding("'")
-        val expanded =
-            if (trimmed.startsWith("~")) {
-                val home = System.getenv("HOME") ?: return null
-                home + trimmed.removePrefix("~")
-            } else {
-                trimmed
-            }
-        if (!expanded.startsWith("/") &&
-            !Pattern.compile("^[A-Za-z]:[/\\\\]").matcher(expanded).find()
+        // Keep ~/ paths unexpanded so the remote gateway resolves its own HOME, not Android's.
+        if (trimmed.startsWith("~/")) return trimmed
+        if (!trimmed.startsWith("/") &&
+            !Pattern.compile("^[A-Za-z]:[/\\\\]").matcher(trimmed).find()
         ) {
             return null
         }
-        return expanded
+        return trimmed
     }
 
     /** Map an HTTP status to a non-success result; `null` means "let the
@@ -218,7 +224,7 @@ object GatewayFileClient {
             val cacheFile =
                 streamBodyToCache(resp, cacheDir, cacheName)
                     ?: return GatewayFileResult.Failure(IOException("failed to write $name to cache"))
-            mimeByPath[cacheName] = mime
+            recordMime(cacheName, mime)
             GatewayFileResult.Success(GatewayFile(name, mime, cacheFile))
         } catch (e: CancellationException) {
             // Never swallow cancellation — the caller's job was cancelled.

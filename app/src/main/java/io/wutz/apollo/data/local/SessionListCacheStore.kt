@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Lightweight disk cache for the initial page of sessions.
@@ -24,6 +25,7 @@ import kotlinx.coroutines.launch
 object SessionListCacheStore {
     private const val PREFS_NAME = "hermes_sessions_cache"
     private const val KEY_PREFIX = "sessions_page_"
+    private const val MAX_STORED_KEYS = 20
 
     @Volatile
     private var prefs: SharedPreferences? = null
@@ -53,6 +55,8 @@ object SessionListCacheStore {
         }
     }
 
+    suspend fun getAsync(key: String): SessionListResponse? = withContext(Dispatchers.IO) { get(key) }
+
     fun put(
         key: String,
         data: SessionListResponse,
@@ -61,7 +65,12 @@ object SessionListCacheStore {
         write {
             try {
                 val json = OkHttpProvider.json.encodeToString(SessionListResponse.serializer(), data)
-                p.edit().putString(KEY_PREFIX + key, json).apply()
+                val editor = p.edit()
+                val existingKeys = p.all.keys.filter { it.startsWith(KEY_PREFIX) && it != KEY_PREFIX + key }
+                if (existingKeys.size >= MAX_STORED_KEYS) {
+                    existingKeys.take(existingKeys.size - MAX_STORED_KEYS + 1).forEach(editor::remove)
+                }
+                editor.putString(KEY_PREFIX + key, json).apply()
             } catch (_: Exception) {
                 // Ignore serialization issues on cache save
             }

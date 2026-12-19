@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -134,7 +135,7 @@ object AuthManager {
     val authGenerationFlow: StateFlow<Long> = _authGenerationFlow.asStateFlow()
 
     fun invalidateAuthGeneration() {
-        _authGenerationFlow.value = _authGenerationFlow.value + 1
+        _authGenerationFlow.update { it + 1 }
     }
 
     /**
@@ -479,7 +480,9 @@ object AuthManager {
     ) {
         requirePrefs().edit().putString("token_$profileId", token).apply()
         if (getSelectedProfileId() == profileId || profileId == DEFAULT_PROFILE_ID) {
-            if (token == null) ActiveSessionHolder.clear()
+            if (token == null && profileId == (getSelectedProfileId() ?: DEFAULT_PROFILE_ID)) {
+                ActiveSessionHolder.clear()
+            }
             // B7 (Jul 08 2026, kanban t_470): sync in-memory cachedToken
             // to prevent stale tokens during ticket refresh
             synchronized(this) {

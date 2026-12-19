@@ -73,6 +73,7 @@ object ApiClient {
             OkHttpProvider
                 .base
                 .newBuilder()
+                .cookieJar(okhttp3.CookieJar.NO_COOKIES)
                 .addInterceptor(tempAuthInterceptor)
                 .build()
 

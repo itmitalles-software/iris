@@ -29,7 +29,11 @@ suspend fun Call.await(): Response =
                     response: Response,
                 ) {
                     if (continuation.isActive) {
-                        continuation.resume(response)
+                        continuation.resume(response) { _, res, _ ->
+                            res.close()
+                        }
+                    } else {
+                        response.close()
                     }
                 }
             },

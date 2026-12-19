@@ -121,4 +121,43 @@ class HermesDatabaseMigrationsTest {
                 )
             }
         }
+
+    @Test
+    fun migration8to9_addsLocalOrderingColumns() =
+        runBlocking {
+            val connection = mockk<SQLiteConnection>(relaxed = true)
+            HermesDatabase.MIGRATION_8_9.migrate(connection)
+            verify(atLeast = 1) { connection.execSQL(any()) }
+        }
+
+    @Test
+    fun isPlaintextSqliteDatabase_onlyMatchesExactSqliteHeader() {
+        val plaintext =
+            kotlin.io.path
+                .createTempFile("plain", ".db")
+                .toFile()
+        val encrypted =
+            kotlin.io.path
+                .createTempFile("cipher", ".db")
+                .toFile()
+        val shortFile =
+            kotlin.io.path
+                .createTempFile("short", ".db")
+                .toFile()
+        val missing = java.io.File(plaintext.parentFile, "does-not-exist-${System.nanoTime()}.db")
+        try {
+            plaintext.writeBytes("SQLite format 3\u0000extra".toByteArray())
+            encrypted.writeBytes(ByteArray(32) { (it + 1).toByte() })
+            shortFile.writeBytes("SQLite".toByteArray())
+
+            org.junit.Assert.assertTrue(HermesDatabase.isPlaintextSqliteDatabase(plaintext))
+            org.junit.Assert.assertFalse(HermesDatabase.isPlaintextSqliteDatabase(encrypted))
+            org.junit.Assert.assertFalse(HermesDatabase.isPlaintextSqliteDatabase(shortFile))
+            org.junit.Assert.assertFalse(HermesDatabase.isPlaintextSqliteDatabase(missing))
+        } finally {
+            plaintext.delete()
+            encrypted.delete()
+            shortFile.delete()
+        }
+    }
 }
