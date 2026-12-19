@@ -82,23 +82,35 @@ class AudioTrackPcmSink(
         queue.put(END)
     }
 
+    private val trackLock = Any()
+
     override fun stop() {
         if (stopped) return
         stopped = true
         queue.clear()
         queue.put(END)
-        runCatching {
-            track.pause()
-            track.flush()
+        synchronized(trackLock) {
+            if (!released) {
+                runCatching {
+                    track.pause()
+                    track.flush()
+                }
+            }
         }
     }
 
     override fun isAudible(): Boolean {
         if (stopped || released || !playing) return false
-        return try {
-            framesWritten > track.playbackHeadPosition.toLong()
-        } catch (_: IllegalStateException) {
-            false
+        return synchronized(trackLock) {
+            if (released || stopped || !playing) {
+                false
+            } else {
+                try {
+                    framesWritten > track.playbackHeadPosition.toLong()
+                } catch (_: IllegalStateException) {
+                    false
+                }
+            }
         }
     }
 
@@ -113,8 +125,13 @@ class AudioTrackPcmSink(
                 val aligned = aligner.align(chunk)
                 if (aligned.isEmpty()) continue
                 if (!playing) {
-                    track.play()
-                    playing = true
+                    synchronized(trackLock) {
+                        if (!released && !stopped) {
+                            track.play()
+                            playing = true
+                        }
+                    }
+                    if (!playing) break
                 }
                 if (!writeFully(aligned)) {
                     writeFailed = !stopped
@@ -132,12 +149,14 @@ class AudioTrackPcmSink(
             Log.w(TAG, "Reply playback failed", e)
             if (!stopped) played = false
         } finally {
-            released = true
-            runCatching {
-                track.pause()
-                track.flush()
+            synchronized(trackLock) {
+                released = true
+                runCatching {
+                    track.pause()
+                    track.flush()
+                }
+                track.release()
             }
-            track.release()
         }
         played?.let(onDrained)
     }
@@ -238,14 +257,20 @@ class MicCapture(
     fun stop() {
         running = false
         record?.let { audioRecord -> runCatching { audioRecord.stop() } }
-        // Release only after the reader left AudioRecord.read (at most one 20 ms frame).
-        thread?.let { reader ->
-            runCatching { reader.join(READER_JOIN_MS) }
-            reader.interrupt()
-        }
+        val reader = thread
         thread = null
-        record?.release()
+        if (reader != null) {
+            runCatching { reader.join(READER_JOIN_MS) }
+            if (reader.isAlive) {
+                reader.interrupt()
+                runCatching { reader.join(READER_JOIN_MS) }
+            }
+        }
+        val activeRecord = record
         record = null
+        if (reader?.isAlive != true) {
+            runCatching { activeRecord?.release() }
+        }
         echoCanceler?.release()
         echoCanceler = null
         noiseSuppressor?.release()

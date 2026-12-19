@@ -4,6 +4,7 @@ import io.wutz.apollo.data.voice.SPEAK_STREAM_DEFAULT_SAMPLE_RATE
 import io.wutz.apollo.data.voice.SpeakStream
 import io.wutz.apollo.data.voice.SpeakStreamCallbacks
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -90,27 +91,35 @@ class ReplySpeech(
     }
 
     fun finish() {
+        val newWatchdog =
+            scope.launch(start = CoroutineStart.LAZY) { watchForStall() }
+        val startWatchdog: Boolean
         synchronized(lock) {
-            if (cancelled || settled || finishRequested) return
+            if (cancelled || settled || finishRequested) {
+                newWatchdog.cancel()
+                return
+            }
             finishRequested = true
             lastProgressAt = clock()
+            watchdog = newWatchdog
+            startWatchdog = true
         }
         stream.finish()
-        watchdog = scope.launch { watchForStall() }
+        if (startWatchdog) newWatchdog.start()
         evaluate()
     }
 
     fun cancel() {
-        val (currentSink, job) =
+        val (currentSink, job, currentWatchdog) =
             synchronized(lock) {
                 if (cancelled) return
                 cancelled = true
-                sink to relayJob
+                Triple(sink, relayJob, watchdog)
             }
         stream.stop()
         currentSink?.stop()
         job?.cancel()
-        watchdog?.cancel()
+        currentWatchdog?.cancel()
         relayPlaying = false
     }
 
@@ -196,7 +205,7 @@ class ReplySpeech(
         stream.stop()
         synchronized(lock) { sink }?.stop()
         val job =
-            scope.launch {
+            scope.launch(start = CoroutineStart.LAZY) {
                 val ok =
                     replyText.isBlank() ||
                         try {
@@ -209,7 +218,16 @@ class ReplySpeech(
                         }
                 settle(ok)
             }
-        synchronized(lock) { relayJob = job }
+        val shouldStart =
+            synchronized(lock) {
+                if (cancelled) {
+                    false
+                } else {
+                    relayJob = job
+                    true
+                }
+            }
+        if (shouldStart) job.start() else job.cancel()
     }
 
     private fun settle(ok: Boolean) {
