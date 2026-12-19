@@ -86,6 +86,8 @@ open class SlashUsageStore(
                                 (command to ((state.counts[command] ?: 0) + 1)),
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 // Best-effort: a failed write must never block the dispatch.
             }

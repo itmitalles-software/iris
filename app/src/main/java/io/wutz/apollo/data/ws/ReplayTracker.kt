@@ -3,6 +3,7 @@ package io.wutz.apollo.data.ws
 import androidx.annotation.VisibleForTesting
 import io.wutz.apollo.data.ws.contract.SessionEventsSinceParams
 import io.wutz.apollo.data.ws.contract.SessionEventsSinceResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -29,6 +30,9 @@ internal class ReplayTracker(
     @Volatile
     private var replayEpoch: String? = null
 
+    private val replayLock = Any()
+    private var replayGeneration: Long = 0L
+
     @Volatile
     private var replayInFlight: Boolean = false
 
@@ -42,17 +46,32 @@ internal class ReplayTracker(
      * Arming synchronously ensures racing live frames are held instead of advancing watermarks.
      */
     fun triggerReplay() {
-        if (lastSeenSeq.isEmpty() || replayInFlight) return
-        replayInFlight = true
-        val sessionsToReplay = lastSeenSeq.keys().toList()
-        for (sid in sessionsToReplay) {
-            replayHold[sid] = Collections.synchronizedList(mutableListOf())
-        }
-        replayJob?.cancel()
-        replayJob =
-            scope.launch {
-                fetchReplay(sessionsToReplay)
+        val sessionsToReplay: List<String>
+        val generation: Long
+        val prevJob: Job?
+        synchronized(replayLock) {
+            if (lastSeenSeq.isEmpty() || replayInFlight) return
+            replayInFlight = true
+            generation = ++replayGeneration
+            sessionsToReplay = lastSeenSeq.keys().toList()
+            for (sid in sessionsToReplay) {
+                replayHold[sid] = mutableListOf()
             }
+            prevJob = replayJob
+            replayJob = null
+        }
+        prevJob?.cancel()
+        val job =
+            scope.launch {
+                fetchReplay(sessionsToReplay, generation)
+            }
+        synchronized(replayLock) {
+            if (replayGeneration == generation) {
+                replayJob = job
+            } else {
+                job.cancel()
+            }
+        }
     }
 
     /**
@@ -96,11 +115,14 @@ internal class ReplayTracker(
             return
         }
         val finalEvent = decorateEvent(eventFactory())
-        if (replayInFlight && replayHold.containsKey(sessionId)) {
-            replayHold[sessionId]?.add(seq to finalEvent)
-            return
+        synchronized(replayLock) {
+            val hold = if (replayInFlight) replayHold[sessionId] else null
+            if (hold != null) {
+                hold.add(seq to finalEvent)
+                return
+            }
+            lastSeenSeq[sessionId] = seq
         }
-        lastSeenSeq[sessionId] = seq
         emitEvent(finalEvent)
     }
 
@@ -127,7 +149,10 @@ internal class ReplayTracker(
             event
         }
 
-    private suspend fun fetchReplay(sessionsToReplay: List<String> = lastSeenSeq.keys().toList()) {
+    private suspend fun fetchReplay(
+        sessionsToReplay: List<String> = lastSeenSeq.keys().toList(),
+        generation: Long = synchronized(replayLock) { replayGeneration },
+    ) {
         try {
             for (sid in sessionsToReplay) {
                 val lastSeen = lastSeenSeq[sid] ?: continue
@@ -171,6 +196,8 @@ internal class ReplayTracker(
                             emitEvent(finalEvent)
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     onReplayFailure(sid, e)
                     emitEvent(WsEvent.TranscriptResyncRequired(sid))
@@ -178,22 +205,28 @@ internal class ReplayTracker(
             }
         } finally {
             withContext(NonCancellable) {
-                for (sid in sessionsToReplay) {
-                    val held = replayHold.remove(sid)
-                    if (held != null) {
-                        synchronized(held) {
-                            for ((heldSeq, heldEvent) in held) {
-                                if (heldSeq != null) {
-                                    val prev = lastSeenSeq[sid] ?: 0
-                                    if (heldSeq <= prev) continue
-                                    lastSeenSeq[sid] = heldSeq
-                                }
-                                emitEvent(heldEvent)
-                            }
+                val heldBySession =
+                    synchronized(replayLock) {
+                        if (replayGeneration != generation) {
+                            return@withContext
                         }
+                        val drained =
+                            sessionsToReplay.mapNotNull { sid ->
+                                replayHold.remove(sid)?.let { sid to it.toList() }
+                            }
+                        replayInFlight = false
+                        drained
+                    }
+                for ((sid, held) in heldBySession) {
+                    for ((heldSeq, heldEvent) in held) {
+                        if (heldSeq != null) {
+                            val prev = lastSeenSeq[sid] ?: 0
+                            if (heldSeq <= prev) continue
+                            lastSeenSeq[sid] = heldSeq
+                        }
+                        emitEvent(heldEvent)
                     }
                 }
-                replayInFlight = false
             }
         }
     }
@@ -203,12 +236,17 @@ internal class ReplayTracker(
      * Cancels any active replay job and clears all holds, watermarks, and epoch.
      */
     fun clear() {
-        lastSeenSeq.clear()
-        replayHold.clear()
-        replayEpoch = null
-        replayJob?.cancel()
-        replayJob = null
-        replayInFlight = false
+        val jobToCancel: Job?
+        synchronized(replayLock) {
+            replayGeneration++
+            lastSeenSeq.clear()
+            replayHold.clear()
+            replayEpoch = null
+            jobToCancel = replayJob
+            replayJob = null
+            replayInFlight = false
+        }
+        jobToCancel?.cancel()
     }
 
     @VisibleForTesting

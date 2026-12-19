@@ -48,4 +48,16 @@ class PluginRemovalRepositoryTest {
                 // A partial response is not removal confirmation.
             }
         }
+
+    @Test
+    fun `extra unknown fields in gateway response are ignored`() =
+        runTest {
+            val repo =
+                removalRepo { _, _ ->
+                    mapOf("ok" to true, "name" to "demo", "profile" to "default", "action" to "remove")
+                }
+            val result = repo.remove("demo")
+            assertEquals(true, result.ok)
+            assertEquals("demo", result.name)
+        }
 }

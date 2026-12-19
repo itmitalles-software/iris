@@ -108,6 +108,8 @@ class AnalyticsCacheStore(
                         .takeIf { it.isNotBlank() }
                         ?.let { OkHttpProvider.json.decodeFromString<ModelsAnalyticsResponse>(it) }
                 usage to models
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 null
             }
@@ -137,15 +139,39 @@ class AnalyticsCacheStore(
                 // Drop entries from the old unscoped "$days:$profile" format: they
                 // cannot be attributed to a server and must never be served again.
                 val scoped = state.windows.filterKeys { it.startsWith(SCOPED_KEY_PREFIX) }
-                state.copy(windows = scoped + (key to win))
+                val updated = scoped + (key to win)
+                val bounded =
+                    if (updated.size > MAX_CACHED_WINDOWS) {
+                        updated.entries
+                            .toList()
+                            .takeLast(MAX_CACHED_WINDOWS)
+                            .associate { it.key to it.value }
+                    } else {
+                        updated
+                    }
+                state.copy(windows = bounded)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             // Fail-safe: a cache miss is preferable to a crash on launch.
         }
     }
 
+    suspend fun clear() =
+        withContext(Dispatchers.IO) {
+            try {
+                context.analyticsCacheDataStore.updateData { AnalyticsCacheState() }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort clear.
+            }
+        }
+
     private companion object {
         /** Every [DataScope.persistentKey] starts with its length-prefixed connection id. */
         const val SCOPED_KEY_PREFIX = "c"
+        const val MAX_CACHED_WINDOWS = 30
     }
 }

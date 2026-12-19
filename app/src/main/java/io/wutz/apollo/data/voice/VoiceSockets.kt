@@ -278,14 +278,18 @@ class TranscribeStreamSession(
             } else {
                 // The socket never opened in time; the upload fallback has the full recording.
                 pending.clear()
+                pendingBytes = 0
+                closed = true
+                socket?.cancel()
+                socket = null
                 fail()
             }
         }
     }
 
     /** Ends the utterance and waits up to [timeoutMs] for the final transcript. */
-    suspend fun finish(timeoutMs: Long): String? {
-        val deadlineResult =
+    suspend fun finish(timeoutMs: Long): String? =
+        try {
             withTimeoutOrNull(timeoutMs) {
                 synchronized(lock) {
                     if (!closed && !endRequested) {
@@ -296,9 +300,9 @@ class TranscribeStreamSession(
                 }
                 result.await()
             }
-        cancel()
-        return deadlineResult
-    }
+        } finally {
+            cancel()
+        }
 
     fun cancel() {
         synchronized(lock) {
