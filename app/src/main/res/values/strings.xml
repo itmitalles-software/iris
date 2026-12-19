@@ -1940,6 +1940,10 @@
     <string name="notif_replied">Replied</string>
     <string name="notif_reply_failed">Reply not sent</string>
     <string name="notif_reply_failed_with_text">Reply not sent: %1$s</string>
+    <string name="notif_locked_reply_text">New message — unlock Iris to read</string>
+    <string name="notif_locked_action_text">Action required — unlock Iris</string>
+    <string name="notif_locked_session_complete_text">Session completed — unlock Iris to view</string>
+    <string name="notif_reply_unlock_first">Unlock Iris to reply</string>
     <string name="system_notice_session_created">Session created</string>
     <string name="system_notice_session_branched">Session branched</string>
     <string name="system_notice_session_interrupted">Session interrupted</string>

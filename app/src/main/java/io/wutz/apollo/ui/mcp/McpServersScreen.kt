@@ -231,14 +231,18 @@ fun McpServersScreen(
                                         spacing = spacing,
                                         onClick = { showDetail = server },
                                         onOpenBrowser = { url ->
-                                            try {
-                                                context.startActivity(
-                                                    android.content.Intent(
-                                                        android.content.Intent.ACTION_VIEW,
-                                                        android.net.Uri.parse(url),
-                                                    ),
-                                                )
-                                            } catch (_: Exception) {
+                                            if (io.wutz.apollo.util.ConnectorUrlValidator
+                                                    .isValidExternalUrl(url)
+                                            ) {
+                                                try {
+                                                    context.startActivity(
+                                                        android.content.Intent(
+                                                            android.content.Intent.ACTION_VIEW,
+                                                            android.net.Uri.parse(url),
+                                                        ),
+                                                    )
+                                                } catch (_: Exception) {
+                                                }
                                             }
                                         },
                                     )

@@ -1941,6 +1941,10 @@
     <string name="notif_replied">Geantwortet</string>
     <string name="notif_reply_failed">Antwort nicht gesendet</string>
     <string name="notif_reply_failed_with_text">Antwort nicht gesendet: %1$s</string>
+    <string name="notif_locked_reply_text">Neue Nachricht – Iris zum Lesen entsperren</string>
+    <string name="notif_locked_action_text">Aktion erforderlich – Iris entsperren</string>
+    <string name="notif_locked_session_complete_text">Sitzung abgeschlossen – Iris zum Ansehen entsperren</string>
+    <string name="notif_reply_unlock_first">Iris entsperren, um zu antworten</string>
     <string name="system_notice_session_created">Sitzung erstellt</string>
     <string name="system_notice_session_branched">Sitzung abgezweigt</string>
     <string name="system_notice_session_interrupted">Sitzung unterbrochen</string>

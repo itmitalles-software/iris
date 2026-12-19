@@ -455,28 +455,41 @@ fun MarkdownText(
 
                 is MdBlock.Video -> {
                     val resolvedUri = remember(block.uri) { MarkdownMediaResolver.resolveImageUrl(block.uri) }
+                    val externalHost = remember(block.uri) { MarkdownMediaResolver.externalImageHost(block.uri) }
+                    var loadExternal by rememberSaveable(block.uri) { mutableStateOf(false) }
                     var showVideoDialog by remember(block.uri) { mutableStateOf(false) }
-                    androidx.compose.foundation.layout.Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                    ) {
-                        io.wutz.apollo.ui.chat.components.InlineMediaPlayer(
-                            uri = resolvedUri,
-                            onFullScreenClick = { showVideoDialog = true },
-                        )
-                        if (showVideoDialog) {
-                            io.wutz.apollo.ui.chat.components.MediaViewerDialog(
-                                mediaUri = resolvedUri,
-                                onDismissRequest = { showVideoDialog = false },
-                            )
+                    if (resolvedUri.isNotBlank()) {
+                        androidx.compose.foundation.layout.Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                        ) {
+                            if (externalHost != null && !loadExternal) {
+                                io.wutz.apollo.ui.chat.components.ExternalImagePlaceholder(
+                                    host = externalHost,
+                                    name = block.uri.substringAfterLast('/'),
+                                    onLoad = { loadExternal = true },
+                                )
+                            } else {
+                                io.wutz.apollo.ui.chat.components.InlineMediaPlayer(
+                                    uri = resolvedUri,
+                                    onFullScreenClick = { showVideoDialog = true },
+                                )
+                                if (showVideoDialog) {
+                                    io.wutz.apollo.ui.chat.components.MediaViewerDialog(
+                                        mediaUri = resolvedUri,
+                                        onDismissRequest = { showVideoDialog = false },
+                                        allowLocalFiles = false,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
                 is MdBlock.Image -> {
-                    val model: Any = remember(block.uri) { MarkdownMediaResolver.resolveImageUrl(block.uri) }
+                    val model: String = remember(block.uri) { MarkdownMediaResolver.resolveImageUrl(block.uri) }
                     val externalHost = remember(block.uri) { MarkdownMediaResolver.externalImageHost(block.uri) }
                     var loadExternal by rememberSaveable(block.uri) { mutableStateOf(false) }
                     val isGif =
@@ -484,33 +497,36 @@ fun MarkdownText(
                             block.uri.contains(".gif", ignoreCase = true) ||
                                 block.uri.startsWith("data:image/gif", ignoreCase = true)
                         }
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                    ) {
-                        if (externalHost != null && !loadExternal) {
-                            io.wutz.apollo.ui.chat.components.ExternalImagePlaceholder(
-                                host = externalHost,
-                                name = block.alt,
-                                onLoad = { loadExternal = true },
-                            )
-                        } else {
-                            io.wutz.apollo.ui.chat.components.GifImageThumbnail(
-                                model = model,
-                                contentDescription = block.alt.ifBlank { null },
-                                isGif = isGif,
-                                onClick = {
-                                    onImageClick(
-                                        ImageViewerModel(
-                                            model = block.uri,
-                                            name = block.alt,
-                                            mimeType = if (isGif) "image/gif" else "image/*",
-                                        ),
-                                    )
-                                },
-                            )
+                    if (model.isNotBlank()) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                        ) {
+                            if (externalHost != null && !loadExternal) {
+                                io.wutz.apollo.ui.chat.components.ExternalImagePlaceholder(
+                                    host = externalHost,
+                                    name = block.alt,
+                                    onLoad = { loadExternal = true },
+                                )
+                            } else {
+                                io.wutz.apollo.ui.chat.components.GifImageThumbnail(
+                                    model = model,
+                                    contentDescription = block.alt.ifBlank { null },
+                                    isGif = isGif,
+                                    onClick = {
+                                        onImageClick(
+                                            ImageViewerModel(
+                                                model = model,
+                                                name = block.alt,
+                                                mimeType = if (isGif) "image/gif" else "image/*",
+                                                allowLocalFiles = false,
+                                            ),
+                                        )
+                                    },
+                                )
+                            }
                         }
                     }
                 }

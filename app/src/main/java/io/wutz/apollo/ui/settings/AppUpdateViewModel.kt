@@ -1,9 +1,14 @@
 package io.wutz.apollo.ui.settings
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.wutz.apollo.BuildConfig
@@ -25,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 
 /**
@@ -42,6 +48,7 @@ class AppUpdateViewModel(
     private val currentVersion: String = BuildConfig.VERSION_NAME,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val installIntentFactory: (Uri) -> Intent = ::buildInstallIntent,
+    private val apkVerifier: (File) -> Boolean = { verifyDownloadedApk(application, it) },
 ) : AndroidViewModel(application) {
     private val _state = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     val state: StateFlow<AppUpdateState> = _state.asStateFlow()
@@ -180,6 +187,11 @@ class AppUpdateViewModel(
                             _state.value = AppUpdateState.Error(DOWNLOAD_ERROR)
                             return@launch
                         }
+                        if (!apkVerifier(dest)) {
+                            dest.delete()
+                            _state.value = AppUpdateState.Error(DOWNLOAD_ERROR)
+                            return@launch
+                        }
                         _state.value = AppUpdateState.Installing(available.latestTag)
                         launchInstaller(dest)
                     } catch (e: CancellationException) {
@@ -237,6 +249,11 @@ class AppUpdateViewModel(
             val available = updateAvailableForInstall()
             val dest = available?.let { updateApkFile(it.latestTag) }
             if (dest != null && dest.exists() && dest.length() > 0L) {
+                if (!apkVerifier(dest)) {
+                    dest.delete()
+                    _state.value = AppUpdateState.Error(DOWNLOAD_ERROR)
+                    return
+                }
                 _state.value = AppUpdateState.Installing(available.latestTag)
                 launchInstaller(dest)
             } else {
@@ -254,7 +271,8 @@ class AppUpdateViewModel(
 
     private fun updateApkFile(tag: String): File {
         val safeTag = tag.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        return File(getApplication<Application>().cacheDir, "hermes-update-$safeTag.apk")
+        val updatesDir = File(getApplication<Application>().cacheDir, UPDATES_CACHE_DIR).also { it.mkdirs() }
+        return File(updatesDir, "hermes-update-$safeTag.apk")
     }
 
     private fun canRequestInstalls(): Boolean =
@@ -281,10 +299,78 @@ class AppUpdateViewModel(
         }
     }
 
-    private companion object {
+    internal companion object {
+        const val UPDATES_CACHE_DIR = "updates"
         val DOWNLOAD_ERROR = UiText.res(R.string.update_msg_download_failed)
         val INSTALLER_ERROR = UiText.res(R.string.update_msg_installer_failed)
     }
+}
+
+/**
+ * Verifies a downloaded update APK before handing it to the system installer:
+ * matching package name, strictly higher versionCode, and identical signing
+ * certificate digests. Prevents fresh-install bypass with a spoofed package ID.
+ */
+internal fun verifyDownloadedApk(
+    context: Context,
+    apkFile: File,
+): Boolean =
+    runCatching {
+        val pm = context.packageManager
+        val flags =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                @Suppress("DEPRECATION")
+                PackageManager.GET_SIGNATURES
+            }
+        val installed =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(context.packageName, flags)
+            }
+        val archive =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageArchiveInfo(apkFile.path, PackageManager.PackageInfoFlags.of(flags.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageArchiveInfo(apkFile.path, flags)
+            } ?: return false
+        verifyApkPackageInfo(
+            installedPackageName = context.packageName,
+            installed = installed,
+            archive = archive,
+        )
+    }.getOrDefault(false)
+
+internal fun verifyApkPackageInfo(
+    installedPackageName: String,
+    installed: PackageInfo,
+    archive: PackageInfo,
+): Boolean {
+    if (archive.packageName != installedPackageName) return false
+    if (PackageInfoCompat.getLongVersionCode(archive) <= PackageInfoCompat.getLongVersionCode(installed)) {
+        return false
+    }
+    val installedDigests = signingCertSha256Digests(installed)
+    val archiveDigests = signingCertSha256Digests(archive)
+    return installedDigests.isNotEmpty() && archiveDigests == installedDigests
+}
+
+private fun signingCertSha256Digests(info: PackageInfo): Set<String> {
+    val signatures =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.signingInfo?.apkContentsSigners
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures
+        } ?: return emptySet()
+    val digest = MessageDigest.getInstance("SHA-256")
+    return signatures
+        .map { sig -> digest.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) } }
+        .toSet()
 }
 
 /** MIME type of an installable APK (issue #867). */
