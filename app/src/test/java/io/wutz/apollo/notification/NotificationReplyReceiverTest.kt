@@ -67,10 +67,16 @@ class NotificationReplyReceiverTest {
 
     // Call counters for suspend function tracking
     private var upsertCallCount = 0
+    private var deviceLocked = false
+    private var appLockEnforced = false
+    private var unlockRequiredCount = 0
 
     @Before
     fun setUp() {
         upsertCallCount = 0
+        deviceLocked = false
+        appLockEnforced = false
+        unlockRequiredCount = 0
         failedReplies.clear()
         ActiveSessionHolder.clear()
         ReplyNotificationTracker.resetForTest()
@@ -134,6 +140,18 @@ class NotificationReplyReceiverTest {
             object : NotificationReplyReceiver() {
                 override fun goAsyncCompat(): BroadcastReceiver.PendingResult = mockPendingResult
 
+                override fun isDeviceLocked(context: Context): Boolean = deviceLocked
+
+                override fun isAppLockEnforced(): Boolean = appLockEnforced
+
+                override fun buildUnlockRequiredNotification(
+                    context: Context,
+                    sessionId: String?,
+                ): Notification {
+                    unlockRequiredCount++
+                    return failedNotification
+                }
+
                 override fun buildReplyNotification(context: Context): Notification = mockNotification
 
                 override fun buildReplyFailedNotification(
@@ -171,6 +189,28 @@ class NotificationReplyReceiverTest {
                 any(),
             )
         }
+    }
+
+    @Test
+    fun `reply while device is locked is refused without submitting prompt`() {
+        deviceLocked = true
+        givenValidReply("session-abc", "Secret command")
+
+        receiver.onReceive(mockContext, mockIntent)
+
+        assertEquals(1, unlockRequiredCount)
+        verify(exactly = 0) { HermesWsClient.request(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `reply while AppLock is enforced is refused without submitting prompt`() {
+        appLockEnforced = true
+        givenValidReply("session-abc", "Secret command")
+
+        receiver.onReceive(mockContext, mockIntent)
+
+        assertEquals(1, unlockRequiredCount)
+        verify(exactly = 0) { HermesWsClient.request(any(), any(), any(), any()) }
     }
 
     @Test
@@ -508,6 +548,10 @@ class NotificationReplyReceiverTest {
         val shortTimeoutReceiver =
             object : NotificationReplyReceiver() {
                 override fun goAsyncCompat(): BroadcastReceiver.PendingResult = mockPendingResult
+
+                override fun isDeviceLocked(context: Context): Boolean = false
+
+                override fun isAppLockEnforced(): Boolean = false
 
                 override fun buildReplyNotification(context: Context): Notification = mockNotification
 
