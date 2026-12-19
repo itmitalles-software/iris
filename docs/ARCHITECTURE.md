@@ -216,6 +216,19 @@ Reply events carry no turn id. Transcripts are therefore sent as plain text
 running at send time, the machine (`ReplyTurn.BEHIND_RUNNING_TURN`) ignores
 that turn's `message.complete` and adopts only the next `message.start`.
 
+### Scheduled-job editor
+
+`CronJobEditorState` owns the scheduled-job form values, blueprint defaults,
+monitor-mode transitions, job-to-form mapping and request construction. Create
+and update requests share field normalization; updates retain explicit nulls
+to clear stored values and omit only an empty name. The follow-up monitor
+request keeps its separate trimming rule.
+
+`CronJobsViewModel` owns loading, request cancellation, stale-editor guards,
+cache updates and save routing. Creating a monitored job still runs create,
+monitor update and, on update failure, rollback in that order. Public ViewModel
+methods remain the screen's entry points; the form model performs no I/O.
+
 ### Shared Components
 
 - **`HermesScaffold`** — drawer-aware Scaffold + TopAppBar with refresh slot,
