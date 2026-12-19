@@ -311,7 +311,7 @@
     <string name="account_connectors_remove_confirm_message">%1$s entfernen? Möglicherweise musst du es erneut autorisieren.</string>
     <string name="settings_field_token">Auth-Token</string>
     <string name="settings_keep_connected_in_background_title">Im Hintergrund verbunden bleiben</string>
-    <string name="settings_keep_connected_in_background_desc">Hält Hermes verbunden, während du andere Apps nutzt. Zeigt eine dauerhafte Benachrichtigung und kann mehr Akku verbrauchen.</string>
+    <string name="settings_keep_connected_in_background_desc">Hält die Verbindung zu Hermes aufrecht, damit du Freigabeanfragen auch im Hintergrund erhältst. Erlaube dafür Benachrichtigungen. Zeigt eine dauerhafte Benachrichtigung und kann mehr Akku verbrauchen.</string>
     <string name="settings_notify_session_completions_title">Benachrichtigen, wenn eine Sitzung endet</string>
     <string name="settings_notify_session_completions_desc">Benachrichtigt, wenn eine Hermes-Sitzung endet, während die App im Hintergrund ist. Hält Hermes im Hintergrund verbunden (dauerhafte Benachrichtigung, zusätzlicher Akkuverbrauch), damit dich beendete Sitzungen erreichen.</string>
     <string name="settings_sec_behavior">Verhalten</string>
@@ -352,6 +352,7 @@
     <string name="settings_chat_preview_user">Kannst du die Textgröße im Chat anpassen?</string>
     <string name="settings_chat_preview_agent">Erledigt! Du kannst die Schriftskalierung gleich hier anpassen.</string>
     <string name="settings_action_test_connection">Verbindung testen</string>
+    <string name="settings_test_connection_success">Verbindung erfolgreich</string>
     <string name="settings_sec_about">Über</string>
     <string name="settings_sec_language">Sprache</string>
     <string name="settings_about_version">Version</string>
@@ -1421,6 +1422,8 @@
     <!-- Settings -->
     <string name="settings_saved_profiles">Gespeicherte Profile (%1$d)</string>
     <string name="settings_logout">Abmelden</string>
+    <string name="settings_logout_confirm_title">Von Iris abmelden?</string>
+    <string name="settings_logout_confirm_message">Iris löscht die Entwürfe aller Profile auf diesem Gerät und verwirft noch nicht gesendete Nachrichten. Deine Chats auf dem Server bleiben erhalten.</string>
 
     <!-- Auth Login Screen -->
     <string name="auth_login_title">Auth-Login</string>
