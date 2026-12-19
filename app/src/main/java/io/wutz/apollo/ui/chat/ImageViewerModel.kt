@@ -18,4 +18,5 @@ data class ImageViewerModel(
     val model: String,
     val name: String = "",
     val mimeType: String = "image/*",
+    val allowLocalFiles: Boolean = true,
 )

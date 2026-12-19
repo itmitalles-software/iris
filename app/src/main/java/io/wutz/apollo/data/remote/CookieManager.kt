@@ -49,7 +49,17 @@ object CookieManager {
                 EncryptedCookieStore(context.applicationContext, legacyPrefsDeferred) {
                     runCatching { AuthManager.getBaseUrl() }.getOrNull()?.toHttpUrlOrNull()
                 }
-            jar = PersistentCookieJar(store, scope, initialServerId, ::isActiveServerUrl)
+            jar =
+                PersistentCookieJar(
+                    store = store,
+                    storeScope = scope,
+                    initialServerId = initialServerId,
+                    isServerUrl = ::isActiveServerUrl,
+                    activeServerOnly = true,
+                    activeServerHost = {
+                        runCatching { AuthManager.getBaseUrl() }.getOrNull()?.toHttpUrlOrNull()?.host
+                    },
+                )
             // Eagerly load the initial scope off the caller thread so the
             // first REST call is instant without blocking app startup.
             scope.launch { jar!!.useStore(initialServerId) }
@@ -57,12 +67,26 @@ object CookieManager {
     }
 
     /**
-     * True when [url] points at the active server (same host and port as the configured base URL).
-     * Host-agnostic session cookies are only sent to and accepted from such URLs.
+     * True when [url] points at the active server (same scheme, host, port and
+     * base path prefix as the configured base URL). Host-agnostic session
+     * cookies are only sent to and accepted from such URLs.
      */
     internal fun isActiveServerUrl(url: HttpUrl): Boolean {
         val base = runCatching { AuthManager.getBaseUrl() }.getOrNull()?.toHttpUrlOrNull() ?: return false
-        return url.host == base.host && url.port == base.port
+        return isSameServerOriginAndPath(url, base)
+    }
+
+    internal fun isSameServerOriginAndPath(
+        url: HttpUrl,
+        base: HttpUrl,
+    ): Boolean {
+        if (url.scheme != base.scheme) return false
+        if (!url.host.equals(base.host, ignoreCase = true)) return false
+        if (url.port != base.port) return false
+        val basePath = base.encodedPath.trimEnd('/')
+        if (basePath.isEmpty()) return true
+        val urlPath = url.encodedPath
+        return urlPath == basePath || urlPath.startsWith("$basePath/")
     }
 
     /** Switch the active server scope and load its persisted cookies. */

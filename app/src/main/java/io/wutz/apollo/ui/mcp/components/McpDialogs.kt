@@ -68,14 +68,18 @@ fun McpDialogs(
                 Button(
                     onClick = {
                         flow.authorizationUrl?.let { url ->
-                            try {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse(url),
-                                    ),
-                                )
-                            } catch (_: Exception) {
+                            if (io.wutz.apollo.util.ConnectorUrlValidator
+                                    .isValidExternalUrl(url)
+                            ) {
+                                try {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse(url),
+                                        ),
+                                    )
+                                } catch (_: Exception) {
+                                }
                             }
                         }
                     },

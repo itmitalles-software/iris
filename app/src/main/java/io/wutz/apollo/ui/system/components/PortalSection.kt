@@ -83,7 +83,13 @@ fun LazyListScope.portalSection(
                     // Manage subscription link
                     portal.subscription_url?.let { url ->
                         TextButton(
-                            onClick = { uriHandler.openUri(url) },
+                            onClick = {
+                                if (io.wutz.apollo.util.ConnectorUrlValidator
+                                        .isValidHttpsUrl(url)
+                                ) {
+                                    runCatching { uriHandler.openUri(url) }
+                                }
+                            },
                             modifier = Modifier.padding(top = spacing.xs),
                         ) {
                             Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(16.dp))

@@ -587,7 +587,9 @@ internal class WsTransport(
                 }
                 if (!isCurrentGeneration(generation)) return@launch
                 val url = AuthManager.wsUrl()
-                val safeUrl = url.replace(Regex("token=[^&]+"), "token=REDACTED")
+                val safeUrl =
+                    io.wutz.apollo.data.remote.ServerEndpoint
+                        .redactWebSocketUrlForLog(url)
                 if (BuildConfig.DEBUG) Log.d(TAG, "Connecting to $safeUrl")
 
                 val request = Request.Builder().url(url).build()

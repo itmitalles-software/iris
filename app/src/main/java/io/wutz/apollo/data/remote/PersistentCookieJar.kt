@@ -42,6 +42,8 @@ class PersistentCookieJar(
     private val storeScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     initialServerId: String = DEFAULT_SERVER_ID,
     private val isServerUrl: (HttpUrl) -> Boolean = { false },
+    private val activeServerOnly: Boolean = false,
+    private val activeServerHost: (() -> String?)? = null,
 ) : CookieJar {
     // serverId -> (host -> cookies)
     private val cache = ConcurrentHashMap<String, MutableMap<String, MutableList<Cookie>>>()
@@ -77,7 +79,14 @@ class PersistentCookieJar(
             loadLatches[serverId]?.await(5, TimeUnit.SECONDS)
         }
         val hosts = cache[serverId] ?: return null
-        for (bucket in hosts.values) {
+        val bucketsToScan =
+            if (activeServerHost != null) {
+                val host = activeServerHost.invoke()
+                listOfNotNull(host?.let(hosts::get), hosts[WILDCARD_HOST])
+            } else {
+                hosts.values
+            }
+        for (bucket in bucketsToScan) {
             synchronized(bucket) {
                 val match = bucket.firstOrNull { it.name == name }
                 if (match != null) return match
@@ -100,6 +109,7 @@ class PersistentCookieJar(
         cookies: List<Cookie>,
     ) {
         if (cookies.isEmpty()) return
+        if (activeServerOnly && !isServerUrl(url)) return
         val serverId = currentServerId.get()
         val hostKey = url.host
         val bucket =
@@ -154,6 +164,7 @@ class PersistentCookieJar(
     }
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        if (activeServerOnly && !isServerUrl(url)) return emptyList()
         val serverId = currentServerId.get()
         if (!loadedScopes.contains(serverId)) {
             loadLatches[serverId]?.await(5, TimeUnit.SECONDS)
