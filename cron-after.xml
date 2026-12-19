@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.ui.cron.CronJobsViewModelTest" tests="36" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:47:46.691Z" hostname="base" time="1.799">
+  <properties/>
+  <testcase name="resumeCronJob updates optimistic state to scheduled" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.854"/>
+  <testcase name="edit save clears monitor when field emptied" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.041"/>
+  <testcase name="pauseCronJob updates optimistic state to paused" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.025"/>
+  <testcase name="setMonitorMode switching source clears the other" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.021"/>
+  <testcase name="late job response does not replace another job's editor" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.031"/>
+  <testcase name="edit save preserves run continuity from loaded job" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.025"/>
+  <testcase name="confirmDeleteJob clears the target and deletes the job" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.102"/>
+  <testcase name="openNewJobDialog loads blueprints and delivery targets" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.023"/>
+  <testcase name="saveEditor is ignored while the job is still loading" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.022"/>
+  <testcase name="monitor update failure rolls back the created job" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.032"/>
+  <testcase name="new job with monitor mode applies it via follow-up update" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.027"/>
+  <testcase name="selectBlueprint null returns to blank job" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.023"/>
+  <testcase name="editor schedule accepts raw value display and fallback forms" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.031"/>
+  <testcase name="saveEditor blueprint validation error surfaces backend detail" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.023"/>
+  <testcase name="monitor creation preserves initial whitespace and trims the follow-up update" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.029"/>
+  <testcase name="late job response does not reopen a closed editor" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.025"/>
+  <testcase name="confirmDeleteJob without a target is a no-op" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.022"/>
+  <testcase name="update payload includes whitespace name and preserves nonblank optional values" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.026"/>
+  <testcase name="requestDeleteJob sets the delete target without deleting" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.021"/>
+  <testcase name="updateBlueprintValue overrides a seeded slot" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.02"/>
+  <testcase name="saveEditor with blueprint instantiated" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.022"/>
+  <testcase name="toggleNoAgent clears monitor fields" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.02"/>
+  <testcase name="create payload retains empty name and clears blank optional values" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.022"/>
+  <testcase name="setMonitorMode off clears both sources" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.021"/>
+  <testcase name="loaded editor retains requested identity delivery choices and optional fields" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.024"/>
+  <testcase name="saveEditor blank job still creates via createCronJob" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.026"/>
+  <testcase name="new job with run continuity sends context_from self in create" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.026"/>
+  <testcase name="update payload omits empty name and explicitly clears optional values" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.025"/>
+  <testcase name="getCronJob failure closes the editor instead of leaving blank fields to save" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.025"/>
+  <testcase name="create payload trims skill lines and preserves nonblank optional values" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.024"/>
+  <testcase name="dismissDeleteDialog clears the target without deleting" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.021"/>
+  <testcase name="new job without monitor skips follow-up update" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.024"/>
+  <testcase name="openEditJobDialog prefills monitor fields and mode" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.021"/>
+  <testcase name="edit save sends monitor fields in updates" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.025"/>
+  <testcase name="selectBlueprint seeds slot defaults" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.021"/>
+  <testcase name="loadCronJobs surfaces last_fire_error on a job" classname="io.wutz.apollo.ui.cron.CronJobsViewModelTest" time="0.023"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[WARNING: A Java agent has been loaded dynamically (/home/tim/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.18.2/62f38a6faf7f069d661b79a07d566f504b0b20c4/byte-buddy-agent-1.18.2.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+]]></system-err>
+</testsuite>
