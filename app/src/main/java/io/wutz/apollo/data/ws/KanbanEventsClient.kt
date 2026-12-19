@@ -20,6 +20,7 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Request
@@ -65,7 +66,7 @@ object StringOrLongSerializer : KSerializer<String?> {
     override fun deserialize(decoder: Decoder): String? {
         val jsonDecoder = decoder as? JsonDecoder ?: return decoder.decodeString()
         val element = jsonDecoder.decodeJsonElement()
-        if (element is JsonPrimitive) {
+        if (element is JsonPrimitive && element !is JsonNull) {
             return element.content
         }
         return null

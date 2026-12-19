@@ -515,4 +515,26 @@ class ConnectionHealthTest {
                 fixture.health.stop()
             }
         }
+
+    @Test
+    fun cancellingTransportOrWakeProbe_doesNotCancelHealthySocket() =
+        runTest {
+            val fixture = Fixture(scope = this, pingDelayMs = 1_000L)
+            try {
+                fixture.health.probeLivenessOnTransportChange(timeoutMs = 5_000L)
+                runCurrent()
+                // Rapid second transport event cancels the first probe while ping() is in flight.
+                fixture.health.probeLivenessOnTransportChange(timeoutMs = 5_000L)
+                runCurrent()
+                assertEquals(0, fixture.cancelCalls.get())
+
+                fixture.health.probeLivenessOnWake()
+                runCurrent()
+                fixture.health.stop()
+                runCurrent()
+                assertEquals(0, fixture.cancelCalls.get())
+            } finally {
+                fixture.health.stop()
+            }
+        }
 }

@@ -552,4 +552,32 @@ class ReplayTrackerTest {
         assertEquals(listOf(expectedEvent), emitted)
         assertEquals(11, tracker.getSeqWatermarks()["s1"])
     }
+
+    @Test
+    fun clearDuringReplay_doesNotEmitResyncOrLeaveInFlight() =
+        runTest {
+            val emitted = mutableListOf<WsEvent>()
+            val gate =
+                kotlinx.coroutines
+                    .CompletableDeferred<io.wutz.apollo.data.ws.contract.SessionEventsSinceResult>()
+            val tracker =
+                ReplayTracker(
+                    scope = this,
+                    fetchEventsSince = { gate.await() },
+                    emitEvent = { emitted += it },
+                )
+            tracker.setSeqWatermark("s1", 5)
+            tracker.triggerReplay()
+            assertTrue(tracker.isReplayInFlight())
+
+            tracker.clear()
+            gate.complete(
+                io.wutz.apollo.data.ws.contract
+                    .SessionEventsSinceResult(),
+            )
+            advanceUntilIdle()
+
+            assertFalse(tracker.isReplayInFlight())
+            assertTrue(emitted.none { it is WsEvent.TranscriptResyncRequired })
+        }
 }

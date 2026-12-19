@@ -1,6 +1,7 @@
 package io.wutz.apollo.data.ws
 
 import androidx.annotation.VisibleForTesting
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -35,20 +36,22 @@ internal class ConnectionHealth(
     val isHealthy: Boolean
         get() = isConnected() && (nowMs() - lastPongTimestamp < STALE_THRESHOLD_MS)
 
+    private val jobLock = Any()
     private var healthJob: Job? = null
     private var foregroundProbeJob: Job? = null
     private var transportProbeJob: Job? = null
 
     fun start() {
-        healthJob?.cancel()
         lastPongTimestamp = nowMs()
-        healthJob =
+        val job =
             scope.launch {
                 while (isConnected()) {
                     delay(HEARTBEAT_INTERVAL_MS)
                     if (isConnected()) {
                         try {
                             ping(timeoutMs = LIVENESS_PROBE_TIMEOUT_MS)
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             log("Health check ping failed: ${e.message}")
                         }
@@ -56,11 +59,21 @@ internal class ConnectionHealth(
                     if (!runHealthCheckPass()) break
                 }
             }
+        synchronized(jobLock) {
+            healthJob?.cancel()
+            healthJob = job
+        }
     }
 
     fun stop() {
-        healthJob?.cancel()
-        healthJob = null
+        synchronized(jobLock) {
+            healthJob?.cancel()
+            healthJob = null
+            foregroundProbeJob?.cancel()
+            foregroundProbeJob = null
+            transportProbeJob?.cancel()
+            transportProbeJob = null
+        }
         _lastLatencyMs.value = null
     }
 
@@ -99,10 +112,17 @@ internal class ConnectionHealth(
 
     fun probeLivenessOnWake(deferredOnce: Boolean = false) {
         if (!isConnected()) return
-        foregroundProbeJob?.cancel()
-        foregroundProbeJob =
+        val job =
             scope.launch {
-                val alive = runCatching { ping(LIVENESS_PROBE_TIMEOUT_MS) }.isSuccess
+                val alive =
+                    try {
+                        ping(LIVENESS_PROBE_TIMEOUT_MS)
+                        true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        false
+                    }
                 if (alive) return@launch
                 if (pendingReply() && !deferredOnce) {
                     delay(3_000L)
@@ -112,11 +132,17 @@ internal class ConnectionHealth(
                 log("Foreground liveness probe failed — cancelling socket")
                 cancelSocket()
             }
+        synchronized(jobLock) {
+            foregroundProbeJob?.cancel()
+            foregroundProbeJob = job
+        }
     }
 
     fun cancelForegroundProbe() {
-        foregroundProbeJob?.cancel()
-        foregroundProbeJob = null
+        synchronized(jobLock) {
+            foregroundProbeJob?.cancel()
+            foregroundProbeJob = null
+        }
     }
 
     fun probeLivenessOnTransportChange(
@@ -124,11 +150,18 @@ internal class ConnectionHealth(
         onFailureAction: () -> Unit = cancelSocket,
     ) {
         if (!isConnected()) return
-        transportProbeJob?.cancel()
-        transportProbeJob =
+        val job =
             scope.launch {
                 debugLog("Network transport changed — probing WebSocket liveness")
-                val alive = runCatching { ping(timeoutMs) }.isSuccess
+                val alive =
+                    try {
+                        ping(timeoutMs)
+                        true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        false
+                    }
                 if (alive) {
                     debugLog("WebSocket liveness probe succeeded on new transport")
                     return@launch
@@ -136,5 +169,9 @@ internal class ConnectionHealth(
                 log("Transport change liveness probe failed — cancelling socket")
                 onFailureAction()
             }
+        synchronized(jobLock) {
+            transportProbeJob?.cancel()
+            transportProbeJob = job
+        }
     }
 }

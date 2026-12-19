@@ -301,9 +301,8 @@ class WsTransportTest {
             assertFalse(fixture.transport.isConnected)
             assertEquals(ConnectionStatus.AUTH_EXPIRED, fixture.transport.connectionStatus.value)
             assertNull(fixture.transport.reconnectJobForTest)
-            assertFalse(pendingDeferred.isCompleted)
-
-            pendingDeferred.cancel()
+            assertTrue(pendingDeferred.isCompleted)
+            assertTrue(pendingDeferred.isCancelled || runCatching { pendingDeferred.getCompleted() }.isFailure)
         }
 
     @Test
@@ -330,16 +329,15 @@ class WsTransportTest {
             assertFalse(fixture.transport.isConnected)
             assertFalse(pendingDeferred.isCompleted)
 
-            // Disconnect with clearPendingMessages = true clears queue and resets leases, still not rejecting pending calls
+            // Disconnect with clearPendingMessages = true clears queue, resets leases, and rejects pending calls (N3)
             fixture.transport.acquireBackgroundConnectionLease()
             assertTrue(fixture.transport.hasBackgroundConnectionLease())
 
             fixture.transport.disconnect(clearPendingMessages = true)
             assertTrue(fixture.transport.messageQueueForTest.isEmpty())
             assertFalse(fixture.transport.hasBackgroundConnectionLease())
-            assertFalse(pendingDeferred.isCompleted)
-
-            pendingDeferred.cancel()
+            assertTrue(pendingDeferred.isCompleted)
+            assertTrue(runCatching { pendingDeferred.getCompleted() }.isFailure)
         }
 
     @Test
