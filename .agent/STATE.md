@@ -1,6 +1,6 @@
 # Iris (formerly Apollo) — verified state
 
-_Last updated: 2026-12-20 (brand assets and Hermes TUI skin only)_
+_Last updated: 2026-12-21 (brand assets and Hermes TUI skin only)_
 
 Owner decisions are in `DECISIONS.md`; open work is in GitHub Issues
 (#4 real-phone check, #28 credential recovery after a device transfer, and
@@ -152,8 +152,9 @@ conventions are in `docs/ARCHITECTURE.md`.
   and wedge characters that kitty draws (`scripts/brand/kitty_cells.json`, made
   by `dump_kitty_cells.py` for an 8 × 20 cell), 15 × 2 wordmark, one palette for
   rainbow, interface and code highlighting. The owner's Hermes runs it from
-  `~/.hermes/skins/iris.yaml` (palette variants `iris-soft`, `iris-logo`,
-  `iris-code` next to it) with the uncommitted TUI changes saved as
+  `~/.hermes/skins/iris.yaml` (the owner chose this default palette on
+  2026-12-21; `--palette soft|logo|code` still generates the others) with the
+  uncommitted TUI changes saved as
   `integrations/hermes-tui/hermes-agent-tui.patch`; a Hermes update that resets
   its checkout needs that patch applied again (`integrations/hermes-tui/README.md`).
   The earlier skins and patch are in `~/.hermes/backups/iris-tui-20261220/`.

@@ -44,6 +44,12 @@ burying them in dated log entries.
   purple illustrations stay. The canonical source is
   `docs/brand/iris-logo-master.svg`; generation provenance is in
   `docs/brand/logo-provenance.md`.
+- **Hermes TUI skin** (2026-12-21, owner's confirmation of the round-2 review
+  page): the start screen is the head under the rainbow as block-character
+  art with a solid near-white head, the `IRIS` wordmark at half the first size
+  and centred over the info column, and one saturated palette (`iris`) for
+  rainbow, wordmark, interface and code highlighting (strings orange, numbers
+  yellow, keywords blue, comments green). Files: `integrations/hermes-tui/`.
 - **Dark theme by default** (2026-10-13, explicit owner requirement; kept
   deliberately in the code review of that day).
 - **Keep the gold Apollo theme** (2026-10-14, art review
