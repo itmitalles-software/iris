@@ -1,6 +1,6 @@
 # Iris (formerly Apollo) — verified state
 
-_Last updated: 2026-12-20 (brand assets only)_
+_Last updated: 2026-12-20 (brand assets and Hermes TUI skin only)_
 
 Owner decisions are in `DECISIONS.md`; open work is in GitHub Issues
 (#4 real-phone check, #28 credential recovery after a device transfer, and
@@ -146,6 +146,13 @@ conventions are in `docs/ARCHITECTURE.md`.
   Provenance and the native output are in `docs/brand/logo-provenance.md` and
   `docs/brand/source/`. `scripts/brand/process_art.py <codex-out>` derives the
   transparent WebPs for app and website from native Codex outputs.
+- Hermes TUI skin (2026-12-20): `scripts/brand/generate_tui_art.py` (Pillow and
+  CairoSVG) generates `integrations/hermes-tui/iris.yaml` from the same master
+  SVG. The owner's Hermes runs it from `~/.hermes/skins/iris.yaml` with the
+  uncommitted TUI changes saved as `integrations/hermes-tui/hermes-agent-tui.patch`;
+  a Hermes update that resets its checkout needs that patch applied again
+  (`integrations/hermes-tui/README.md`). The previous skin and patch are in
+  `~/.hermes/backups/iris-tui-20261220/`.
 - Iris art batch (2026-11-17): spec and prompt in `docs/brand/art/`,
   provenance in `docs/brand/art/iris-art-provenance.md`, native outputs in
   `~/reviews-local/iris-art-2026-11-17/codex-out/` (local only; the `.jpg`

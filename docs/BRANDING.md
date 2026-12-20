@@ -154,6 +154,17 @@ owner-run image batch, used only as decoration.
 
 Native outputs are never edited; regenerate the derived files from them.
 
+## Terminal (Hermes TUI)
+
+`integrations/hermes-tui/iris.yaml` carries the identity into the Hermes Agent
+terminal UI: the emblem as the start screen in three sizes, the `IRIS`
+wordmark in seven stripes, and a palette of the seven band highlight tones
+(`#C65A60`, `#E5945F`, `#EAC268`, `#9EB682`, `#84BCBD`, `#869DB9`, `#B68CB0`)
+with marble text on true black. `scripts/brand/generate_tui_art.py` generates
+the file from `docs/brand/iris-logo-master.svg`; the head becomes braille dots
+and the rainbow is redrawn as half-block bands so all seven stay apart. Sizes,
+fallbacks and the required TUI patch are in `integrations/hermes-tui/README.md`.
+
 ## Website
 
 `website/` is the static site for iris.wutz.io (English, German via a
