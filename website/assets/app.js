@@ -94,7 +94,7 @@
   function applyTheme() {
     document.querySelector('meta[name="theme-color"]').content = root.dataset.theme === "light" ? "#F7F4EE" : "#000000";
     document.querySelector('link[rel="icon"]').href =
-      root.dataset.theme === "light" ? "assets/iris-emblem-light.svg" : "assets/iris-emblem-dark.svg";
+      root.dataset.theme === "light" ? "assets/iris-emblem-light.png" : "assets/iris-emblem-dark.png";
     document.getElementById("theme").setAttribute("aria-pressed", root.dataset.theme === "light" ? "false" : "true");
   }
 

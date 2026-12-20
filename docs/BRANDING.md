@@ -33,38 +33,44 @@ The Hermes Agent / Nous Research references informed the mood only: dark
 near-black canvases and gold/amber accents (Hermes banner), stark monochrome
 typographic layouts (nousresearch.com). Iris's own motif is the goddess of the
 rainbow and messenger of the gods: the website illustration's winged head,
-simplified into black and white, looking upward to the right in front of a
-semicircular rainbow with a continuous spectral gradient. The rainbow is the
+simplified into a finely drawn monochrome portrait, looking upward to the right
+in front of seven slender semicircular bands. From the innermost band nearest
+the head outward: red, orange, yellow, green, turquoise, blue and violet. Each
+band has a uniform, muted colour with a transparent gap to the next. The rainbow is the
 only coloured part of the emblem; the surrounding UI retains its gold palette.
 
 ## Emblem and icon
 
-Source: `docs/brand/iris-logo-master.svg` (editable paths and gradient).
+Source: `docs/brand/iris-logo-master.svg` (editable paths and solid fills).
 `scripts/brand/generate_brand_assets.py` derives all platform variants from it.
 Do not edit the generated files by hand. The native generated image and exact
 prompt are preserved in `docs/brand/source/` and `docs/brand/logo-provenance.md`.
 
 | Asset | File |
 | --- | --- |
-| Adaptive icon background / foreground | `res/drawable/ic_launcher_background.xml`, `ic_launcher_foreground.xml` |
-| Themed (monochrome) icon | `res/drawable/ic_launcher_monochrome.xml` |
-| Notification icon | `res/drawable/ic_notification.xml` |
-| Full-colour mark (in-app, never tint) | `res/drawable/ic_iris_mark.xml` |
-| Full-colour emblem (in-app) | `res/drawable/ic_iris_emblem.xml`, `ic_iris_emblem_light.xml` (same artwork for both themes) |
+| Adaptive icon background / foreground | `res/drawable/ic_launcher_background.xml`, `res/drawable-nodpi/ic_launcher_foreground.png` (1080²) |
+| Themed (monochrome) icon | `res/drawable-nodpi/ic_launcher_monochrome.png` (1080²) |
+| Notification icon | `res/drawable-nodpi/ic_notification.png` (256²) |
+| Full-colour mark (in-app, never tint) | `res/drawable-nodpi/ic_iris_mark.png` (256²) |
+| Full-colour emblem (in-app) | `res/drawable-nodpi/ic_iris_emblem.png`, `ic_iris_emblem_light.png` (512², same artwork for both themes) |
+| Website emblem / favicon | `website/assets/iris-emblem-{dark,light}.png` (512²) |
 | Wordmark (in app) | Cinzel text via `IrisWordmarkStyle` (`theme/IrisType.kt`) |
 | Splash brand line | `res/drawable/splash_branding.xml` |
 | SVG source / exports | `docs/brand/iris-logo-master.svg` / `iris-icon.svg`, `iris-mark.svg`, `iris-wordmark.svg` |
 | README banner | `docs/brand/iris-banner.svg` |
 | Store assets | `fastlane/metadata/android/*/images/icon.png` (512²), `featureGraphic.png` (1024×500) |
 
-Construction: a 108-unit master with three ordered layers (rainbow, black head,
-white facial/hair details). Exports scale it to 62% around (54, 54) to fit the
+Construction: a 108-unit master with ordered layers (seven rainbow colours,
+black head silhouette, neutral grayscale facial/hair details). Exports scale it to 62% around (54, 54) to fit the
 adaptive icon safe area. In-app marks crop to the existing 74-unit viewport.
-The head silhouette is black, overlaid with opaque white facial and hair
-details; transparent space surrounds the symbol. Android vectors use the same
-paths and gradient stops as the SVG.
-The themed launcher and notification variants retain the rainbow and white
-detail shapes as a single colour, with transparent cut-outs. Full-colour app
+The head uses six neutral ink levels to preserve the fine contours and sparse
+hatching; transparent space surrounds the symbol. The illustrated head has
+paths beyond Android's practical vector string limits, so Android and website
+assets are PNG exports from the SVG master. Resource names and crop geometry
+stay the same; the PNG exports also avoid parsing the large master for small
+on-screen marks. The themed launcher and notification variants retain the
+rainbow and light detail shapes (brightness >= 128) as white, with transparent
+cut-outs. Full-colour app
 marks use `Image` so Compose does not replace the rainbow with a theme tint.
 
 Regenerate after a geometry change:
@@ -73,7 +79,7 @@ Regenerate after a geometry change:
 uv run --with fonttools --with cairosvg python scripts/brand/generate_brand_assets.py
 ```
 
-The generator renders PNG store assets and the 180 px Apple touch icon with
+The generator renders Android/website/store PNGs and the 180 px Apple touch icon with
 CairoSVG. FontTools and CairoSVG are asset-generation dependencies only.
 
 ## Colour
@@ -149,7 +155,7 @@ Native outputs are never edited; regenerate the derived files from them.
 `website/` is the static site for iris.wutz.io (English, German via a
 persisted toggle, system-aware light/dark with a persisted toggle). Its CSS
 tokens mirror the colour table above; the header and footer use the same
-full-colour vector emblem in both themes. The `Website` workflow publishes
+full-colour emblem in both themes. The `Website` workflow publishes
 changes under `website/` on main to GitHub Pages at iris.wutz.io. The footer
 links the imprint and privacy policy of itmitalles.de; the page's own privacy
 section covers the app.

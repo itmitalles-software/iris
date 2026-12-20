@@ -33,8 +33,11 @@ burying them in dated log entries.
 ## Look and feel
 
 - **Head-and-rainbow logo** (2026-12-20, explicit owner request): simplify the
-  head from the website hero, keep the head black and white, and give the
-  rainbow a colour gradient. This replaces the capital-I/gold emblem and the
+  head from the website hero, with finer facial contours and restrained
+  engraving detail. Keep the portrait monochrome. The owner's refinement
+  specifies seven separate thin bands, each a solid muted colour: inner red,
+  orange, yellow, green, turquoise, blue, outer violet. This replaces the
+  capital-I/gold emblem and the
   painted website logo. The existing gold UI theme, typography, layouts and
   purple illustrations stay. The canonical source is
   `docs/brand/iris-logo-master.svg`; generation provenance is in

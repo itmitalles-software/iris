@@ -139,7 +139,10 @@ conventions are in `docs/ARCHITECTURE.md`.
 
 - The head-and-rainbow logo uses `docs/brand/iris-logo-master.svg` as its
   canonical source. `scripts/brand/generate_brand_assets.py` (FontTools and
-  CairoSVG) generates Android/SVG variants, store PNGs and the Apple touch icon.
+  CairoSVG) generates SVG brand documents and PNGs for Android, the website,
+  store listings and the Apple touch icon. The finely drawn head is monochrome;
+  seven thin solid-colour bands run from inner red to outer violet. Android
+  resource names stay unchanged; detailed artwork uses drawable-nodpi PNGs.
   Provenance and the native output are in `docs/brand/logo-provenance.md` and
   `docs/brand/source/`. `scripts/brand/process_art.py <codex-out>` derives the
   transparent WebPs for app and website from native Codex outputs.
