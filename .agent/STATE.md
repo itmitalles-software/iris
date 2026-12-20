@@ -146,13 +146,17 @@ conventions are in `docs/ARCHITECTURE.md`.
   Provenance and the native output are in `docs/brand/logo-provenance.md` and
   `docs/brand/source/`. `scripts/brand/process_art.py <codex-out>` derives the
   transparent WebPs for app and website from native Codex outputs.
-- Hermes TUI skin (2026-12-20): `scripts/brand/generate_tui_art.py` (Pillow and
-  CairoSVG) generates `integrations/hermes-tui/iris.yaml` from the same master
-  SVG. The owner's Hermes runs it from `~/.hermes/skins/iris.yaml` with the
-  uncommitted TUI changes saved as `integrations/hermes-tui/hermes-agent-tui.patch`;
-  a Hermes update that resets its checkout needs that patch applied again
-  (`integrations/hermes-tui/README.md`). The previous skin and patch are in
-  `~/.hermes/backups/iris-tui-20261220/`.
+- Hermes TUI skin (2026-12-20): `scripts/brand/generate_tui_art.py` (numpy,
+  Pillow and CairoSVG) generates `integrations/hermes-tui/iris.yaml` from the
+  same master SVG: solid near-white head, rainbow fitted to the block, octant
+  and wedge characters that kitty draws (`scripts/brand/kitty_cells.json`, made
+  by `dump_kitty_cells.py` for an 8 × 20 cell), 15 × 2 wordmark, one palette for
+  rainbow, interface and code highlighting. The owner's Hermes runs it from
+  `~/.hermes/skins/iris.yaml` (palette variants `iris-soft`, `iris-logo`,
+  `iris-code` next to it) with the uncommitted TUI changes saved as
+  `integrations/hermes-tui/hermes-agent-tui.patch`; a Hermes update that resets
+  its checkout needs that patch applied again (`integrations/hermes-tui/README.md`).
+  The earlier skins and patch are in `~/.hermes/backups/iris-tui-20261220/`.
 - Iris art batch (2026-11-17): spec and prompt in `docs/brand/art/`,
   provenance in `docs/brand/art/iris-art-provenance.md`, native outputs in
   `~/reviews-local/iris-art-2026-11-17/codex-out/` (local only; the `.jpg`

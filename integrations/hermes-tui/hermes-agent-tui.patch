@@ -95,7 +95,7 @@ index 3bfd95f6c7..421a67b722 100644
                  )}
                  key={col}
 diff --git a/ui-tui/src/components/branding.tsx b/ui-tui/src/components/branding.tsx
-index 1c2e507349..262514872c 100644
+index 1c2e507349..9a14027f22 100644
 --- a/ui-tui/src/components/branding.tsx
 +++ b/ui-tui/src/components/branding.tsx
 @@ -3,8 +3,18 @@ import { mix } from '@hermes/shared/color'
@@ -173,10 +173,10 @@ index 1c2e507349..262514872c 100644
 +// Rows the picture shares the screen with: panel border (2), intro top padding
 +// (1), the transcript's bottom spacer (2), status line and composer (2).
 +const EMBLEM_CHROME = 7
-+// Without a picture: rows the info panel needs with its wordmark, and with
-+// blank lines and padding on top of that.
-+const EMBLEM_TEXT_MARK_ROWS = 18
-+const EMBLEM_TEXT_AIRY_ROWS = 25
++// Without a picture: rows the info panel needs around its wordmark (add the
++// wordmark's own height), and with blank lines and padding on top of that.
++const EMBLEM_TEXT_MARK_ROWS = 14
++const EMBLEM_TEXT_AIRY_ROWS = 21
 +// Columns around picture and info: border, padding and the column gap.
 +const EMBLEM_FRAME = 8
 +
@@ -241,7 +241,7 @@ index 1c2e507349..262514872c 100644
              {
                children: (
                  <Text color={t.color.muted} wrap="truncate-end">
-@@ -214,12 +305,56 @@ const TOOLSETS_MAX = 8
+@@ -214,12 +305,59 @@ const TOOLSETS_MAX = 8
  
  export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
    const T = useT().chatBits.branding
@@ -274,19 +274,22 @@ index 1c2e507349..262514872c 100644
 +      : Math.min((artWidth(heroLines) || CADUCEUS_WIDTH) + 4, Math.floor(cols * 0.4))
 +
 +  const wide = emblemMode ? side : fullWide || compact
++
++  // The wordmark sits on top of the info column when it fits there.
++  const markRows = emblemMode && t.bannerLogo ? parseArtRows(t.bannerLogo) : []
++  const markWidth = artRowsWidth(markRows)
++  const textMarkRows = EMBLEM_TEXT_MARK_ROWS + markRows.length
++  const textAiryRows = EMBLEM_TEXT_AIRY_ROWS + markRows.length
++
 +  // `flush` drops the panel's own padding and margin when rows are scarce.
-+  const flush = emblemMode ? (emblem ? emblem.spare < 3 : termRows < EMBLEM_TEXT_AIRY_ROWS) : compactShort
++  const flush = emblemMode ? (emblem ? emblem.spare < 3 : termRows < textAiryRows) : compactShort
 +
 +  const w = emblemMode
 +    ? Math.max(20, cols - EMBLEM_FRAME + 2 - (side ? leftW + 2 : 0))
 +    : Math.max(20, wide ? cols - leftW - 14 : cols - 12)
 +
-+  // The wordmark sits on top of the info column when it fits there.
-+  const markRows = emblemMode && t.bannerLogo ? parseArtRows(t.bannerLogo) : []
-+  const markWidth = artRowsWidth(markRows)
-+
 +  const showMark =
-+    markRows.length > 0 && markWidth <= w && (emblem ? side || emblem.spare >= 4 : termRows >= EMBLEM_TEXT_MARK_ROWS)
++    markRows.length > 0 && markWidth <= w && (emblem ? side || emblem.spare >= markRows.length : termRows >= textMarkRows)
 +
 +  // Rows of the info column with blank lines and every section collapsed.
 +  const sections = 2 + (info.system_prompt ? 1 : 0) + ((info.mcp_servers ?? []).length > 0 ? 1 : 0)
@@ -303,7 +306,7 @@ index 1c2e507349..262514872c 100644
    const lineBudget = Math.max(12, w - 2)
    const strip = (s: string) => (s.endsWith('_tools') ? s.slice(0, -6) : s)
  
-@@ -230,7 +365,7 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+@@ -230,7 +368,7 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
    const listFade = mix(t.color.muted, t.color.text, 0.5)
  
    // ── Local collapse state for each section ──
@@ -312,7 +315,7 @@ index 1c2e507349..262514872c 100644
    const [skillsOpen, setSkillsOpen] = useState(false)
    const [systemOpen, setSystemOpen] = useState(false)
    const [mcpOpen, setMcpOpen] = useState(false)
-@@ -259,6 +394,20 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+@@ -259,6 +397,20 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
    const skillsTotal = flat(skills).length
    const skillsCatCount = skillEntries.length
  
@@ -333,7 +336,7 @@ index 1c2e507349..262514872c 100644
    const skillsBody = () => {
      if (info.lazy && skillEntries.length === 0) {
        return <InlineLoader label={T.scanningSkills} t={t} />
-@@ -351,6 +500,25 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+@@ -351,6 +503,25 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
    // ── System prompt body ──
    const sysPromptLen = (info.system_prompt ?? '').length
  
@@ -345,7 +348,7 @@ index 1c2e507349..262514872c 100644
 +      ? side
 +        ? airyRows > emblem.art.length
 +        : emblem.spare < 4
-+      : termRows < EMBLEM_TEXT_AIRY_ROWS
++      : termRows < textAiryRows
 +    : compactShort
 +
 +  // Beside a picture the column starts where its collapsed form would sit
@@ -359,7 +362,7 @@ index 1c2e507349..262514872c 100644
    const systemBody = () => {
      if (sysPromptLen === 0) {
        return <Text color={t.color.muted}>{T.noSystemPrompt}</Text>
-@@ -364,32 +532,63 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+@@ -364,32 +535,63 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
    // terminal equivalent of the desktop pane shell's fixed-vs-flex tracks.
    // Narrow drops to a single flexible track. Track math reproduces the old
    // hand-rolled widths exactly: usable = (leftW + 2 + w) - gap = leftW + w.
@@ -402,7 +405,7 @@ index 1c2e507349..262514872c 100644
 -      <Text color={t.color.muted} wrap="truncate-end">
 -        {info.cwd || process.cwd()}
 +  const brandTitle = emblemMode ? (
-+    <Box flexDirection="column" marginBottom={dense ? 0 : 1}>
++    <Box alignItems="center" flexDirection="column" marginBottom={dense ? 0 : 1}>
 +      {showMark && <ArtRows rows={markRows} width={markWidth} />}
 +      <Text bold={!showMark} wrap="truncate-end">
 +        {showMark ? (
@@ -442,7 +445,7 @@ index 1c2e507349..262514872c 100644
          <Box justifyContent="center" marginBottom={1}>
            <Text bold color={t.color.primary}>
              {t.brand.name}
-@@ -398,9 +597,8 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+@@ -398,9 +600,8 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
            </Text>
          </Box>
        ) : (
@@ -454,7 +457,7 @@ index 1c2e507349..262514872c 100644
            <Text color={t.color.accent} wrap="truncate-end">
              {(info.model ?? '').split('/').pop()}
              <Text color={t.color.muted}> · Nous Research</Text>
-@@ -418,25 +616,19 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+@@ -418,25 +619,19 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
        )}
  
        {/* ── Tools (expanded by default) ── */}
@@ -483,7 +486,7 @@ index 1c2e507349..262514872c 100644
            t={t}
            title={T.availableSkills}
          >
-@@ -446,7 +638,7 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+@@ -446,7 +641,7 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
  
        {/* ── System Prompt (collapsed by default) ── */}
        {sysPromptLen > 0 && (
@@ -492,7 +495,7 @@ index 1c2e507349..262514872c 100644
            <Accordion
              onToggle={() => setSystemOpen(v => !v)}
              open={systemOpen}
-@@ -461,7 +653,7 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+@@ -461,7 +656,7 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
  
        {/* ── MCP Servers (collapsed by default) ── */}
        {mcpServers.length > 0 && (
@@ -501,7 +504,7 @@ index 1c2e507349..262514872c 100644
            <Accordion
              count={mcpConnected}
              onToggle={() => setMcpOpen(v => !v)}
-@@ -475,9 +667,9 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+@@ -475,9 +670,9 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
          </Box>
        )}
  
@@ -513,7 +516,7 @@ index 1c2e507349..262514872c 100644
          {/* Lazy boot: never print "0 tools · 0 skills" while counts load. */}
          {T.toolsSummary(info.lazy && !toolsTotal ? '…' : toolsTotal)}
          {' · '}
-@@ -511,7 +703,13 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+@@ -511,7 +706,13 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
    )
  
    return (
@@ -528,7 +531,7 @@ index 1c2e507349..262514872c 100644
        <WidgetGrid
          cols={wide ? leftW + 2 + w : w}
          columns={wide ? [leftW, { fr: 1 }] : 1}
-@@ -520,7 +718,7 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+@@ -520,7 +721,7 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
          paddingY={0}
          rowGap={0}
          widgets={
@@ -714,10 +717,10 @@ index 0000000000..1e2f43a87a
 +})
 diff --git a/ui-tui/src/__tests__/emblemBanner.test.tsx b/ui-tui/src/__tests__/emblemBanner.test.tsx
 new file mode 100644
-index 0000000000..0cbe6f24e7
+index 0000000000..98f57a7bc2
 --- /dev/null
 +++ b/ui-tui/src/__tests__/emblemBanner.test.tsx
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,192 @@
 +import { PassThrough } from 'node:stream'
 +
 +import { renderSync } from '@hermes/ink'
@@ -730,14 +733,15 @@ index 0000000000..0cbe6f24e7
 +import { fromSkin } from '../theme.js'
 +import type { SessionInfo } from '../types.js'
 +
-+// Labelled text fixtures stand in for the pictures: 44×24, 36×20 and 28×15 cells.
++// Labelled text fixtures stand in for the pictures, with the sizes of the Iris skin: 44×19, 36×16 and 28×12 cells.
 +const picture = (label: string, width: number, rows: number) =>
 +  Array.from({ length: rows }, (_, i) => `[#C65A60]${(i ? '' : label).padEnd(width, '#')}[/]`).join('\n')
 +
-+const large = picture('LARGE', 44, 24)
-+const medium = picture('MEDIUM', 36, 20)
-+const small = picture('SMALL', 28, 15)
-+const mark = '[#B68CB0 on #869DB9]▀▀[/] [#C65A60]WORDMARK[/]'
++const large = picture('LARGE', 44, 19)
++const medium = picture('MEDIUM', 36, 16)
++const small = picture('SMALL', 28, 12)
++// Two rows high and 15 cells wide, like the Iris wordmark.
++const mark = '[#B68CB0 on #869DB9]▀▀[/] [#C65A60]WORDMARK[/]\n[#C65A60]▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀[/]'
 +
 +const emblemTheme = () =>
 +  fromSkin(
@@ -819,15 +823,15 @@ index 0000000000..0cbe6f24e7
 +
 +  it('takes the largest picture the rows allow', () => {
 +    expect(width(138, 40)).toBe(44)
-+    expect(width(138, 31)).toBe(44)
-+    expect(width(138, 30)).toBe(36)
-+    expect(width(138, 27)).toBe(36)
-+    expect(width(138, 26)).toBe(28)
++    expect(width(138, 26)).toBe(44)
++    expect(width(138, 25)).toBe(36)
++    expect(width(138, 23)).toBe(36)
++    expect(width(138, 22)).toBe(28)
 +    expect(width(78, 22)).toBe(28)
 +  })
 +
 +  it('shows no picture where it would push the composer off screen', () => {
-+    expect(pickEmblem(t, 78, 21)).toBeNull()
++    expect(pickEmblem(t, 78, 18)).toBeNull()
 +    expect(pickEmblem(t, 58, 22)).toBeNull()
 +  })
 +
@@ -862,7 +866,7 @@ index 0000000000..0cbe6f24e7
 +
 +  it('keeps every section when the info column is one row shorter than the picture', async () => {
 +    // Centring an odd remainder used to drop the skills header.
-+    for (const rows of [31, 32, 35, 40]) {
++    for (const rows of [26, 27, 28, 31, 32, 35, 40]) {
 +      const output = await panel(138, rows)
 +
 +      expect(output).toContain('LARGE')
@@ -870,12 +874,28 @@ index 0000000000..0cbe6f24e7
 +    }
 +  })
 +
-+  it('opens the tool list only beside a large picture with rows to spare', async () => {
++  it('opens the tool list only with rows to spare', async () => {
 +    expect(await panel(138, 40)).toContain('read_file')
-+    expect(await panel(138, 34)).toContain('read_file')
-+    // One row short of the padded panel, and a medium picture that is too low for the list.
-+    expect(await panel(138, 33)).not.toContain('read_file')
++    expect(await panel(138, 32)).toContain('read_file')
++    expect(await panel(78, 32)).toContain('read_file')
++    // One row short of the padded panel.
++    expect(await panel(138, 31)).not.toContain('read_file')
 +    expect(await panel(96, 30)).not.toContain('read_file')
++  })
++
++  it('centres the wordmark and the name above the info column', async () => {
++    const lines = (await panel(138, 40)).split('\n').filter(line => line.includes('│'))
++    const top = lines.map((line, i) => (line.includes('WORDMARK') ? i : -1)).filter(i => i >= 0).pop()!
++    const rule = lines[top + 1]!
++    const name = lines[top + 2]!
++    const info = lines.findLast(line => line.includes('test-model'))!
++
++    // Columns of the info column: from where its text starts to just inside the right border.
++    const middle = (info.indexOf('test-model') + info.lastIndexOf('│') - 2) / 2
++    const bar = '▀'.repeat(15)
++
++    expect(Math.abs(rule.indexOf(bar) + 7.5 - middle)).toBeLessThanOrEqual(1.5)
++    expect(Math.abs(name.indexOf('Iris') + 2 - middle)).toBeLessThanOrEqual(1.5)
 +  })
 +
 +  it('falls back to wordmark and text, then to text alone, as the terminal shrinks', async () => {
@@ -885,7 +905,7 @@ index 0000000000..0cbe6f24e7
 +    expect(mid).toContain('WORDMARK')
 +    expect(mid).toContain('Available Skills')
 +
-+    const tiny = await panel(58, 16)
++    const tiny = await panel(58, 15)
 +
 +    expect(tiny).not.toContain('SMALL')
 +    expect(tiny).not.toContain('WORDMARK')
