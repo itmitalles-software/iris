@@ -34,9 +34,10 @@ near-black canvases and gold/amber accents (Hermes banner), stark monochrome
 typographic layouts (nousresearch.com). Iris's own motif is the goddess of the
 rainbow and messenger of the gods: the website illustration's winged head,
 simplified into a finely drawn monochrome portrait, looking upward to the right
-in front of seven slender semicircular bands. From the innermost band nearest
+in front of seven calligraphic semicircular ribbons. From the innermost band nearest
 the head outward: red, orange, yellow, green, turquoise, blue and violet. Each
-band has a uniform, muted colour with a transparent gap to the next. The rainbow is the
+band has a distinct muted hue with restrained tonal shading, a gently varying
+width and tapered ends. Transparent gaps separate the seven bands. The rainbow is the
 only coloured part of the emblem; the surrounding UI retains its gold palette.
 
 ## Emblem and icon
@@ -60,9 +61,12 @@ prompt are preserved in `docs/brand/source/` and `docs/brand/logo-provenance.md`
 | README banner | `docs/brand/iris-banner.svg` |
 | Store assets | `fastlane/metadata/android/*/images/icon.png` (512²), `featureGraphic.png` (1024×500) |
 
-Construction: a 108-unit master with ordered layers (seven rainbow colours,
+Construction: a 108-unit master with ordered layers (seven rainbow hues,
 black head silhouette, neutral grayscale facial/hair details). Exports scale it to 62% around (54, 54) to fit the
 adaptive icon safe area. In-app marks crop to the existing 74-unit viewport.
+Each rainbow band uses five solid tone levels; `data-band` identifies its hue
+in the master. The head paths are retained exactly from the preceding fine-head
+version; only the rainbow geometry and shading changed in the ribbon refinement.
 The head uses six neutral ink levels to preserve the fine contours and sparse
 hatching; transparent space surrounds the symbol. The illustrated head has
 paths beyond Android's practical vector string limits, so Android and website

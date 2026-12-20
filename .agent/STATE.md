@@ -141,7 +141,7 @@ conventions are in `docs/ARCHITECTURE.md`.
   canonical source. `scripts/brand/generate_brand_assets.py` (FontTools and
   CairoSVG) generates SVG brand documents and PNGs for Android, the website,
   store listings and the Apple touch icon. The finely drawn head is monochrome;
-  seven thin solid-colour bands run from inner red to outer violet. Android
+  seven tapered, shaded ribbon bands run from inner red to outer violet. Android
   resource names stay unchanged; detailed artwork uses drawable-nodpi PNGs.
   Provenance and the native output are in `docs/brand/logo-provenance.md` and
   `docs/brand/source/`. `scripts/brand/process_art.py <codex-out>` derives the

@@ -35,8 +35,10 @@ burying them in dated log entries.
 - **Head-and-rainbow logo** (2026-12-20, explicit owner request): simplify the
   head from the website hero, with finer facial contours and restrained
   engraving detail. Keep the portrait monochrome. The owner's refinement
-  specifies seven separate thin bands, each a solid muted colour: inner red,
-  orange, yellow, green, turquoise, blue, outer violet. This replaces the
+  specifies seven separate bands: inner red, orange, yellow, green, turquoise,
+  blue, outer violet. The subsequent review requested more elaborate rainbow
+  strokes: calligraphic width, tapered ends and restrained shading within each
+  hue. The existing finely drawn head remains unchanged. This replaces the
   capital-I/gold emblem and the
   painted website logo. The existing gold UI theme, typography, layouts and
   purple illustrations stay. The canonical source is
