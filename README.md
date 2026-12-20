@@ -13,3 +13,11 @@ Original browser and emulator screenshots for the head-and-rainbow logo PR.
   visibility varies after navigation; the logo change does not alter it.
 
 This branch contains review assets only and is not intended for merging.
+
+## Refined portrait and seven bands
+
+`refined/after/` shows the final refined head with seven thin individual-colour
+bands, inner red to outer violet. The main before/after comparison uses the
+original `before/` baseline above. `refined/before/` additionally preserves the
+rejected first head/gradient draft (`264dcc5c`) for the owner's iteration review.
+All captures are original browser/emulator images at matching viewports.
