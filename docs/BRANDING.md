@@ -32,43 +32,49 @@ decorative animation; readability and speed come first.
 The Hermes Agent / Nous Research references informed the mood only: dark
 near-black canvases and gold/amber accents (Hermes banner), stark monochrome
 typographic layouts (nousresearch.com). Iris's own motif is the goddess of the
-rainbow and messenger of the gods: a tall classical capital I rising above a gold
-rainbow of three concentric bands, which also reads as a column under an arch.
+rainbow and messenger of the gods: the website illustration's winged head,
+simplified into black and white, looking upward to the right in front of a
+semicircular rainbow with a continuous spectral gradient. The rainbow is the
+only coloured part of the emblem; the surrounding UI retains its gold palette.
 
 ## Emblem and icon
 
-Source: `scripts/brand/generate_brand_assets.py` (single geometric source for
-all variants). Do not edit the generated files by hand.
+Source: `docs/brand/iris-logo-master.svg` (editable paths and gradient).
+`scripts/brand/generate_brand_assets.py` derives all platform variants from it.
+Do not edit the generated files by hand. The native generated image and exact
+prompt are preserved in `docs/brand/source/` and `docs/brand/logo-provenance.md`.
 
 | Asset | File |
 | --- | --- |
 | Adaptive icon background / foreground | `res/drawable/ic_launcher_background.xml`, `ic_launcher_foreground.xml` |
 | Themed (monochrome) icon | `res/drawable/ic_launcher_monochrome.xml` |
 | Notification icon | `res/drawable/ic_notification.xml` |
-| Tintable mark (in-app) | `res/drawable/ic_iris_mark.xml` |
-| Full-colour emblem (in-app) | `res/drawable/ic_iris_emblem.xml` (dark surfaces), `ic_iris_emblem_light.xml` (light) |
+| Full-colour mark (in-app, never tint) | `res/drawable/ic_iris_mark.xml` |
+| Full-colour emblem (in-app) | `res/drawable/ic_iris_emblem.xml`, `ic_iris_emblem_light.xml` (same artwork for both themes) |
 | Wordmark (in app) | Cinzel text via `IrisWordmarkStyle` (`theme/IrisType.kt`) |
 | Splash brand line | `res/drawable/splash_branding.xml` |
-| SVG masters | `docs/brand/iris-icon.svg`, `iris-mark.svg`, `iris-wordmark.svg` |
+| SVG source / exports | `docs/brand/iris-logo-master.svg` / `iris-icon.svg`, `iris-mark.svg`, `iris-wordmark.svg` |
 | README banner | `docs/brand/iris-banner.svg` |
 | Store assets | `fastlane/metadata/android/*/images/icon.png` (512²), `featureGraphic.png` (1024×500) |
 
-Construction (108 dp canvas, safe zone r = 33): three half-ring rainbow bands
-around (54, 67) (radii 27.6/23.0/18.4, 2.6 wide; outer band brightest, inner
-band deepest gold), a Roman I from y 31.5 to 80 with bracketed slab serifs that
-rises above the bands, and a faint dial ring with 15° ticks. The "trippy" layers:
-about 60 fine rays of light behind the I inside the inner band and two
-undulating halo rings (18 and 24 waves). The monochrome variant keeps only the
-bands and the I so it stays legible at 24 dp.
+Construction: a 108-unit master with three ordered layers (rainbow, black head,
+white facial/hair details). Exports scale it to 62% around (54, 54) to fit the
+adaptive icon safe area. In-app marks crop to the existing 74-unit viewport.
+The head silhouette is black, overlaid with opaque white facial and hair
+details; transparent space surrounds the symbol. Android vectors use the same
+paths and gradient stops as the SVG.
+The themed launcher and notification variants retain the rainbow and white
+detail shapes as a single colour, with transparent cut-outs. Full-colour app
+marks use `Image` so Compose does not replace the rainbow with a theme tint.
 
 Regenerate after a geometry change:
 
 ```bash
-python3 scripts/brand/generate_brand_assets.py   # needs fontTools
+uv run --with fonttools --with cairosvg python scripts/brand/generate_brand_assets.py
 ```
 
-PNG store assets are rendered from the SVGs (any SVG renderer; we use
-headless Chrome at the exact target size).
+The generator renders PNG store assets and the 180 px Apple touch icon with
+CairoSVG. FontTools and CairoSVG are asset-generation dependencies only.
 
 ## Colour
 
@@ -118,7 +124,7 @@ Only when `ThemePreset.APOLLO` is active, so upstream presets look as before:
 ## Illustrations
 
 Engraving-style illustrations in one colour, purple `#8D4BA3`, complement the
-gold emblem: classical motifs (Iris with feathered wings and rainbow halo, her
+head-and-rainbow emblem: classical motifs (Iris with feathered wings and rainbow halo, her
 pitcher, the rainbow bridge, laurel, temple, columns) drawn with fine op-art
 linework. The Iris motifs replace the Apollo ones (bust, lyre, sun chariot) from
 the 2026-11-17 Codex batch (`docs/brand/art/iris-art-spec.md`, provenance in
@@ -142,8 +148,8 @@ Native outputs are never edited; regenerate the derived files from them.
 
 `website/` is the static site for iris.wutz.io (English, German via a
 persisted toggle, system-aware light/dark with a persisted toggle). Its CSS
-tokens mirror the colour table above; the header uses the vector emblem, the
-footer the painted gold emblem. The `Website` workflow publishes it to GitHub
-Pages and runs only on manual dispatch until the site goes live. The footer
+tokens mirror the colour table above; the header and footer use the same
+full-colour vector emblem in both themes. The `Website` workflow publishes
+changes under `website/` on main to GitHub Pages at iris.wutz.io. The footer
 links the imprint and privacy policy of itmitalles.de; the page's own privacy
 section covers the app.

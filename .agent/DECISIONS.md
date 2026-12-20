@@ -32,6 +32,13 @@ burying them in dated log entries.
 
 ## Look and feel
 
+- **Head-and-rainbow logo** (2026-12-20, explicit owner request): simplify the
+  head from the website hero, keep the head black and white, and give the
+  rainbow a colour gradient. This replaces the capital-I/gold emblem and the
+  painted website logo. The existing gold UI theme, typography, layouts and
+  purple illustrations stay. The canonical source is
+  `docs/brand/iris-logo-master.svg`; generation provenance is in
+  `docs/brand/logo-provenance.md`.
 - **Dark theme by default** (2026-10-13, explicit owner requirement; kept
   deliberately in the code review of that day).
 - **Keep the gold Apollo theme** (2026-10-14, art review
