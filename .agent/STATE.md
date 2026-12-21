@@ -1,10 +1,15 @@
 # Iris (formerly Apollo) — verified state
 
-_Last updated: 2026-12-21 (brand assets, Hermes TUI skin and the cron editor boundary)_
+_Last updated: 2026-12-21 (open-work round finished, v0.3.0 prepared, handover #180)_
 
 Owner decisions are in `DECISIONS.md`; open work is in GitHub Issues
 (#4 real-phone check, #28 credential recovery after a device transfer, and
 the deferred improvement items #29-#41).
+
+**Where to continue:** the handover issue #180 (state, next steps in order, open owner
+decisions, working notes). Its checklists are #177 (device verification of the 2026-12-21
+features), #178 (landing the held-back PRs #150, #158, #161) and #179 (unit tests that reach
+the real `ApiClient`).
 
 ## Repository
 
@@ -26,6 +31,10 @@ the deferred improvement items #29-#41).
   `~/local-archive/apollo-hermes-android-before-history-rewrite-20261013.bundle`.
   GitHub may still serve old commits by SHA until support purges them.
 - Branch `pr-assets-13` only holds a PR screenshot, not app code.
+- PR evidence (Robolectric renders) lives on orphan branches `pr-assets-*`, for example
+  `pr-assets-features`, and is linked from PR bodies by commit-pinned URLs. Do not rewrite or
+  delete these branches without checking which PR bodies link them. An early set of renders on
+  `pr-assets-features` is an open owner decision (#180).
 
 ## Releases
 
@@ -54,6 +63,13 @@ the deferred improvement items #29-#41).
 - Last combined gate (2026-10-14, before merging #22-#27): 3,701 unit tests
   green, Lint 0 errors. GitHub CI on main green, including instrumented tests
   (API 34 ATD). CodeQL default setup is disabled so `codeql.yml` runs.
+- Last full local gate (2026-12-21, on `86467a32`): ktlint, colour and German-string checks,
+  lint, release and androidTest compile, 407 test classes, 4,165 unit tests, 0 failures; main CI
+  green on `80e39e05`.
+- CI job limits: Android Lint 20 minutes (it takes 6 to 10; a 10-minute limit cancelled a run and
+  failed CI Summary, #176), unit tests 25, release build and instrumented tests 20.
+  `Dispatchers.Main is used concurrently with setting it` in an unrelated test means some test
+  reached the real `ApiClient` (`docs/ARCHITECTURE.md`, "Testing Conventions"; #179).
 - Known load-sensitive tests (pass alone, failed once under heavy load):
   `HermesWsClientTest.testOpenRequestsReplayUsesTheLiveServerRequestDispatcher`
   and the `ChatViewModelSendTest` case `sendMessage while session create is in
