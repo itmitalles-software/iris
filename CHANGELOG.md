@@ -35,6 +35,10 @@ other change. The entries below keep the names used at the time.
 
 ### Fixed
 
+- Kanban task: the parent-task ID field in the Dependencies card now has the
+  full card width in every language and at large font scales (the long German
+  "Add parent" button no longer squeezes it to a sliver); the button sits below
+  the field (#151).
 - The time, copy icon and token count on your messages keep a readable contrast
   (at least 4.5:1) in the light theme; on the purple bubble they were 2.6:1.
 
