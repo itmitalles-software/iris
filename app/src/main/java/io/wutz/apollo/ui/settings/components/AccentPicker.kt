@@ -19,11 +19,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -89,31 +89,30 @@ internal fun AccentPicker(
     }
 
     // The drag stays local so the store and the whole app recolor once, when the gesture ends.
-    var sliderHue by remember(accentHue) { mutableFloatStateOf(accentHue.toFloat()) }
+    val sliderState = remember(accentHue) { SliderState(accentHue.toFloat(), 0, 0f..359f) }
     var dragging by remember { mutableStateOf(false) }
-    val shownHue = sliderHue.roundToInt()
+    val shownHue = sliderState.value.roundToInt()
     val sliderLabel = stringResource(R.string.accent_hue_slider)
-    val sliderState = stringResource(R.string.accent_hue_state, shownHue)
+    val sliderStateText = stringResource(R.string.accent_hue_state, shownHue)
     Slider(
-        value = sliderHue,
+        state = sliderState,
         onValueChange = {
             dragging = true
-            sliderHue = it
+            sliderState.value = it
         },
         onValueChangeFinished = {
             dragging = false
-            onHueChange(sliderHue.roundToInt())
+            onHueChange(sliderState.value.roundToInt())
         },
-        valueRange = 0f..359f,
         modifier =
             Modifier
                 .fillMaxWidth()
                 .testTag("accent_hue_slider")
                 .semantics {
                     contentDescription = sliderLabel
-                    stateDescription = sliderState
+                    stateDescription = sliderStateText
                 },
-        thumb = { HueThumb(shownHue) },
+        thumb = { HueThumb(it.value.roundToInt()) },
         track = { HueTrack() },
     )
 

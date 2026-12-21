@@ -17,6 +17,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import io.wutz.apollo.theme.AccentMode
 import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
 import io.wutz.apollo.theme.DEFAULT_ACCENT_MODE
@@ -24,6 +26,7 @@ import io.wutz.apollo.theme.HermesControlTheme
 import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.theme.ThemePreset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -92,5 +95,30 @@ class AccentPickerTest {
         assertEquals("the custom hue is kept", 48, hue)
         composeRule.onNodeWithTag("accent_rainbow").assertIsSelected()
         composeRule.onNodeWithTag("accent_colorful").assertIsNotSelected()
+    }
+
+    @Test
+    fun draggingTheSliderCommitsTheNewHueWhenTheGestureEnds() {
+        var committed = -1
+        composeRule.setContent {
+            HermesControlTheme(
+                themePreference = ThemePreference.LIGHT,
+                themePreset = ThemePreset.APOLLO,
+                accentMode = DEFAULT_ACCENT_MODE,
+                accentHue = DEFAULT_ACCENT_HUE,
+            ) {
+                AccentPicker(
+                    accentMode = DEFAULT_ACCENT_MODE,
+                    accentHue = DEFAULT_ACCENT_HUE,
+                    onRainbowSelected = {},
+                    onColorfulSelected = {},
+                    onHueChange = { committed = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("accent_hue_slider").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertTrue("a drag to the left commits a lower hue (got $committed)", committed in 0 until DEFAULT_ACCENT_HUE)
     }
 }
