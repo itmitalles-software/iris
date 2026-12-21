@@ -32,6 +32,24 @@ burying them in dated log entries.
 
 ## Look and feel
 
+- **Head-and-rainbow logo** (2026-12-20, explicit owner request): simplify the
+  head from the website hero, with finer facial contours and restrained
+  engraving detail. Keep the portrait monochrome. The owner's refinement
+  specifies seven separate bands: inner red, orange, yellow, green, turquoise,
+  blue, outer violet. The subsequent review requested more elaborate rainbow
+  strokes: calligraphic width, tapered ends and restrained shading within each
+  hue. The existing finely drawn head remains unchanged. This replaces the
+  capital-I/gold emblem and the
+  painted website logo. The existing gold UI theme, typography, layouts and
+  purple illustrations stay. The canonical source is
+  `docs/brand/iris-logo-master.svg`; generation provenance is in
+  `docs/brand/logo-provenance.md`.
+- **Hermes TUI skin** (2026-12-21, owner's confirmation of the round-2 review
+  page): the start screen is the head under the rainbow as block-character
+  art with a solid near-white head, the `IRIS` wordmark at half the first size
+  and centred over the info column, and one saturated palette (`iris`) for
+  rainbow, wordmark, interface and code highlighting (strings orange, numbers
+  yellow, keywords blue, comments green). Files: `integrations/hermes-tui/`.
 - **Dark theme by default** (2026-10-13, explicit owner requirement; kept
   deliberately in the code review of that day).
 - **Keep the gold Apollo theme** (2026-10-14, art review
