@@ -402,6 +402,14 @@
     <string name="settings_item_use_dynamic_colors">Dynamic Colors</string>
     <string name="settings_desc_use_dynamic_colors">Derive scheme from wallpaper (Android 12+)</string>
     <string name="settings_item_theme_preset">Preset Theme</string>
+    <string name="settings_item_accent">Accent color</string>
+    <string name="settings_desc_accent">Colorful spreads cyan, yellow, purple, green and orange evenly over the screens. Move the slider to use one color everywhere.</string>
+    <string name="accent_colorful">Colorful (default)</string>
+    <string name="accent_hue_slider">Accent hue</string>
+    <string name="accent_hue_state">Hue %1$d degrees</string>
+    <string name="accent_preview_title">Accent preview</string>
+    <string name="accent_preview_button">Button</string>
+    <string name="accent_preview_chip">Chip</string>
     <string name="theme_preset_iris">Iris</string>
     <string name="theme_preset_default">Default</string>
     <string name="theme_preset_monochrome">Monochrome</string>

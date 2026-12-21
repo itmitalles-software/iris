@@ -2,6 +2,8 @@ package io.wutz.apollo.data.config
 
 import io.wutz.apollo.data.model.BusySendMode
 import io.wutz.apollo.data.model.PinnedModel
+import io.wutz.apollo.theme.AccentMode
+import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
 import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.theme.ThemePreset
 import kotlinx.serialization.Serializable
@@ -18,6 +20,10 @@ data class ServerStoreState(
     val themePreference: ThemePreference = ThemePreference.DARK,
     val useDynamicColors: Boolean = false,
     val themePreset: ThemePreset = ThemePreset.APOLLO,
+    // Iris accent (owner request 2026-12-21): colorful by default; the custom hue (0..359)
+    // is remembered while the colorful mode is active.
+    val accentMode: AccentMode = AccentMode.COLORFUL,
+    val accentHue: Int = DEFAULT_ACCENT_HUE,
     val connectionProfiles: List<ConnectionProfile> = emptyList(),
     val selectedProfileId: String? = null,
     val pinnedModels: List<PinnedModel> = emptyList(),

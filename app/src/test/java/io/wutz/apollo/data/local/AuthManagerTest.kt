@@ -10,7 +10,10 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
 import io.wutz.apollo.data.config.ConnectionProfile
+import io.wutz.apollo.theme.AccentMode
+import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -639,6 +642,27 @@ class AuthManagerTest {
         // classes — the "Missing mocked calls" / UncaughtExceptionsBeforeTest
         // suite-order failures).
         kotlinx.coroutines.runBlocking { AuthManager.resetAndAwaitForTest() }
+    }
+
+    @Test
+    fun accentDefaultsToColorfulAndSetAccentStoresModeAndHue() {
+        assertEquals(AccentMode.COLORFUL, AuthManager.getAccentMode())
+        assertEquals(DEFAULT_ACCENT_HUE, AuthManager.getAccentHue())
+
+        AuthManager.setAccent(AccentMode.CUSTOM, 408)
+        assertEquals(AccentMode.CUSTOM, AuthManager.getAccentMode())
+        assertEquals("hues wrap onto 0..359", 48, AuthManager.getAccentHue())
+
+        // Back to colorful keeps the custom hue for the next slider move.
+        AuthManager.setAccent(AccentMode.COLORFUL, AuthManager.getAccentHue())
+        assertEquals(AccentMode.COLORFUL, AuthManager.getAccentMode())
+        assertEquals(48, AuthManager.getAccentHue())
+        kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.withTimeout(5_000) {
+                AuthManager.accentModeFlow.first { it == AccentMode.COLORFUL }
+                AuthManager.accentHueFlow.first { it == 48 }
+            }
+        }
     }
 
     @Test

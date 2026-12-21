@@ -19,10 +19,12 @@ app/src/main/java/io/wutz/apollo/theme/
 ├── HermesStatusColors.kt          # semantic status color model (success/warning/error/info + on*)
 ├── Type.kt / Shapes.kt            # typography + shape tokens
 ├── IrisType.kt                  # Cinzel display styles + wordmark (Iris preset only)
+├── IrisAccents.kt                 # Iris accent mode, colorful hues, AccentScope
+├── AccentPalette.kt               # hue -> contrast-checked accent families (OKLCH)
 ├── Spacing.kt / Motion.kt         # spacing + motion tokens
 ├── SystemBars.kt                  # system bar icons/scrims follow the in-app light/dark choice
 └── presets/                       # one file per ThemePreset — same skeleton everywhere
-    ├── IrisScheme.kt            # the default preset (docs/BRANDING.md)
+    ├── IrisScheme.kt            # the default preset: neutrals + status; accent from a hue
     ├── DefaultScheme.kt
     ├── MonochromeScheme.kt
     ├── GruvboxScheme.kt
@@ -112,12 +114,57 @@ or error tones for direct text; fixed roles still preserve their upstream accent
 ## Iris
 
 Iris is the default preset (`ThemePreset.APOLLO`) and the app's brand
-identity: true-black and anthracite surfaces with antique gold in dark mode,
-warm marble with a deepened gold in light mode. Only while it is active, the
-app also uses the Cinzel display styles (`IrisTypography`) and the Iris
-component accents (bronze user bubbles with a gold hairline, gold tool edge).
-The palette, typography and accents are documented in
-[docs/BRANDING.md](../../../../../../../../docs/BRANDING.md).
+identity. Unlike the other presets it fixes only its neutrals and status colors
+(`presets/IrisScheme.kt`); the accent families are generated from a hue
+(`AccentPalette.kt`, owner request 2026-12-21):
+
+- **Dark**: true-black floor with anthracite/graphite containers and
+  marble-white text (unchanged).
+- **Light**: `background`, `surface*` and `surfaceContainerLowest` through
+  `surfaceContainerHigh` (page, bars, panels, sheets, menus, dialogs) are pure
+  `#FFFFFF`; text is neutral near-black and separation comes from neutral
+  hairlines (`outlineVariant`) and `outline` borders, not tinted fills. The one
+  exception is `surfaceContainerHighest` and `surfaceVariant` (`#F0F0F0`): Material
+  uses them as the only boundary of default cards, filled text fields and the
+  unchecked switch track. `ThemeAccentPaletteTest` pins both rules; the tool row
+  adds an `outlineVariant` hairline in light Iris.
+
+Only while Iris is active, the app also uses the Cinzel display styles
+(`IrisTypography`) and the Iris component accents (user bubbles in the accent
+container with an accent hairline, an accent edge on tool rows). Branding is
+documented in [docs/BRANDING.md](../../../../../../../../docs/BRANDING.md).
+
+### Accent system (Iris only)
+
+`AccentMode` + `accentHue` live in `ServerStoreState` (defaults: `COLORFUL`,
+210) and reach `HermesControlTheme(accentMode, accentHue)` through
+`AuthManager` flows. Settings → Appearance shows a "Colorful (default)" chip
+and a rainbow hue slider while Iris is the preset and Material You is off.
+
+- `CUSTOM`: one palette from the user's hue for the whole app.
+- `COLORFUL` (default): `ColorfulAccentHues` = cyan 187, yellow 48, purple 275,
+  green 140, orange 28 (HSV hues). `ScreenRegistry.accentSlotFor` assigns them
+  round-robin in drawer order (Chat first, so cyan), so every accent is used
+  equally often (±1); drill-downs take their owner's slot, every other screen
+  slot 0. `Navigation.kt` wraps each entry in `AccentScope(slot)`, which
+  re-provides `MaterialTheme` with that accent's primary/secondary/tertiary
+  families; the drawer tints each destination icon with its accent
+  (`colorfulAccentInk`). Everything outside a scope uses slot 0.
+
+The generator converts the HSV hue to the OKLCH hue of the saturated sRGB
+color, builds every role in OKLCH at that hue (chroma reduced to the sRGB gamut)
+and walks the lightness until the WCAG contract holds. Light: `primary` is the
+"ink" (AA on white, white `onPrimary`), `primaryContainer` the vivid fill with a
+near-black `onPrimaryContainer`. Dark: `primary` around OKLCH L 0.8 with a dark
+`onPrimary`, dark containers. `secondary` is the same hue with less chroma,
+`tertiary` the hue +60°. Fixed roles are mode-independent. Because a vivid fill
+and its ink can be close in luminance, draw content on `primaryContainer` with
+`onPrimaryContainer`, not `primary`.
+
+`ThemeAccentPaletteTest` sweeps hues 0..355 (step 5) and the five colorful
+accents in both modes with the same pair lists as the preset tests
+(`ThemeContrastContracts.kt`); `ScreenAccentTest` checks the even, stable
+assignment.
 
 ## Garnet
 
