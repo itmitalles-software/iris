@@ -126,8 +126,11 @@ identity. Unlike the other presets it fixes only its neutrals and status colors
   hairlines (`outlineVariant`) and `outline` borders, not tinted fills. The one
   exception is `surfaceContainerHighest` and `surfaceVariant` (`#F0F0F0`): Material
   uses them as the only boundary of default cards, filled text fields and the
-  unchecked switch track. `ThemeAccentPaletteTest` pins both rules; the tool row
-  adds an `outlineVariant` hairline in light Iris.
+  unchecked switch track. `ThemeAccentPaletteTest` pins both rules. Cards and
+  panels filled with a white tier (they would stand white on white) get a
+  1 dp `outlineVariant` hairline through `flatCardBorder(fill)`
+  (`theme/FlatCardBorder.kt`): only in light Iris, never in dark mode, other
+  presets or Material You; the tool row uses the same helper.
 
 Only while Iris is active, the app also uses the Cinzel display styles
 (`IrisTypography`) and the Iris component accents (user bubbles in the accent

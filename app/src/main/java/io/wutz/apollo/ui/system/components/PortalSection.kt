@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.theme.Spacing
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.InfoRow
 import io.wutz.apollo.ui.common.SectionHeader
 import io.wutz.apollo.ui.common.StatusBadge
@@ -46,6 +47,7 @@ fun LazyListScope.portalSection(
                     CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ),
+                border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
             ) {
                 Column(modifier = Modifier.padding(spacing.md)) {
                     // Login status

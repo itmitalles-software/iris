@@ -46,6 +46,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.theme.HermesStatusColors
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.theme.LocalSpacing
+import io.wutz.apollo.theme.flatCardBorder
 
 // ── SectionHeader — sticky-ish section label for grouped content ────────
 
@@ -288,6 +289,7 @@ fun StatCard(
             CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
+        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(
             modifier = Modifier.padding(spacing.md),

@@ -54,6 +54,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.WebhookSubscription
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.DetailDialog
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
@@ -423,6 +424,7 @@ private fun SubscriptionCard(
                         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                     },
             ),
+        border = if (isEnabled) flatCardBorder(MaterialTheme.colorScheme.surface) else null,
     ) {
         Column(
             modifier =
