@@ -28,7 +28,9 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
@@ -706,5 +708,273 @@ class CronJobsViewModelTest {
         settle()
         coVerify(exactly = 1) { mockApi.updateCronJob("j2", any()) }
         coVerify(exactly = 0) { mockApi.updateCronJob("j1", any()) }
+    }
+
+    @Test
+    fun `create payload trims skill lines and preserves nonblank optional values`() {
+        val vm = createViewModel()
+        vm.openNewJobDialog()
+        settle()
+        mapOf(
+            "name" to "  Morning brief  ",
+            "schedule" to " 0 8 * * * ",
+            "prompt" to "  Give me a summary  ",
+            "deliver" to "telegram",
+            "skills" to "  weather  \n\n news\r\n weather \n ",
+            "model" to " model-id ",
+            "provider" to " provider-id ",
+            "base_url" to " https://example.com/v1 ",
+            "script" to " check.sh ",
+            "workdir" to " /tmp/work ",
+        ).forEach { (field, value) -> vm.updateEditorField(field, value) }
+        vm.toggleNoAgent()
+        vm.toggleRunContinuity()
+        coEvery { mockApi.createCronJob(any()) } returns Response.success(job("created", "Morning brief"))
+
+        vm.saveEditor()
+        settle()
+
+        val request = slot<CreateCronJobRequest>()
+        coVerify(exactly = 1) { mockApi.createCronJob(capture(request)) }
+        assertEquals(
+            CreateCronJobRequest(
+                name = "  Morning brief  ",
+                schedule = " 0 8 * * * ",
+                prompt = "  Give me a summary  ",
+                deliver = "telegram",
+                skills = listOf("weather", "news", "weather"),
+                model = " model-id ",
+                provider = " provider-id ",
+                base_url = " https://example.com/v1 ",
+                script = " check.sh ",
+                workdir = " /tmp/work ",
+                no_agent = true,
+                context_from = listOf("self"),
+            ),
+            request.captured,
+        )
+        coVerify(exactly = 0) { mockApi.updateCronJob(any(), any()) }
+    }
+
+    @Test
+    fun `create payload retains empty name and clears blank optional values`() {
+        val vm = createViewModel()
+        vm.openNewJobDialog()
+        settle()
+        vm.updateEditorField("schedule", "every 1h")
+        listOf("skills", "model", "provider", "base_url", "script", "workdir", "monitor_script", "monitor_url")
+            .forEach { vm.updateEditorField(it, " \t ") }
+        coEvery { mockApi.createCronJob(any()) } returns Response.success(job("created", ""))
+
+        vm.saveEditor()
+        settle()
+
+        val request = slot<CreateCronJobRequest>()
+        coVerify(exactly = 1) { mockApi.createCronJob(capture(request)) }
+        assertEquals(CreateCronJobRequest(schedule = "every 1h", skills = emptyList()), request.captured)
+        coVerify(exactly = 0) { mockApi.updateCronJob(any(), any()) }
+    }
+
+    @Test
+    fun `update payload includes whitespace name and preserves nonblank optional values`() {
+        val vm = createViewModel()
+        coEvery { mockApi.getCronJob("requested") } returns Response.success(job("returned", "Original"))
+        coEvery { mockApi.updateCronJob(any(), any()) } returns Response.success(job("returned", "Updated"))
+        vm.openEditJobDialog("requested")
+        settle()
+        mapOf(
+            "name" to "   ",
+            "schedule" to " every 2h ",
+            "prompt" to "  Summary  ",
+            "deliver" to "telegram",
+            "skills" to " a \n\n b\r\n a ",
+            "model" to " model-id ",
+            "provider" to " provider-id ",
+            "base_url" to " https://example.com/v1 ",
+            "script" to " check.sh ",
+            "workdir" to " /tmp/work ",
+            "monitor_url" to " https://example.com/status ",
+        ).forEach { (field, value) -> vm.updateEditorField(field, value) }
+        vm.toggleRunContinuity()
+
+        vm.saveEditor()
+        settle()
+
+        val request = slot<UpdateCronJobRequest>()
+        coVerify(exactly = 1) { mockApi.updateCronJob("requested", capture(request)) }
+        assertEquals(
+            mapOf(
+                "name" to JsonPrimitive("   "),
+                "schedule" to JsonPrimitive(" every 2h "),
+                "prompt" to JsonPrimitive("  Summary  "),
+                "deliver" to JsonPrimitive("telegram"),
+                "skills" to JsonArray(listOf(JsonPrimitive("a"), JsonPrimitive("b"), JsonPrimitive("a"))),
+                "model" to JsonPrimitive(" model-id "),
+                "provider" to JsonPrimitive(" provider-id "),
+                "base_url" to JsonPrimitive(" https://example.com/v1 "),
+                "script" to JsonPrimitive(" check.sh "),
+                "workdir" to JsonPrimitive(" /tmp/work "),
+                "no_agent" to JsonPrimitive(false),
+                "context_from" to JsonArray(listOf(JsonPrimitive("self"))),
+                "monitor_script" to JsonNull,
+                "monitor_url" to JsonPrimitive(" https://example.com/status "),
+            ),
+            request.captured.updates,
+        )
+        coVerify(exactly = 0) { mockApi.updateCronJob("returned", any()) }
+    }
+
+    @Test
+    fun `update payload omits empty name and explicitly clears optional values`() {
+        val vm = createViewModel()
+        coEvery { mockApi.getCronJob("existing") } returns
+            Response.success(
+                job("existing", "Original").copy(
+                    model = "old-model",
+                    provider = "old-provider",
+                    base_url = "https://example.com/v1",
+                    script = "old.sh",
+                    workdir = "/tmp/work",
+                    context_from = listOf("self"),
+                    monitor_script = "old-monitor.sh",
+                    enabled = false,
+                ),
+            )
+        coEvery { mockApi.updateCronJob(any(), any()) } returns Response.success(job("existing", "Original"))
+        vm.openEditJobDialog("existing")
+        settle()
+        vm.updateEditorField("name", "")
+        vm.updateEditorField("prompt", "")
+        listOf("skills", "model", "provider", "base_url", "script", "workdir", "monitor_script", "monitor_url")
+            .forEach { vm.updateEditorField(it, " \t ") }
+        vm.toggleRunContinuity()
+
+        vm.saveEditor()
+        settle()
+
+        val request = slot<UpdateCronJobRequest>()
+        coVerify(exactly = 1) { mockApi.updateCronJob("existing", capture(request)) }
+        assertEquals(
+            mapOf(
+                "schedule" to JsonPrimitive("0 8 * * *"),
+                "prompt" to JsonPrimitive(""),
+                "deliver" to JsonPrimitive("local"),
+                "skills" to JsonArray(emptyList()),
+                "model" to JsonNull,
+                "provider" to JsonNull,
+                "base_url" to JsonNull,
+                "script" to JsonNull,
+                "workdir" to JsonNull,
+                "no_agent" to JsonPrimitive(false),
+                "context_from" to JsonNull,
+                "monitor_script" to JsonNull,
+                "monitor_url" to JsonNull,
+            ),
+            request.captured.updates,
+        )
+    }
+
+    @Test
+    fun `editor schedule accepts raw value display and fallback forms`() {
+        val vm = createViewModel()
+        val cases =
+            listOf(
+                JsonPrimitive("raw schedule") to "raw schedule",
+                JsonObject(
+                    mapOf("value" to JsonPrimitive("editable value"), "display" to JsonPrimitive("display text")),
+                ) to "editable value",
+                JsonObject(mapOf("display" to JsonPrimitive("display text"))) to "display text",
+                JsonObject(emptyMap()) to "fallback text",
+                JsonArray(emptyList()) to "fallback text",
+                null to "fallback text",
+            )
+        cases.forEachIndexed { index, (schedule, expected) ->
+            val id = "schedule-$index"
+            coEvery { mockApi.getCronJob(id) } returns
+                Response.success(job(id, "Scheduled").copy(schedule = schedule, schedule_display = "fallback text"))
+
+            vm.openEditJobDialog(id)
+            settle()
+
+            assertEquals("schedule case $index", expected, vm.uiState.value.editorState.schedule)
+        }
+    }
+
+    @Test
+    fun `loaded editor retains requested identity delivery choices and optional fields`() {
+        val vm = createViewModel()
+        val responseGate = CompletableDeferred<Unit>()
+        coEvery { mockApi.getCronJob("requested") } coAnswers {
+            responseGate.await()
+            Response.success(
+                job("returned", "Configured").copy(
+                    deliver = "telegram",
+                    skills = listOf("first", "second"),
+                    model = "model-id",
+                    provider = "provider-id",
+                    base_url = "https://example.com/v1",
+                    script = "check.sh",
+                    workdir = "/tmp/work",
+                    enabled = false,
+                    no_agent = true,
+                    context_from = listOf("other", "self"),
+                    monitor_script = "script.sh",
+                    monitor_url = "https://example.com/status",
+                ),
+            )
+        }
+        vm.openEditJobDialog("requested")
+        settle()
+        val deliveryTargets = vm.uiState.value.editorState.deliveryTargets
+        assertEquals(listOf("local", "telegram"), deliveryTargets.map { it.id })
+
+        responseGate.complete(Unit)
+        settle()
+
+        assertEquals(
+            CronJobEditorState(
+                isOpen = true,
+                jobId = "requested",
+                name = "Configured",
+                schedule = "0 8 * * *",
+                prompt = "prompt of Configured",
+                deliver = "telegram",
+                skills = "first\nsecond",
+                model = "model-id",
+                provider = "provider-id",
+                base_url = "https://example.com/v1",
+                script = "check.sh",
+                workdir = "/tmp/work",
+                enabled = false,
+                no_agent = true,
+                runContinuity = true,
+                monitorMode = "script",
+                monitor_script = "script.sh",
+                monitor_url = "https://example.com/status",
+                deliveryTargets = deliveryTargets,
+            ),
+            vm.uiState.value.editorState,
+        )
+    }
+
+    @Test
+    fun `monitor creation preserves initial whitespace and trims the follow-up update`() {
+        val vm = createViewModel()
+        vm.openNewJobDialog()
+        settle()
+        vm.updateEditorField("schedule", "every 1h")
+        vm.updateEditorField("monitor_script", "  check.sh  ")
+        coEvery { mockApi.createCronJob(any()) } returns Response.success(job("created", "Monitored"))
+        coEvery { mockApi.updateCronJob(any(), any()) } returns Response.success(job("created", "Monitored"))
+
+        vm.saveEditor()
+        settle()
+
+        val create = slot<CreateCronJobRequest>()
+        val update = slot<UpdateCronJobRequest>()
+        coVerify(exactly = 1) { mockApi.createCronJob(capture(create)) }
+        coVerify(exactly = 1) { mockApi.updateCronJob("created", capture(update)) }
+        assertEquals("  check.sh  ", create.captured.monitor_script)
+        assertEquals(mapOf("monitor_script" to JsonPrimitive("check.sh")), update.captured.updates)
     }
 }

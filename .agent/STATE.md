@@ -1,6 +1,6 @@
 # Iris (formerly Apollo) — verified state
 
-_Last updated: 2026-12-21 (brand assets and Hermes TUI skin only)_
+_Last updated: 2026-12-21 (brand assets, Hermes TUI skin and the cron editor boundary)_
 
 Owner decisions are in `DECISIONS.md`; open work is in GitHub Issues
 (#4 real-phone check, #28 credential recovery after a device transfer, and
@@ -127,6 +127,20 @@ conventions are in `docs/ARCHITECTURE.md`.
 - `ChatHistoryPager` owns the server paging protocol, raw cursor and sync
   overlap detection. Room paging, history jobs, send-pipeline orchestration
   and per-method RPC-result routing remain in `ChatViewModel` (#31, #65).
+
+## Scheduled-job editor (#65)
+
+- `CronJobEditorState` now owns pure form transitions, loaded-job mapping and
+  create/update/monitor request construction. `CronJobsViewModel` retains all
+  I/O, cancellation, stale-response guards and create/monitor-update/rollback
+  ordering; its public API and the screen are unchanged.
+- Seven characterization tests pin request normalization, explicit nulls,
+  schedule formats, requested job identity and monitor whitespace. All 36
+  `CronJobsViewModelTest` cases passed before and after the extraction.
+- Full local `gate --offline`: 3,909 unit tests passed, none skipped; Lint
+  reported no errors. Debug APK, release Kotlin and instrumentation tests built.
+- This is one bounded slice of the full refactoring pass (#65), which remains
+  open. No live-server or device check was performed for this slice.
 
 ## Website
 
