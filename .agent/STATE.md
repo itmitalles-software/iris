@@ -124,8 +124,9 @@ conventions are in `docs/ARCHITECTURE.md`.
   identity, event/request applicability and exact send ownership. The stored
   ID and server/profile scope keep their existing owners; lifecycle cleanup
   order, public ViewModel API and gateway protocol are unchanged.
-- History paging, send-pipeline orchestration and per-method RPC-result routing
-  still live in `ChatViewModel`; this slice does not complete #31 or #65.
+- `ChatHistoryPager` owns the server paging protocol, raw cursor and sync
+  overlap detection. Room paging, history jobs, send-pipeline orchestration
+  and per-method RPC-result routing remain in `ChatViewModel` (#31, #65).
 
 ## Website
 

@@ -194,8 +194,15 @@ results match the stored ID and generation (plus receipt scope when present);
 sends require an exact stored ID, runtime ID, scope and generation. The request
 tracker adds request-ID bookkeeping and resume-attempt sequencing to that
 shared context. Session cleanup, job cancellation and their ordering stay in
-the ViewModel; history paging and send-pipeline extraction remain follow-ups
-under #31, within the larger #65 refactoring pass.
+the ViewModel.
+
+`ChatHistoryPager` tracks one session's server paging protocol and raw row
+cursor (#31). Latest-order pages count back from the newest message, while
+legacy pages count from the start. A full sync page missing the previous
+newest server row reopens older history at that page's boundary. Overlapping
+syncs keep the progress already made. The ViewModel owns the independent Room
+cursor, validates requests and commits paging progress after persistence.
+Send-pipeline extraction remains a follow-up under #31 and #65.
 
 ### Voice conversation
 
