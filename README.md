@@ -18,11 +18,37 @@ Your agent keeps running on your own computer. Iris is the remote control in you
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/apollo-landing.png" width="200" alt="Iris welcome screen with emblem and wordmark">
-  <img src="docs/screenshots/apollo-chat.png" width="200" alt="Iris chat with a tool call and code block">
-  <img src="docs/screenshots/apollo-navigation.png" width="200" alt="Iris navigation">
-  <img src="docs/screenshots/apollo-about.png" width="200" alt="About Iris">
+  <img src="docs/screenshots/iris-landing.png" width="200" alt="Iris welcome screen with the winged bust, rainbow emblem and wordmark, Sign in button">
+  <img src="docs/screenshots/iris-chat.png" width="200" alt="Iris chat with a terminal tool call and a reply with a bash code block">
+  <img src="docs/screenshots/iris-navigation.png" width="200" alt="Iris navigation drawer with the selected Chat row in rainbow colors">
+  <img src="docs/screenshots/iris-about.png" width="200" alt="About Iris with version, build and license information">
 </p>
+
+<details>
+<summary>Dark mode and German</summary>
+
+<p align="center">
+  <img src="docs/screenshots/iris-landing-dark.png" width="120" alt="Iris welcome screen, dark mode">
+  <img src="docs/screenshots/iris-chat-dark.png" width="120" alt="Iris chat, dark mode">
+  <img src="docs/screenshots/iris-navigation-dark.png" width="120" alt="Iris navigation drawer, dark mode">
+  <img src="docs/screenshots/iris-about-dark.png" width="120" alt="Iris About, dark mode">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/iris-landing-de.png" width="120" alt="Iris welcome screen, German">
+  <img src="docs/screenshots/iris-chat-de.png" width="120" alt="Iris chat, German">
+  <img src="docs/screenshots/iris-navigation-de.png" width="120" alt="Iris navigation drawer, German">
+  <img src="docs/screenshots/iris-about-de.png" width="120" alt="Iris About, German">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/iris-landing-de-dark.png" width="120" alt="Iris welcome screen, German, dark mode">
+  <img src="docs/screenshots/iris-chat-de-dark.png" width="120" alt="Iris chat, German, dark mode">
+  <img src="docs/screenshots/iris-navigation-de-dark.png" width="120" alt="Iris navigation drawer, German, dark mode">
+  <img src="docs/screenshots/iris-about-de-dark.png" width="120" alt="Iris About, German, dark mode">
+</p>
+
+</details>
 
 ## Features
 
