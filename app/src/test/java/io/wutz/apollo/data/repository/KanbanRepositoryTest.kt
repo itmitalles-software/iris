@@ -5,9 +5,11 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import io.wutz.apollo.data.model.CreateTaskBody
 import io.wutz.apollo.data.model.CreateTaskResponse
+import io.wutz.apollo.data.model.DecomposeTaskResponse
 import io.wutz.apollo.data.model.DeleteAttachmentResponse
 import io.wutz.apollo.data.model.KanbanBoardResponse
 import io.wutz.apollo.data.model.KanbanBoardsResponse
+import io.wutz.apollo.data.model.KanbanHomeChannelsResponse
 import io.wutz.apollo.data.model.KanbanTask
 import io.wutz.apollo.data.model.SpecifyTaskResponse
 import io.wutz.apollo.data.model.TaskLinkResponse
@@ -134,5 +136,90 @@ class KanbanRepositoryTest {
             coVerify {
                 mockApi.createTaskLink("ops", match { it.parentId == "parent" && it.childId == "t_1" })
             }
+        }
+
+    private fun recordingNudger(into: MutableList<String?>) =
+        object : KanbanDispatcherNudger {
+            override fun scheduleNudge(board: String?) {
+                into += board
+            }
+        }
+
+    @Test
+    fun testDecomposeUsesTheLongRunningServiceOnceAndNudgesOnSuccess() =
+        runTest(testDispatcher) {
+            val longApi = mockk<KanbanApiService>(relaxed = true)
+            val nudged = mutableListOf<String?>()
+            val repo =
+                KanbanRepositoryImpl(
+                    apiProvider = { mockApi },
+                    ioDispatcher = testDispatcher,
+                    nudger = recordingNudger(nudged),
+                    longRunningApiProvider = { longApi },
+                )
+            coEvery { longApi.decomposeTask("t_1", "ops", any()) } returns
+                Response.success(
+                    DecomposeTaskResponse(ok = true, taskId = "t_1", fanout = true, childIds = listOf("c1")),
+                )
+
+            val result = repo.decomposeTask("t_1", "ops") as NetworkResult.Success
+
+            assertEquals(listOf("c1"), result.data.childIds)
+            coVerify(exactly = 1) { longApi.decomposeTask("t_1", "ops", match { it.author == "mobile" }) }
+            coVerify(exactly = 0) { mockApi.decomposeTask(any(), any(), any()) }
+            assertEquals(listOf<String?>("ops"), nudged)
+        }
+
+    @Test
+    fun testDecomposeIsNotRepeatedAfterAServerErrorAndDoesNotNudgeOnRefusal() =
+        runTest(testDispatcher) {
+            val longApi = mockk<KanbanApiService>(relaxed = true)
+            val nudged = mutableListOf<String?>()
+            val repo =
+                KanbanRepositoryImpl(
+                    apiProvider = { mockApi },
+                    ioDispatcher = testDispatcher,
+                    nudger = recordingNudger(nudged),
+                    longRunningApiProvider = { longApi },
+                )
+            coEvery { longApi.decomposeTask("t_1", "ops", any()) } returns
+                Response.error(500, "{}".toResponseBody())
+
+            assertTrue(repo.decomposeTask("t_1", "ops") is NetworkResult.Failure)
+            coVerify(exactly = 1) { longApi.decomposeTask(any(), any(), any()) }
+
+            coEvery { longApi.decomposeTask("t_2", "ops", any()) } returns
+                Response.success(DecomposeTaskResponse(ok = false, taskId = "t_2", reason = "no"))
+            repo.decomposeTask("t_2", "ops")
+            assertTrue(nudged.isEmpty())
+        }
+
+    @Test
+    fun testHomeChannelReadAndSubscriptionRoutes() =
+        runTest(testDispatcher) {
+            coEvery { mockApi.getHomeChannels("t_1", "ops") } returns Response.success(KanbanHomeChannelsResponse())
+            coEvery { mockApi.subscribeHomeChannel("t_1", "telegram", "ops") } returns Response.success(Unit)
+            coEvery { mockApi.unsubscribeHomeChannel("t_1", "telegram", "ops") } returns Response.success(Unit)
+
+            assertTrue(repository.getHomeChannels("t_1", "ops") is NetworkResult.Success)
+            assertTrue(
+                repository.setHomeChannelSubscribed(
+                    "t_1",
+                    "ops",
+                    "telegram",
+                    subscribed = true,
+                ) is NetworkResult.Success,
+            )
+            assertTrue(
+                repository.setHomeChannelSubscribed(
+                    "t_1",
+                    "ops",
+                    "telegram",
+                    subscribed = false,
+                ) is NetworkResult.Success,
+            )
+
+            coVerify(exactly = 1) { mockApi.subscribeHomeChannel("t_1", "telegram", "ops") }
+            coVerify(exactly = 1) { mockApi.unsubscribeHomeChannel("t_1", "telegram", "ops") }
         }
 }

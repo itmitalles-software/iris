@@ -102,7 +102,15 @@ object ApiClient {
      * work — the risk is small, not zero. Application-level retry stays off
      * (review, PR #1250 / #1280).
      */
-    fun transcriptionService(readTimeoutMs: Long): HermesApiService {
+    fun transcriptionService(readTimeoutMs: Long): HermesApiService =
+        longRunningRetrofit(readTimeoutMs).create(HermesApiService::class.java)
+
+    /**
+     * A [Retrofit] for one blocking, expensive POST that outlasts the shared 30 s client: the transcription
+     * above and the Kanban decomposer. Same stack and the same retry stance as [transcriptionService]; callers pass
+     * `retries = 0` to [safeApiCall] so the work is never repeated.
+     */
+    fun longRunningRetrofit(readTimeoutMs: Long): Retrofit {
         val client =
             OkHttpProvider
                 .base
@@ -129,8 +137,11 @@ object ApiClient {
             .client(client)
             .addConverterFactory(OkHttpProvider.json.asConverterFactory("application/json".toMediaType()))
             .build()
-            .create(HermesApiService::class.java)
     }
+
+    /** The Kanban plugin's API on the long-timeout client of [longRunningRetrofit] (the decomposer). */
+    fun longRunningKanbanService(readTimeoutMs: Long): KanbanApiService =
+        longRunningRetrofit(readTimeoutMs).create(KanbanApiService::class.java)
 
     /**
      * REST auth stamping shared by every client: token mode sends the bearer

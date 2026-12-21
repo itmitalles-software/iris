@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
+import io.wutz.apollo.data.model.DecomposeTaskResponse
+import io.wutz.apollo.data.model.KanbanHomeChannel
 import io.wutz.apollo.data.model.KanbanProfile
 import io.wutz.apollo.data.model.KanbanRun
 import io.wutz.apollo.data.model.KanbanRunInspection
@@ -53,6 +55,13 @@ data class KanbanTaskUiState(
     val isUploadingAttachment: Boolean = false,
     val isDeletingAttachment: Boolean = false,
     val isSpecifying: Boolean = false,
+    // The decomposer is a model call and can take minutes; the task screen shows progress meanwhile.
+    val isDecomposing: Boolean = false,
+    // Home channels of the server's platforms and this task's subscription to each; empty hides the section
+    // (no home channel configured, or a server without the route).
+    val homeChannels: List<KanbanHomeChannel> = emptyList(),
+    // Platforms whose subscription change is in flight.
+    val homeChannelBusy: Set<String> = emptySet(),
     val isLinking: Boolean = false,
     val isInspectingRun: Boolean = false,
     val isTerminatingRun: Boolean = false,
@@ -131,10 +140,13 @@ class KanbanTaskViewModel(
                 workerLog = null,
                 estimate = null,
                 errorMessage = null,
+                homeChannels = emptyList(),
+                homeChannelBusy = emptySet(),
             )
         }
         loadProfiles()
         loadModelOptions()
+        loadHomeChannels(board, taskId)
         connectEvents(board)
         startDetailPolling(board, taskId)
 
@@ -828,6 +840,119 @@ class KanbanTaskViewModel(
             }
         }
     }
+
+    /**
+     * Splits a triage task into child tasks (`POST /tasks/{id}/decompose`). The caller confirms first because
+     * a success creates tasks. A refusal by the model is reported as the server words it; on success the
+     * detail reloads, so the children show up as links, and the repository nudges the dispatcher.
+     */
+    fun decomposeTask(
+        board: String,
+        taskId: String,
+    ) {
+        if (_uiState.value.isDecomposing) return
+        _uiState.update { it.copy(isDecomposing = true) }
+        viewModelScope.launch {
+            when (val result = repository.decomposeTask(taskId, board)) {
+                is NetworkResult.Success -> {
+                    val outcome = result.data
+                    _uiState.update {
+                        it.copy(
+                            isDecomposing = false,
+                            toastMessage = decomposeToast(outcome),
+                        )
+                    }
+                    if (outcome.ok && activeTaskId == taskId && activeBoard == board) {
+                        loadTaskSilently(board, taskId)
+                    }
+                }
+
+                is NetworkResult.Failure -> {
+                    _uiState.update {
+                        it.copy(isDecomposing = false, toastMessage = UiText.Failure(result.error.toUiText()))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun decomposeToast(outcome: DecomposeTaskResponse): UiText =
+        when {
+            !outcome.ok -> {
+                outcome.reason?.let { UiText.raw(it) } ?: UiText.res(R.string.kanban_msg_decompose_failed)
+            }
+
+            outcome.fanout && outcome.childIds.isNotEmpty() -> {
+                UiText.plural(R.plurals.kanban_msg_task_decomposed, outcome.childIds.size)
+            }
+
+            else -> {
+                UiText.res(R.string.kanban_msg_task_decomposed_single)
+            }
+        }
+
+    /** Reads the home channels and this task's subscription to each. A failed read leaves the section hidden. */
+    private fun loadHomeChannels(
+        board: String,
+        taskId: String,
+    ) {
+        viewModelScope.launch {
+            val result = repository.getHomeChannels(taskId, board)
+            if (activeTaskId != taskId || activeBoard != board) return@launch
+            if (result is NetworkResult.Success) {
+                _uiState.update { it.copy(homeChannels = result.data.homeChannels) }
+            }
+        }
+    }
+
+    /**
+     * Subscribes or unsubscribes the task to [platform]'s home channel. The switch flips at once and goes back,
+     * with the reason, when the server refuses; the server's answer is read again either way.
+     */
+    fun setHomeChannelSubscribed(
+        board: String,
+        taskId: String,
+        platform: String,
+        subscribed: Boolean,
+    ) {
+        val state = _uiState.value
+        if (platform in state.homeChannelBusy || state.homeChannels.none { it.platform == platform }) return
+        _uiState.update {
+            it.copy(
+                homeChannels = it.homeChannels.withSubscribed(platform, subscribed),
+                homeChannelBusy = it.homeChannelBusy + platform,
+            )
+        }
+        viewModelScope.launch {
+            val result = repository.setHomeChannelSubscribed(taskId, board, platform, subscribed)
+            val stillHere = activeTaskId == taskId && activeBoard == board
+            _uiState.update {
+                if (!stillHere) {
+                    it.copy(homeChannelBusy = it.homeChannelBusy - platform)
+                } else {
+                    it.copy(
+                        homeChannels =
+                            if (result is NetworkResult.Failure) {
+                                it.homeChannels.withSubscribed(platform, !subscribed)
+                            } else {
+                                it.homeChannels
+                            },
+                        homeChannelBusy = it.homeChannelBusy - platform,
+                        toastMessage =
+                            (result as? NetworkResult.Failure)?.let { failure ->
+                                UiText.failure(R.string.kanban_msg_home_channel_failed, failure.error.toUiText())
+                            } ?: it.toastMessage,
+                    )
+                }
+            }
+            if (stillHere) loadHomeChannels(board, taskId)
+        }
+    }
+
+    private fun List<KanbanHomeChannel>.withSubscribed(
+        platform: String,
+        subscribed: Boolean,
+    ): List<KanbanHomeChannel> = map { if (it.platform == platform) it.copy(subscribed = subscribed) else it }
 
     fun createParentLink(
         board: String,

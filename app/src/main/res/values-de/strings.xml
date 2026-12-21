@@ -1850,6 +1850,13 @@
 
     <!-- Kanban task detail -->
     <string name="kanban_specify_task">Aufgabe präzisieren</string>
+    <string name="kanban_decompose_task">In Teilaufgaben zerlegen</string>
+    <string name="kanban_decompose_confirm_title">Aufgabe zerlegen?</string>
+    <string name="kanban_decompose_confirm_message">Hermes lässt sein Hilfsmodell diese Aufgabe in Teilaufgaben zerlegen und deinen Profilen zuweisen. Dabei entstehen neue Aufgaben auf dem Board; das kann einige Minuten dauern.</string>
+    <string name="kanban_decompose_confirm_action">Zerlegen</string>
+    <string name="kanban_decompose_progress">Aufgabe wird zerlegt… das kann einige Minuten dauern.</string>
+    <string name="kanban_notifications_title">Benachrichtigungen</string>
+    <string name="kanban_notifications_hint">Updates zu dieser Aufgabe im Home-Channel eines Messengers erhalten.</string>
     <string name="kanban_add_parent">Übergeordnete Aufgabe hinzufügen</string>
     <string name="kanban_parent_id">ID der übergeordneten Aufgabe</string>
     <string name="kanban_run_details">Lauf-Details</string>
@@ -2406,6 +2413,13 @@
     <string name="kanban_msg_run_not_terminated">Lauf wurde nicht beendet</string>
     <string name="kanban_msg_task_specified">Aufgabe spezifiziert</string>
     <string name="kanban_msg_specification_failed">Spezifizierung fehlgeschlagen</string>
+    <string name="kanban_msg_decompose_failed">Zerlegen fehlgeschlagen</string>
+    <string name="kanban_msg_task_decomposed_single">Die Aufgabe wurde überarbeitet, aber nicht aufgeteilt</string>
+    <plurals name="kanban_msg_task_decomposed">
+        <item quantity="one">In %1$d Teilaufgabe zerlegt</item>
+        <item quantity="other">In %1$d Teilaufgaben zerlegt</item>
+    </plurals>
+    <string name="kanban_msg_home_channel_failed">Benachrichtigung konnte nicht geändert werden: %1$s</string>
     <string name="kanban_msg_parent_link_not_created">Verknüpfung zur übergeordneten Aufgabe wurde nicht erstellt</string>
     <string name="kanban_msg_parent_linked_gated">Verknüpft; Aufgabe wartet auf übergeordnete Aufgabe</string>
     <string name="kanban_msg_parent_linked">Übergeordnete Aufgabe verknüpft</string>

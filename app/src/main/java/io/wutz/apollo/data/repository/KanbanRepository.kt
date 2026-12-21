@@ -12,6 +12,8 @@ import io.wutz.apollo.data.model.CreateBoardBody
 import io.wutz.apollo.data.model.CreateBoardResponse
 import io.wutz.apollo.data.model.CreateTaskBody
 import io.wutz.apollo.data.model.CreateTaskResponse
+import io.wutz.apollo.data.model.DecomposeTaskBody
+import io.wutz.apollo.data.model.DecomposeTaskResponse
 import io.wutz.apollo.data.model.DeleteAttachmentResponse
 import io.wutz.apollo.data.model.DeleteBoardResponse
 import io.wutz.apollo.data.model.DispatchResult
@@ -19,6 +21,7 @@ import io.wutz.apollo.data.model.ExportBoardBody
 import io.wutz.apollo.data.model.ImportBoardBody
 import io.wutz.apollo.data.model.KanbanBoardResponse
 import io.wutz.apollo.data.model.KanbanBoardsResponse
+import io.wutz.apollo.data.model.KanbanHomeChannelsResponse
 import io.wutz.apollo.data.model.KanbanProfilesResponse
 import io.wutz.apollo.data.model.KanbanProjectsResponse
 import io.wutz.apollo.data.model.KanbanRunInspection
@@ -207,6 +210,26 @@ interface KanbanRepository {
         board: String,
     ): NetworkResult<SpecifyTaskResponse>
 
+    /** Splits a triage task into child tasks with the auxiliary model. Slow; never repeated automatically. */
+    suspend fun decomposeTask(
+        taskId: String,
+        board: String,
+    ): NetworkResult<DecomposeTaskResponse>
+
+    /** The platforms with a home channel and whether [taskId] notifies each of them. */
+    suspend fun getHomeChannels(
+        taskId: String,
+        board: String,
+    ): NetworkResult<KanbanHomeChannelsResponse>
+
+    /** Subscribes ([subscribed]) or unsubscribes [taskId] to [platform]'s home channel. */
+    suspend fun setHomeChannelSubscribed(
+        taskId: String,
+        board: String,
+        platform: String,
+        subscribed: Boolean,
+    ): NetworkResult<Unit>
+
     suspend fun createTaskLink(
         board: String,
         parentId: String,
@@ -231,11 +254,17 @@ interface KanbanRepository {
     suspend fun nudgeDispatcher(board: String?): NetworkResult<DispatchResult>
 }
 
+/** The server gives the decomposer 180 s; the client waits a little longer so a late answer is still read. */
+internal const val DECOMPOSE_TIMEOUT_MS = 210_000L
+
 class KanbanRepositoryImpl(
     private val apiProvider: () -> KanbanApiService = { ApiClient.kanbanApi },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val nudger: KanbanDispatcherNudger = DefaultKanbanDispatcherNudger(apiProvider),
     private val filesApiProvider: () -> HermesApiService = { ApiClient.hermesApi },
+    private val longRunningApiProvider: () -> KanbanApiService = {
+        ApiClient.longRunningKanbanService(DECOMPOSE_TIMEOUT_MS)
+    },
 ) : KanbanRepository {
     override suspend fun getBoards(includeArchived: Boolean): NetworkResult<KanbanBoardsResponse> =
         withContext(ioDispatcher) {
@@ -516,6 +545,45 @@ class KanbanRepositoryImpl(
     ): NetworkResult<SpecifyTaskResponse> =
         withContext(ioDispatcher) {
             safeApiCall { apiProvider().specifyTask(taskId, board, SpecifyTaskBody(author = "mobile")) }
+        }
+
+    override suspend fun decomposeTask(
+        taskId: String,
+        board: String,
+    ): NetworkResult<DecomposeTaskResponse> =
+        withContext(ioDispatcher) {
+            // One attempt: a repeated call would run the model (and may create children) twice.
+            val result =
+                safeApiCall(retries = 0) {
+                    longRunningApiProvider().decomposeTask(taskId, board, DecomposeTaskBody(author = "mobile"))
+                }
+            // New children can be ready to run; the dispatcher would otherwise wait for its next tick.
+            if (result is NetworkResult.Success && result.data.ok) nudger.scheduleNudge(board)
+            result
+        }
+
+    override suspend fun getHomeChannels(
+        taskId: String,
+        board: String,
+    ): NetworkResult<KanbanHomeChannelsResponse> =
+        withContext(ioDispatcher) {
+            safeApiCall { apiProvider().getHomeChannels(taskId, board) }
+        }
+
+    override suspend fun setHomeChannelSubscribed(
+        taskId: String,
+        board: String,
+        platform: String,
+        subscribed: Boolean,
+    ): NetworkResult<Unit> =
+        withContext(ioDispatcher) {
+            safeApiCall {
+                if (subscribed) {
+                    apiProvider().subscribeHomeChannel(taskId, platform, board)
+                } else {
+                    apiProvider().unsubscribeHomeChannel(taskId, platform, board)
+                }
+            }
         }
 
     override suspend fun createTaskLink(
