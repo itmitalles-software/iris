@@ -5,20 +5,17 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +40,7 @@ import io.wutz.apollo.ui.settings.components.BehaviorSection
 import io.wutz.apollo.ui.settings.components.ChatSection
 import io.wutz.apollo.ui.settings.components.ConnectionSection
 import io.wutz.apollo.ui.settings.components.LanguageSection
+import io.wutz.apollo.ui.settings.components.LogoutButton
 import io.wutz.apollo.ui.settings.components.ServerTrustSection
 import io.wutz.apollo.ui.settings.components.TestConnectionButton
 import io.wutz.apollo.ui.settings.components.TestResultCard
@@ -70,6 +68,10 @@ internal fun SettingsConnectionPage(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var passwordVisible by remember { mutableStateOf(false) }
+
+    DisposableEffect(viewModel) {
+        onDispose { viewModel.clearConnectionTest() }
+    }
 
     HermesScaffold(
         title = { Text(stringResource(R.string.settings_sec_connection)) },
@@ -109,21 +111,10 @@ internal fun SettingsConnectionPage(
 
             ServerTrustSection()
 
-            Spacer(modifier = Modifier.height(2.dp))
-
             if (showLogout) {
-                Button(
-                    onClick = {
-                        viewModel.logout()
-                        onLogout()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                        ),
-                ) {
-                    Text(stringResource(R.string.settings_logout))
+                LogoutButton {
+                    viewModel.logout()
+                    onLogout()
                 }
             }
         }

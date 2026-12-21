@@ -309,7 +309,7 @@
     <string name="account_connectors_remove_confirm_message">Remove %1$s? You may need to authorize it again.</string>
     <string name="settings_field_token">Auth Token</string>
     <string name="settings_keep_connected_in_background_title">Stay connected in background</string>
-    <string name="settings_keep_connected_in_background_desc">Keep Hermes connected while using other apps. Shows an ongoing notification and may use more battery.</string>
+    <string name="settings_keep_connected_in_background_desc">Keep Hermes connected to receive approval requests in the background. Allow notifications to see the alerts. This shows an ongoing notification and may use more battery.</string>
     <string name="settings_notify_session_completions_title">Notify when a session completes</string>
     <string name="settings_notify_session_completions_desc">Alert when any Hermes session finishes while the app is in the background. Keeps Hermes connected in the background (ongoing notification, extra battery use) so finished sessions can alert you.</string>
     <string name="settings_sec_behavior">Behavior</string>
@@ -350,6 +350,7 @@
     <string name="settings_chat_preview_user">Can you adjust the chat text size?</string>
     <string name="settings_chat_preview_agent">Done! You can customize the font scale right here.</string>
     <string name="settings_action_test_connection">Test Connection</string>
+    <string name="settings_test_connection_success">Connection successful</string>
     <string name="settings_sec_about">About</string>
     <string name="settings_sec_language">Language</string>
     <string name="brand_wordmark" translatable="false">IRIS</string>
@@ -1427,7 +1428,9 @@
 
     <!-- Settings -->
     <string name="settings_saved_profiles">Saved Profiles (%1$d)</string>
-    <string name="settings_logout">Logout</string>
+    <string name="settings_logout">Log out</string>
+    <string name="settings_logout_confirm_title">Log out of Iris?</string>
+    <string name="settings_logout_confirm_message">Iris will delete drafts for all profiles on this device and discard messages waiting to be sent. Your chats on the server will remain available.</string>
 
     <!-- Auth Login Screen -->
     <string name="auth_login_title">Sign in</string>
