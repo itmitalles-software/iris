@@ -2,7 +2,6 @@ package io.wutz.apollo.ui.achievements
 
 import androidx.lifecycle.ViewModel
 import io.wutz.apollo.R
-import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.SwrCache
 import io.wutz.apollo.data.model.Achievement
 import io.wutz.apollo.data.model.AchievementsResponse
@@ -11,6 +10,7 @@ import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.safeLaunchLoad
 import io.wutz.apollo.ui.common.safeLaunchSwrLoad
 import io.wutz.apollo.ui.common.toUiText
@@ -151,7 +151,7 @@ class AchievementsViewModel :
     }
 
     fun rescan() {
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
         safeLaunchLoad(
             apiCall = { safeApiCall { api.rescanAchievements() } },
             onStart = {
@@ -165,7 +165,7 @@ class AchievementsViewModel :
                         ?.sorted() ?: emptyList()
                 // A successful rescan is a mutation: publish the fresh payload into the
                 // scoped cache, otherwise the next SWR revisit replays the pre-rescan list.
-                val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                val currentScope = currentDataScopeOrNull()
                 if (requestScope != null && currentScope == requestScope) {
                     achievementsCache.put(requestScope.scopedKey("default"), data)
                 }

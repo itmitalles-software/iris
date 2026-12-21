@@ -3,7 +3,6 @@ package io.wutz.apollo.ui.cron
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.wutz.apollo.R
-import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.local.SwrCache
 import io.wutz.apollo.data.model.CronJob
@@ -14,6 +13,7 @@ import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.data.ws.ChangeEvents
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.refreshOnChange
 import io.wutz.apollo.ui.common.safeLaunchLoad
 import io.wutz.apollo.ui.common.safeLaunchSwrLoad
@@ -72,7 +72,7 @@ class CronJobsViewModel :
             apiCall = { safeApiCall { ApiClient.hermesApi.getCronJobs() } },
             onSuccess = { data ->
                 val jobs = data.orEmpty()
-                val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                val requestScope = currentDataScopeOrNull()
                 if (requestScope != null) jobsCache.put(requestScope.inMemoryKey("default"), jobs)
                 _uiState.update { it.copy(jobs = jobs) }
             },
@@ -106,7 +106,7 @@ class CronJobsViewModel :
 
     fun pauseCronJob(id: String) {
         val originalJobs = _uiState.value.jobs
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
         _uiState.update { state ->
             state.copy(
                 jobs =
@@ -120,7 +120,7 @@ class CronJobsViewModel :
                 withContext(ioDispatcher) {
                     safeApiCall { ApiClient.hermesApi.pauseCronJob(id) }
                 }
-            val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+            val currentScope = currentDataScopeOrNull()
             if (requestScope != null && currentScope != requestScope) return@launch
             if (result is NetworkResult.Success) {
                 if (requestScope != null) {
@@ -137,7 +137,7 @@ class CronJobsViewModel :
 
     fun resumeCronJob(id: String) {
         val originalJobs = _uiState.value.jobs
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
         _uiState.update { state ->
             state.copy(
                 jobs =
@@ -151,7 +151,7 @@ class CronJobsViewModel :
                 withContext(ioDispatcher) {
                     safeApiCall { ApiClient.hermesApi.resumeCronJob(id) }
                 }
-            val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+            val currentScope = currentDataScopeOrNull()
             if (requestScope != null && currentScope != requestScope) return@launch
             if (result is NetworkResult.Success) {
                 if (requestScope != null) {
@@ -190,7 +190,7 @@ class CronJobsViewModel :
 
     fun deleteCronJob(id: String) {
         val originalJobs = _uiState.value.jobs
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
         _uiState.update { state ->
             state.copy(jobs = state.jobs.filter { it.id != id })
         }
@@ -199,7 +199,7 @@ class CronJobsViewModel :
                 withContext(ioDispatcher) {
                     safeApiCall { ApiClient.hermesApi.deleteCronJob(id) }
                 }
-            val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+            val currentScope = currentDataScopeOrNull()
             if (requestScope != null && currentScope != requestScope) return@launch
             if (result is NetworkResult.Success) {
                 if (requestScope != null) {

@@ -15,6 +15,7 @@ import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.toUiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -102,7 +103,7 @@ class ConfigViewModel(
     }
 
     fun loadAll(forceRefresh: Boolean = false) {
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
         val scopeKey = requestScope?.inMemoryKey("schema") ?: ""
         if (forceRefresh && scopeKey.isNotBlank()) {
             schemaCache.remove(scopeKey)
@@ -143,7 +144,7 @@ class ConfigViewModel(
                         } ?: cachedDefaults
                     val rawResult = rawDeferred.await()
 
-                    val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                    val currentScope = currentDataScopeOrNull()
                     if (requestScope != null && currentScope != requestScope) return@coroutineScope
 
                     if (configResult is NetworkResult.Success) {
@@ -196,7 +197,7 @@ class ConfigViewModel(
                     }
                 }
             } catch (e: Exception) {
-                val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                val currentScope = currentDataScopeOrNull()
                 if (requestScope != null && currentScope == requestScope && !hasCachedData) {
                     _uiState.update {
                         it.copy(
@@ -299,7 +300,7 @@ class ConfigViewModel(
 
     fun saveConfig() {
         if (pendingChanges.isEmpty()) return
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
         _uiState.update { it.copy(isSaving = true) }
         viewModelScope.launch {
             val changeset = buildChangeset(pendingChanges)
@@ -311,7 +312,7 @@ class ConfigViewModel(
                         )
                     }
                 }
-            val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+            val currentScope = currentDataScopeOrNull()
             if (requestScope != null && currentScope != requestScope) return@launch
             when (result) {
                 is NetworkResult.Success -> {
@@ -320,7 +321,7 @@ class ConfigViewModel(
                         withContext(ioDispatcher) {
                             safeApiCall { ApiClient.hermesApi.getConfig() }
                         }
-                    val currentScopeAfterGet = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                    val currentScopeAfterGet = currentDataScopeOrNull()
                     if (requestScope != null && currentScopeAfterGet != requestScope) return@launch
                     _uiState.update {
                         it.copy(
@@ -348,7 +349,7 @@ class ConfigViewModel(
 
     fun saveYamlConfig() {
         val yamlText = _uiState.value.yamlText ?: return
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
         _uiState.update { it.copy(yamlIsSaving = true) }
         viewModelScope.launch {
             val result =
@@ -359,7 +360,7 @@ class ConfigViewModel(
                         )
                     }
                 }
-            val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+            val currentScope = currentDataScopeOrNull()
             if (requestScope != null && currentScope != requestScope) return@launch
             when (result) {
                 is NetworkResult.Success -> {
@@ -367,7 +368,7 @@ class ConfigViewModel(
                         withContext(ioDispatcher) {
                             safeApiCall { ApiClient.hermesApi.getConfig() }
                         }
-                    val currentScopeAfterGet = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                    val currentScopeAfterGet = currentDataScopeOrNull()
                     if (requestScope != null && currentScopeAfterGet != requestScope) return@launch
                     _uiState.update {
                         it.copy(

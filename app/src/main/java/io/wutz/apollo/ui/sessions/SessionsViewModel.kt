@@ -30,6 +30,7 @@ import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.shortcuts.SessionShortcuts
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.refreshOnChange
 import io.wutz.apollo.ui.common.safeLaunchLoad
 import io.wutz.apollo.ui.common.toUiText
@@ -249,7 +250,7 @@ class SessionsViewModel(
             apiCall = {
                 val requestGeneration = generation
                 val capturedSection = _uiState.value.section
-                val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                val requestScope = currentDataScopeOrNull()
                 when (
                     val result =
                         safeApiCall {
@@ -276,7 +277,7 @@ class SessionsViewModel(
             },
             onSuccess = { (requestGeneration, scopeAndSection, data) ->
                 val (requestScope, capturedSection) = scopeAndSection
-                val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                val currentScope = currentDataScopeOrNull()
                 if (requestGeneration == generation && currentScope == requestScope) {
                     if (handleStorageHealth(data)) return@refreshOnChange
                     val localKey = listKey(capturedSection)
@@ -461,7 +462,7 @@ class SessionsViewModel(
     /** Load (or reload) sessions from page 0. Used by pull-to-refresh and initial load. */
     fun loadSessions(forceRefresh: Boolean = false) {
         val requestGeneration = generation
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
         val section = _uiState.value.section
         // Capture the archived filter with the cache key so the request and the key always agree.
         val archivedQuery = _uiState.value.archivedQuery
@@ -522,7 +523,7 @@ class SessionsViewModel(
                     }
                 },
                 onSuccess = { data ->
-                    val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                    val currentScope = currentDataScopeOrNull()
                     if (requestGeneration != generation || currentScope != requestScope) return@safeLaunchLoad
                     if (handleStorageHealth(data)) return@safeLaunchLoad
                     if (inMemoryKey != null) sessionsPageCache.put(inMemoryKey, data)
@@ -553,7 +554,7 @@ class SessionsViewModel(
                     stitchMissingParents(requestGeneration)
                 },
                 onError = { errorMsg ->
-                    val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                    val currentScope = currentDataScopeOrNull()
                     if (requestGeneration != generation || currentScope != requestScope) return@safeLaunchLoad
                     if (cached == null || forceRefresh) {
                         _uiState.update {
@@ -585,7 +586,7 @@ class SessionsViewModel(
         val state = _uiState.value
         if (state.isLoading || state.isLoadingMore || !state.hasMore || state.isSearchMode) return
         val requestGeneration = generation
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
         val offset = rawPaginationOffset
 
         _uiState.update { it.copy(isLoadingMore = true) }
@@ -602,7 +603,7 @@ class SessionsViewModel(
                             archived = state.archivedQuery,
                         )
                     }
-                val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                val currentScope = currentDataScopeOrNull()
                 if (requestGeneration != generation || currentScope != requestScope) return@launch
                 when (result) {
                     is NetworkResult.Success -> {
@@ -682,7 +683,7 @@ class SessionsViewModel(
             if (_uiState.value.sessions.isEmpty()) loadSessions()
             return
         }
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
         searchJob =
             viewModelScope.launch {
                 delay(SEARCH_DEBOUNCE_MS)
@@ -695,7 +696,7 @@ class SessionsViewModel(
         val offset = state.searchNextOffset ?: return
         if (!state.isSearchMode || state.isSearching || state.isLoadingMoreSearch || !state.searchHasMore) return
         val requestGeneration = searchGeneration
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
         _uiState.update { it.copy(isLoadingMoreSearch = true, searchLoadMoreError = null) }
         searchPageJob =
             viewModelScope.launch {
@@ -721,7 +722,7 @@ class SessionsViewModel(
                     offset = offset,
                 )
             }
-        val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val currentScope = currentDataScopeOrNull()
         if (requestGeneration != searchGeneration || _uiState.value.section != section ||
             currentScope != requestScope
         ) {
@@ -1073,7 +1074,7 @@ class SessionsViewModel(
     private fun invalidateListCache() {
         val section = _uiState.value.section
         val localKey = listKey(section)
-        val scope = runCatching { AuthManager.currentDataScope() }.getOrNull() ?: return
+        val scope = currentDataScopeOrNull() ?: return
         sessionsPageCache.remove(scope.inMemoryKey(localKey))
         SessionListCacheStore.remove(scope.persistentKey(localKey))
     }
@@ -1270,13 +1271,13 @@ class SessionsViewModel(
     /** Refresh the empty-session count (REST; auxiliary — failures are silent). */
     fun loadEmptyCount() {
         val requestGeneration = generation
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
         viewModelScope.launch {
             val result =
                 runCatching {
                     safeApiCall { ApiClient.hermesApi.getEmptySessionCount() }
                 }.getOrNull()
-            val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+            val currentScope = currentDataScopeOrNull()
             if (requestGeneration != generation || currentScope != requestScope) return@launch
             val count = (result as? NetworkResult.Success)?.data?.count
             if (count != null) {
@@ -1413,7 +1414,7 @@ class SessionsViewModel(
         }
         val section = _uiState.value.section
         val localKey = listKey(section)
-        val scope = runCatching { AuthManager.currentDataScope() }.getOrNull() ?: return
+        val scope = currentDataScopeOrNull() ?: return
         sessionsPageCache.remove(scope.inMemoryKey(localKey))
         SessionListCacheStore.remove(scope.persistentKey(localKey))
     }
