@@ -1,0 +1,951 @@
+diff --git a/apps/shared/src/skin.ts b/apps/shared/src/skin.ts
+index 8e33175dc5..f88720cc7a 100644
+--- a/apps/shared/src/skin.ts
++++ b/apps/shared/src/skin.ts
+@@ -82,7 +82,15 @@ export const SKIN_BRANDING_TOKENS = [
+   'prompt_symbol',
+   'help_header',
+   // Optional TUI decorative backdrop: ascii-dots, static, or off/omitted.
+-  'background_animation'
++  'background_animation',
++  // Optional 2–8 comma-separated #RRGGBB stops for existing colored TUI art/dots.
++  'accent_gradient',
++  // Optional rich-tagged compact motif; the TUI uses it when the full hero will not fit.
++  'hero_compact',
++  // Optional rich-tagged motif between banner_hero and hero_compact in size.
++  'hero_medium',
++  // Optional `emblem`: no wordmark banner; the session panel shows the largest hero that fits.
++  'banner_style'
+ ] as const
+ 
+ export type SkinBrandingToken = (typeof SKIN_BRANDING_TOKENS)[number]
+diff --git a/ui-tui/src/banner.ts b/ui-tui/src/banner.ts
+index 748e5a452b..d1bc3692d8 100644
+--- a/ui-tui/src/banner.ts
++++ b/ui-tui/src/banner.ts
+@@ -43,6 +43,45 @@ export function parseRichMarkup(markup: string): Line[] {
+   return lines
+ }
+ 
++export interface ArtSpan {
++  bg?: string
++  color: string
++  text: string
++}
++
++const ART_SPAN_RE = /\[(?:bold\s+)?(?:dim\s+)?(#[0-9a-fA-F]{6})(?:\s+on\s+(#[0-9a-fA-F]{6}))?\]([\s\S]*?)\[\/\]/g
++
++/**
++ * Authored art rows: unlike parseRichMarkup, several colour runs stay on one
++ * row and a run may carry a background (`[#fg on #bg]`), which half-block
++ * pictures need. Untagged text keeps the terminal's default colour.
++ */
++export function parseArtRows(markup: string): ArtSpan[][] {
++  return markup.split('\n').map(raw => {
++    const line = raw.trimEnd()
++    const spans: ArtSpan[] = []
++    let cursor = 0
++
++    for (const m of line.matchAll(ART_SPAN_RE)) {
++      if (m.index > cursor) {
++        spans.push({ color: '', text: line.slice(cursor, m.index) })
++      }
++
++      spans.push({ bg: m[2], color: m[1]!, text: m[3]! })
++      cursor = m.index + m[0].length
++    }
++
++    if (cursor < line.length) {
++      spans.push({ color: '', text: line.slice(cursor) })
++    }
++
++    return spans
++  })
++}
++
++export const artRowsWidth = (rows: ArtSpan[][]) =>
++  rows.reduce((max, row) => Math.max(max, row.reduce((n, span) => n + [...span.text].length, 0)), 0)
++
+ const LOGO_ART = [
+   '██╗  ██╗███████╗██████╗ ███╗   ███╗███████╗███████╗       █████╗  ██████╗ ███████╗███╗   ██╗████████╗',
+   '██║  ██║██╔════╝██╔══██╗████╗ ████║██╔════╝██╔════╝      ██╔══██╗██╔════╝ ██╔════╝████╗  ██║╚══██╔══╝',
+diff --git a/ui-tui/src/components/asciiBackground.tsx b/ui-tui/src/components/asciiBackground.tsx
+index 3bfd95f6c7..421a67b722 100644
+--- a/ui-tui/src/components/asciiBackground.tsx
++++ b/ui-tui/src/components/asciiBackground.tsx
+@@ -2,6 +2,7 @@ import { NoSelect, Text } from '@hermes/ink'
+ import { mix } from '@hermes/shared/color'
+ import { memo, useEffect, useState } from 'react'
+ 
++import { gradientColor } from '../lib/accentGradient.js'
+ import { asciiFrame, dotOpacity } from '../lib/asciiField.js'
+ import type { Theme } from '../theme.js'
+ 
+@@ -49,7 +50,11 @@ export const AsciiBackground = memo(function AsciiBackground({ cols, rows, pause
+               <Text
+                 color={mix(
+                   t.color.statusBg,
+-                  (col + row) % 5 === 0 ? t.color.accent : t.color.label,
++                  t.accentGradient
++                    ? gradientColor(t.accentGradient, col / Math.max(1, width - 1))
++                    : (col + row) % 5 === 0
++                      ? t.color.accent
++                      : t.color.label,
+                   dotOpacity(col, row, seconds) * 0.26
+                 )}
+                 key={col}
+diff --git a/ui-tui/src/components/branding.tsx b/ui-tui/src/components/branding.tsx
+index 1c2e507349..9a14027f22 100644
+--- a/ui-tui/src/components/branding.tsx
++++ b/ui-tui/src/components/branding.tsx
+@@ -3,8 +3,18 @@ import { mix } from '@hermes/shared/color'
+ import { useEffect, useState } from 'react'
+ import unicodeSpinners from 'unicode-animations'
+ 
+-import { artWidth, caduceus, CADUCEUS_WIDTH, logo, LOGO_WIDTH } from '../banner.js'
++import {
++  artRowsWidth,
++  type ArtSpan,
++  artWidth,
++  caduceus,
++  CADUCEUS_WIDTH,
++  logo,
++  LOGO_WIDTH,
++  parseArtRows
++} from '../banner.js'
+ import { useT } from '../i18n/useT.js'
++import { gradientColor, gradientInk } from '../lib/accentGradient.js'
+ import { flat } from '../lib/text.js'
+ import type { Theme } from '../theme.js'
+ import type { PanelSection, SessionInfo } from '../types.js'
+@@ -33,7 +43,7 @@ function InlineLoader({ label, t }: { label: string; t: Theme }) {
+   )
+ }
+ 
+-export function ArtLines({ lines }: { lines: [string, string][] }) {
++export function ArtLines({ lines, gradient }: { lines: [string, string][]; gradient?: string[] }) {
+   // No `opaque`: the banner is top-level content with nothing behind it, so
+   // it never needs the opaque space-fill (that's for absolute overlays). On a
+   // transparent terminal (terminal.background #00000000) the fill's "default
+@@ -43,13 +53,94 @@ export function ArtLines({ lines }: { lines: [string, string][] }) {
+     <Box flexDirection="column" height={lines.length} width={artWidth(lines)}>
+       {lines.map(([c, text], i) => (
+         <Text color={c} key={i} wrap="truncate-end">
+-          {text}
++          {gradientInk(text, c, gradient).map((span, index) => (
++            <Text color={span.color || undefined} key={index}>
++              {span.text}
++            </Text>
++          ))}
++        </Text>
++      ))}
++    </Box>
++  )
++}
++
++/** Authored multi-colour art; rows keep their own colour runs and get no gradient. */
++export function ArtRows({ rows, width }: { rows: ArtSpan[][]; width: number }) {
++  return (
++    <Box flexDirection="column" height={rows.length} width={width}>
++      {rows.map((spans, i) => (
++        <Text key={i} wrap="truncate-end">
++          {spans.length
++            ? spans.map((span, j) => (
++                <Text backgroundColor={span.bg} color={span.color || undefined} key={j}>
++                  {span.text}
++                </Text>
++              ))
++            : ' '}
+         </Text>
+       ))}
+     </Box>
+   )
+ }
+ 
++// Emblem skins (`branding.banner_style: emblem`) show one picture instead of
++// wordmark banner + hero: the largest authored size that fits the terminal in
++// both directions, beside the session info when there is room for a readable
++// info column, above it in a narrow but tall terminal, and not at all in a
++// small one. Rows count as well as columns: a picture that pushes the composer
++// off screen is worse than none.
++const EMBLEM_INFO_MIN = 30
++const EMBLEM_INFO_ROWS = 8
++// Rows the picture shares the screen with: panel border (2), intro top padding
++// (1), the transcript's bottom spacer (2), status line and composer (2).
++const EMBLEM_CHROME = 7
++// Without a picture: rows the info panel needs around its wordmark (add the
++// wordmark's own height), and with blank lines and padding on top of that.
++const EMBLEM_TEXT_MARK_ROWS = 14
++const EMBLEM_TEXT_AIRY_ROWS = 21
++// Columns around picture and info: border, padding and the column gap.
++const EMBLEM_FRAME = 8
++
++export interface EmblemChoice {
++  art: ArtSpan[][]
++  layout: 'side' | 'stacked'
++  /** Rows left over once the picture and its chrome are placed. */
++  spare: number
++  width: number
++}
++
++export function pickEmblem(t: Theme, cols: number, rows: number): EmblemChoice | null {
++  if (t.bannerStyle !== 'emblem') {
++    return null
++  }
++
++  const sizes = [t.bannerHero, t.bannerHeroMedium, t.bannerHeroCompact]
++    .filter((markup): markup is string => !!markup?.trim())
++    .map(markup => {
++      const art = parseArtRows(markup)
++
++      return { art, width: artRowsWidth(art) }
++    })
++
++  for (const { art, width } of sizes) {
++    const spare = rows - art.length - EMBLEM_CHROME
++
++    if (spare >= 0 && width + EMBLEM_INFO_MIN + EMBLEM_FRAME <= cols) {
++      return { art, layout: 'side', spare, width }
++    }
++  }
++
++  for (const { art, width } of sizes) {
++    const spare = rows - art.length - EMBLEM_CHROME - EMBLEM_INFO_ROWS
++
++    if (spare >= 0 && width + EMBLEM_FRAME - 2 <= cols) {
++      return { art, layout: 'stacked', spare, width }
++    }
++  }
++
++  return null
++}
++
+ // Responsive Banner: full art → compact rule → text → hidden.
+ //
+ // Terminals can't scale glyphs, so "responsive" means picking a layout that
+@@ -107,7 +198,7 @@ export function Banner({ maxWidth, t }: { maxWidth?: number; t: Theme }) {
+   const term = useStdout().stdout?.columns ?? 80
+   const cols = Math.max(1, Math.min(term, maxWidth ?? term))
+ 
+-  if (cols < HIDE_BELOW) {
++  if (cols < HIDE_BELOW || t.bannerStyle === 'emblem') {
+     return null
+   }
+ 
+@@ -129,7 +220,7 @@ export function Banner({ maxWidth, t }: { maxWidth?: number; t: Theme }) {
+           paddingY={0}
+           rowGap={0}
+           widgets={[
+-            { children: <ArtLines lines={logoLines} />, id: 'banner-art' },
++            { children: <ArtLines gradient={t.accentGradient} lines={logoLines} />, id: 'banner-art' },
+             {
+               children: (
+                 <Text color={t.color.muted} wrap="truncate-end">
+@@ -214,12 +305,59 @@ const TOOLSETS_MAX = 8
+ 
+ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+   const T = useT().chatBits.branding
+-  const term = useStdout().stdout?.columns ?? 100
++  const stdout = useStdout().stdout
++  const term = stdout?.columns ?? 100
+   const cols = Math.max(20, Math.min(term, maxWidth ?? term))
+-  const heroLines = caduceus(t.color, t.bannerHero || undefined)
+-  const leftW = Math.min((artWidth(heroLines) || CADUCEUS_WIDTH) + 4, Math.floor(cols * 0.4))
+-  const wide = cols >= 90 && leftW + 40 < cols
+-  const w = Math.max(20, wide ? cols - leftW - 14 : cols - 12)
++  const termRows = stdout?.rows ?? 36
++  const emblemMode = t.bannerStyle === 'emblem'
++  const emblem = pickEmblem(t, cols, termRows)
++  const fullHero = emblemMode ? [] : caduceus(t.color, t.bannerHero || undefined)
++  const compactHero = !emblemMode && t.bannerHeroCompact ? caduceus(t.color, t.bannerHeroCompact) : []
++  const fullLeftW = Math.min((artWidth(fullHero) || CADUCEUS_WIDTH) + 4, Math.floor(cols * 0.4))
++  const fullWide = cols >= 90 && fullLeftW + 40 < cols
++
++  const compact = compactHero.length > 0 && artWidth(compactHero) + 36 <= cols && (!fullWide || termRows < 32)
++
++  const compactShort = compact && termRows < 32
++  const heroLines = compact ? compactHero : fullHero
++  const side = emblem?.layout === 'side'
++
++  const leftW = emblemMode
++    ? (emblem?.width ?? 0)
++    : compact
++      ? artWidth(heroLines) + 4
++      : Math.min((artWidth(heroLines) || CADUCEUS_WIDTH) + 4, Math.floor(cols * 0.4))
++
++  const wide = emblemMode ? side : fullWide || compact
++
++  // The wordmark sits on top of the info column when it fits there.
++  const markRows = emblemMode && t.bannerLogo ? parseArtRows(t.bannerLogo) : []
++  const markWidth = artRowsWidth(markRows)
++  const textMarkRows = EMBLEM_TEXT_MARK_ROWS + markRows.length
++  const textAiryRows = EMBLEM_TEXT_AIRY_ROWS + markRows.length
++
++  // `flush` drops the panel's own padding and margin when rows are scarce.
++  const flush = emblemMode ? (emblem ? emblem.spare < 3 : termRows < textAiryRows) : compactShort
++
++  const w = emblemMode
++    ? Math.max(20, cols - EMBLEM_FRAME + 2 - (side ? leftW + 2 : 0))
++    : Math.max(20, wide ? cols - leftW - 14 : cols - 12)
++
++  const showMark =
++    markRows.length > 0 && markWidth <= w && (emblem ? side || emblem.spare >= markRows.length : termRows >= textMarkRows)
++
++  // Rows of the info column with blank lines and every section collapsed.
++  const sections = 2 + (info.system_prompt ? 1 : 0) + ((info.mcp_servers ?? []).length > 0 ? 1 : 0)
++  const airyRows = (showMark ? markRows.length : 0) + 7 + 2 * sections
++
++  // The tool list starts open only where its rows fit: beside a picture that
++  // is tall enough, or in a tall terminal without one.
++  const toolsStartOpen = emblemMode
++    ? emblem
++      ? side && emblem.spare >= 3 && airyRows + TOOLSETS_MAX + 1 <= emblem.art.length + emblem.spare - 3
++      : termRows >= 36
++    : !compactShort
++
+   const lineBudget = Math.max(12, w - 2)
+   const strip = (s: string) => (s.endsWith('_tools') ? s.slice(0, -6) : s)
+ 
+@@ -230,7 +368,7 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+   const listFade = mix(t.color.muted, t.color.text, 0.5)
+ 
+   // ── Local collapse state for each section ──
+-  const [toolsOpen, setToolsOpen] = useState(true)
++  const [toolsOpen, setToolsOpen] = useState(toolsStartOpen)
+   const [skillsOpen, setSkillsOpen] = useState(false)
+   const [systemOpen, setSystemOpen] = useState(false)
+   const [mcpOpen, setMcpOpen] = useState(false)
+@@ -259,6 +397,20 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+   const skillsTotal = flat(skills).length
+   const skillsCatCount = skillEntries.length
+ 
++  const skillsSuffixText =
++    skillsCatCount > 0
++      ? skillsCatCount === 1
++        ? T.inCategoriesOne(skillsCatCount)
++        : T.inCategoriesOther(skillsCatCount)
++      : undefined
++
++  // The header is one flex row: a suffix that does not fit squeezes every part
++  // of it into fragments, so it is left out instead.
++  const skillsSuffix =
++    skillsSuffixText && `▸ ${T.availableSkills} (${skillsTotal}) ${skillsSuffixText}`.length <= w
++      ? skillsSuffixText
++      : undefined
++
+   const skillsBody = () => {
+     if (info.lazy && skillEntries.length === 0) {
+       return <InlineLoader label={T.scanningSkills} t={t} />
+@@ -351,6 +503,25 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+   // ── System prompt body ──
+   const sysPromptLen = (info.system_prompt ?? '').length
+ 
++  // `dense` drops the blank lines inside the info column. Beside a picture
++  // the column has the picture's height to breathe in, so it only tightens
++  // once its airy form would grow taller than the picture.
++  const dense = emblemMode
++    ? emblem
++      ? side
++        ? airyRows > emblem.art.length
++        : emblem.spare < 4
++      : termRows < textAiryRows
++    : compactShort
++
++  // Beside a picture the column starts where its collapsed form would sit
++  // centred. A whole-row offset, not justifyContent: an odd remainder there
++  // lands rows on half cells and the layout drops one of them.
++  const closedRows =
++    (showMark ? markRows.length : 0) + 1 + (sid ? 3 : 2) + sections + 1 + (dense ? 0 : 2 + sections)
++
++  const infoOffset = emblem && side && !toolsStartOpen ? Math.max(0, (emblem.art.length - closedRows) >> 1) : 0
++
+   const systemBody = () => {
+     if (sysPromptLen === 0) {
+       return <Text color={t.color.muted}>{T.noSystemPrompt}</Text>
+@@ -364,32 +535,63 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+   // terminal equivalent of the desktop pane shell's fixed-vs-flex tracks.
+   // Narrow drops to a single flexible track. Track math reproduces the old
+   // hand-rolled widths exactly: usable = (leftW + 2 + w) - gap = leftW + w.
+-  const heroColumn = wide ? (
++  const heroColumn = emblem ? (
++    <Box justifyContent="center" marginBottom={side ? 0 : 1} width="100%">
++      <ArtRows rows={emblem.art} width={emblem.width} />
++    </Box>
++  ) : wide ? (
+     <Box flexDirection="column" width="100%">
+-      <ArtLines lines={heroLines} />
+-      <Text />
+-
+-      <Text color={t.color.accent}>
+-        {(info.model ?? '').split('/').pop()}
+-        <Text color={t.color.muted}> · Nous Research</Text>
+-      </Text>
++      <ArtLines gradient={t.accentGradient} lines={heroLines} />
++      {!compact && (
++        <>
++          <Text />
++          <Text color={t.color.accent}>
++            {(info.model ?? '').split('/').pop()}
++            <Text color={t.color.muted}> · Nous Research</Text>
++          </Text>
++          <Text color={t.color.muted} wrap="truncate-end">
++            {info.cwd || process.cwd()}
++          </Text>
++          {sid && (
++            <Text>
++              <Text color={t.color.sessionLabel}>{T.sessionLabel}</Text>
++              <Text color={t.color.sessionBorder}>{sid}</Text>
++            </Text>
++          )}
++        </>
++      )}
++    </Box>
++  ) : null
+ 
+-      <Text color={t.color.muted} wrap="truncate-end">
+-        {info.cwd || process.cwd()}
++  const brandTitle = emblemMode ? (
++    <Box alignItems="center" flexDirection="column" marginBottom={dense ? 0 : 1}>
++      {showMark && <ArtRows rows={markRows} width={markWidth} />}
++      <Text bold={!showMark} wrap="truncate-end">
++        {showMark ? (
++          <Text color={t.color.muted}>{t.brand.name}</Text>
++        ) : emblem || !t.accentGradient ? (
++          <Text color={t.color.primary}>{t.brand.name}</Text>
++        ) : (
++          // Neither picture nor wordmark fits: the name carries the skin's spectrum.
++          [...t.brand.name].map((char, i, all) => (
++            <Text color={gradientColor(t.accentGradient!, i / Math.max(1, all.length - 1))} key={i}>
++              {char}
++            </Text>
++          ))
++        )}
++        {info.version ? (
++          <Text bold={false} color={t.color.muted}>
++            {` v${info.version}`}
++          </Text>
++        ) : null}
+       </Text>
+-
+-      {sid && (
+-        <Text>
+-          <Text color={t.color.sessionLabel}>{T.sessionLabel}</Text>
+-          <Text color={t.color.sessionBorder}>{sid}</Text>
+-        </Text>
+-      )}
+     </Box>
+   ) : null
+ 
+   const infoColumn = (
+-    <Box flexDirection="column" width="100%">
+-      {wide ? (
++    <Box flexDirection="column" paddingTop={infoOffset} width="100%">
++      {brandTitle}
++      {wide && !compact && !emblemMode ? (
+         <Box justifyContent="center" marginBottom={1}>
+           <Text bold color={t.color.primary}>
+             {t.brand.name}
+@@ -398,9 +600,8 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+           </Text>
+         </Box>
+       ) : (
+-        // Narrow layout hides the hero column; surface model/cwd/session
+-        // here so they aren't lost.
+-        <Box flexDirection="column" marginBottom={1}>
++        // Narrow/compact layouts keep model/cwd/session next to the motif.
++        <Box flexDirection="column" marginBottom={dense ? 0 : 1}>
+           <Text color={t.color.accent} wrap="truncate-end">
+             {(info.model ?? '').split('/').pop()}
+             <Text color={t.color.muted}> · Nous Research</Text>
+@@ -418,25 +619,19 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+       )}
+ 
+       {/* ── Tools (expanded by default) ── */}
+-      <Box flexDirection="column" marginTop={1}>
++      <Box flexDirection="column" marginTop={dense ? 0 : 1}>
+         <Accordion onToggle={() => setToolsOpen(v => !v)} open={toolsOpen} t={t} title={T.availableTools}>
+           {toolsBody()}
+         </Accordion>
+       </Box>
+ 
+       {/* ── Skills (collapsed by default) ── */}
+-      <Box flexDirection="column" marginTop={1}>
++      <Box flexDirection="column" marginTop={dense ? 0 : 1}>
+         <Accordion
+           count={skillsTotal}
+           onToggle={() => setSkillsOpen(v => !v)}
+           open={skillsOpen}
+-          suffix={
+-            skillsCatCount > 0
+-              ? skillsCatCount === 1
+-                ? T.inCategoriesOne(skillsCatCount)
+-                : T.inCategoriesOther(skillsCatCount)
+-              : undefined
+-          }
++          suffix={skillsSuffix}
+           t={t}
+           title={T.availableSkills}
+         >
+@@ -446,7 +641,7 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+ 
+       {/* ── System Prompt (collapsed by default) ── */}
+       {sysPromptLen > 0 && (
+-        <Box flexDirection="column" marginTop={1}>
++        <Box flexDirection="column" marginTop={dense ? 0 : 1}>
+           <Accordion
+             onToggle={() => setSystemOpen(v => !v)}
+             open={systemOpen}
+@@ -461,7 +656,7 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+ 
+       {/* ── MCP Servers (collapsed by default) ── */}
+       {mcpServers.length > 0 && (
+-        <Box flexDirection="column" marginTop={1}>
++        <Box flexDirection="column" marginTop={dense ? 0 : 1}>
+           <Accordion
+             count={mcpConnected}
+             onToggle={() => setMcpOpen(v => !v)}
+@@ -475,9 +670,9 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+         </Box>
+       )}
+ 
+-      <Text />
++      {!dense && <Text />}
+ 
+-      <Text color={t.color.text}>
++      <Text color={t.color.text} wrap={dense || flush ? 'truncate-end' : 'wrap'}>
+         {/* Lazy boot: never print "0 tools · 0 skills" while counts load. */}
+         {T.toolsSummary(info.lazy && !toolsTotal ? '…' : toolsTotal)}
+         {' · '}
+@@ -511,7 +706,13 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+   )
+ 
+   return (
+-    <Box borderColor={t.color.border} borderStyle="round" marginBottom={1} paddingX={2} paddingY={1}>
++    <Box
++      borderColor={t.color.border}
++      borderStyle="round"
++      marginBottom={flush ? 0 : 1}
++      paddingX={2}
++      paddingY={flush ? 0 : 1}
++    >
+       <WidgetGrid
+         cols={wide ? leftW + 2 + w : w}
+         columns={wide ? [leftW, { fr: 1 }] : 1}
+@@ -520,7 +721,7 @@ export function SessionPanel({ info, maxWidth, sid, t }: SessionPanelProps) {
+         paddingY={0}
+         rowGap={0}
+         widgets={
+-          wide
++          heroColumn
+             ? [
+                 { children: heroColumn, id: 'session-hero' },
+                 { children: infoColumn, id: 'session-info' }
+diff --git a/ui-tui/src/theme.ts b/ui-tui/src/theme.ts
+index 40e567535f..ce24183ae3 100644
+--- a/ui-tui/src/theme.ts
++++ b/ui-tui/src/theme.ts
+@@ -1,6 +1,7 @@
+ import { contrastRatio, ensureContrast, mix, parseColor, relativeLuminance, toHex } from '@hermes/shared/color'
+ import type { SkinBranding, SkinColors } from '@hermes/shared/skin'
+ 
++import { parseAccentGradient } from './lib/accentGradient.js'
+ import { desaturate, grayOf, liftForContrast } from './lib/color.js'
+ 
+ export interface ThemeColors {
+@@ -63,10 +64,18 @@ export interface ThemeBrand {
+ export interface Theme {
+   /** Explicit skin opt-in; omitted skins never allocate animation timers. */
+   backgroundAnimation?: 'ascii-dots' | 'static'
++  /** Optional spectrum for already-colored brand artwork and decorative dots. */
++  accentGradient?: string[]
+   color: ThemeColors
+   brand: ThemeBrand
+   bannerLogo: string
+   bannerHero: string
++  /** Optional small motif for narrow or short terminals; other skins keep their layout. */
++  bannerHeroCompact?: string
++  /** Optional motif sized between bannerHero and bannerHeroCompact. */
++  bannerHeroMedium?: string
++  /** `emblem`: no wordmark banner; the session panel shows the largest hero that fits. */
++  bannerStyle?: 'emblem'
+ }
+ 
+ // ── Color math ───────────────────────────────────────────────────────
+@@ -953,6 +962,10 @@ export function fromSkin(
+       // Emitting a hand-mapped color block here would bypass that adaptation
+       // and regress theme quality.
+       color: adapted,
++      accentGradient: parseAccentGradient(branding.accent_gradient),
++      bannerHeroCompact: branding.hero_compact?.trim() ? branding.hero_compact : undefined,
++      bannerHeroMedium: branding.hero_medium?.trim() ? branding.hero_medium : undefined,
++      bannerStyle: branding.banner_style === 'emblem' ? 'emblem' : undefined,
+ 
+       backgroundAnimation:
+         branding.background_animation === 'ascii-dots' || branding.background_animation === 'static'
+diff --git a/ui-tui/src/__tests__/accentGradient.test.ts b/ui-tui/src/__tests__/accentGradient.test.ts
+new file mode 100644
+index 0000000000..804ce44401
+--- /dev/null
++++ b/ui-tui/src/__tests__/accentGradient.test.ts
+@@ -0,0 +1,38 @@
++import { describe, expect, it } from 'vitest'
++
++import { gradientColor, gradientInk, parseAccentGradient } from '../lib/accentGradient.js'
++import { fromSkin } from '../theme.js'
++
++const spectrum = ['#AB7EF3', '#789DFF', '#50C9DD', '#64CC9B', '#E8D95B', '#E8D95B', '#F39B59']
++
++describe('optional accent gradients', () => {
++  it('round-trips an authored spectrum and rejects malformed or unbounded input', () => {
++    expect(parseAccentGradient(spectrum.join(','))).toEqual(spectrum)
++    expect(parseAccentGradient('#000000,not-a-color')).toBeUndefined()
++    expect(parseAccentGradient('#000000')).toBeUndefined()
++    expect(parseAccentGradient(Array(20).fill('#123456').join(','))).toBeUndefined()
++    expect(fromSkin({ background: '#000000' }, { accent_gradient: spectrum.join(',') }).accentGradient).toEqual(
++      spectrum
++    )
++  })
++
++  it('clamps its ends and interpolates deterministic columns without moving glyphs', () => {
++    expect(gradientColor(spectrum, -1).toLowerCase()).toBe('#ab7ef3')
++    expect(gradientColor(spectrum, 2).toLowerCase()).toBe('#f39b59')
++    expect(gradientColor(spectrum, 0.5).toLowerCase()).toBe('#64cc9b')
++
++    for (const fraction of [2 / 3, 0.7, 0.75, 0.8, 5 / 6]) {
++      expect(gradientColor(spectrum, fraction).toLowerCase()).toBe('#e8d95b')
++    }
++
++    const ink = gradientInk('IRIS', '#AB7EF3', spectrum)
++    expect(ink.map(span => span.text).join('')).toBe('IRIS')
++    expect(new Set(ink.map(span => span.color)).size).toBe(4)
++  })
++
++  it('leaves neutral white and gray art, or skins without opt-in, untouched', () => {
++    expect(gradientInk('IRIS', '#ECE8E1', spectrum)).toEqual([{ text: 'IRIS', color: '#ECE8E1' }])
++    expect(gradientInk('..', '#A8A49C', spectrum)).toEqual([{ text: '..', color: '#A8A49C' }])
++    expect(gradientInk('IRIS', '#AB7EF3')).toEqual([{ text: 'IRIS', color: '#AB7EF3' }])
++  })
++})
+diff --git a/ui-tui/src/__tests__/brandingArtVisibility.test.tsx b/ui-tui/src/__tests__/brandingArtVisibility.test.tsx
+new file mode 100644
+index 0000000000..1e2f43a87a
+--- /dev/null
++++ b/ui-tui/src/__tests__/brandingArtVisibility.test.tsx
+@@ -0,0 +1,83 @@
++import { PassThrough } from 'node:stream'
++
++import { renderSync } from '@hermes/ink'
++import { stripAnsi } from '@hermes/shared/ansi'
++import React from 'react'
++import { describe, expect, it, vi } from 'vitest'
++
++import { SessionPanel } from '../components/branding.js'
++import { fromSkin } from '../theme.js'
++import type { SessionInfo } from '../types.js'
++
++// Clearly labelled textual fixtures exercise visibility, not actual Iris artwork.
++const wideFixture = '[#AB7EF3]WIDE ONLY MOTIF[/]'
++const compactFixture = '[#AB7EF3]COMPACT MOTIF[/]'
++
++const info: SessionInfo = {
++  cwd: '/example',
++  model: 'test-model',
++  skills: { core: ['test-skill'] },
++  tools: { file: ['read_file', 'write_file'] }
++}
++
++async function frame(columns: number, rows: number, compact: boolean, motif = compactFixture): Promise<string> {
++  const stdout = new PassThrough()
++  const stdin = new PassThrough()
++  const stderr = new PassThrough()
++  Object.assign(stdout, { columns, rows, isTTY: false })
++  Object.assign(stdin, { isTTY: false })
++  let captured = ''
++  stdout.on('data', chunk => { captured += chunk.toString() })
++
++  const t = fromSkin({}, {
++    agent_name: 'Iris',
++    ...(compact ? { hero_compact: motif } : {})
++  }, '', wideFixture)
++
++  const instance = renderSync(<SessionPanel info={info} maxWidth={columns} sid="test-session" t={t} />, {
++    stdout: stdout as unknown as NodeJS.WriteStream,
++    stdin: stdin as unknown as NodeJS.ReadStream,
++    stderr: stderr as unknown as NodeJS.WriteStream,
++    patchConsole: false
++  })
++
++  try {
++    await vi.waitFor(() => expect(stripAnsi(captured)).toContain('test-model'))
++
++    return stripAnsi(captured)
++  } finally {
++    instance.unmount()
++    instance.cleanup()
++  }
++}
++
++describe('responsive custom skin artwork', () => {
++  it('keeps a compact motif and session metadata visible in the owning 64×23 terminal', async () => {
++    const output = await frame(64, 23, true)
++    expect(output).toContain('COMPACT MOTIF')
++    expect(output).not.toContain('WIDE ONLY MOTIF')
++    expect(output).toContain('/example')
++    expect(output).toContain('test-session')
++  })
++
++  it('retains the full motif and expanded tool names in a wide tall terminal', async () => {
++    const output = await frame(110, 40, true)
++    expect(output).toContain('WIDE ONLY MOTIF')
++    expect(output).not.toContain('COMPACT MOTIF')
++    expect(output).toContain('read_file')
++  })
++
++  it('reserves the whole admitted compact motif instead of clipping it to 40 percent', async () => {
++    const motif = 'ABCDEFGHIJKLMNOPQRSTUVWXY!Z!'
++    const output = await frame(64, 23, true, `[#AB7EF3]${motif}[/]`)
++    expect(output).toContain(motif)
++    expect(output).toContain('test-model')
++  })
++
++  it('does not change the legacy narrow layout for skins without compact artwork', async () => {
++    const output = await frame(64, 23, false)
++    expect(output).not.toContain('COMPACT MOTIF')
++    expect(output).not.toContain('WIDE ONLY MOTIF')
++    expect(output).toContain('read_file')
++  })
++})
+diff --git a/ui-tui/src/__tests__/emblemBanner.test.tsx b/ui-tui/src/__tests__/emblemBanner.test.tsx
+new file mode 100644
+index 0000000000..98f57a7bc2
+--- /dev/null
++++ b/ui-tui/src/__tests__/emblemBanner.test.tsx
+@@ -0,0 +1,192 @@
++import { PassThrough } from 'node:stream'
++
++import { renderSync } from '@hermes/ink'
++import { stripAnsi } from '@hermes/shared/ansi'
++import React from 'react'
++import { describe, expect, it, vi } from 'vitest'
++
++import { artRowsWidth, parseArtRows } from '../banner.js'
++import { Banner, pickEmblem, SessionPanel } from '../components/branding.js'
++import { fromSkin } from '../theme.js'
++import type { SessionInfo } from '../types.js'
++
++// Labelled text fixtures stand in for the pictures, with the sizes of the Iris skin: 44×19, 36×16 and 28×12 cells.
++const picture = (label: string, width: number, rows: number) =>
++  Array.from({ length: rows }, (_, i) => `[#C65A60]${(i ? '' : label).padEnd(width, '#')}[/]`).join('\n')
++
++const large = picture('LARGE', 44, 19)
++const medium = picture('MEDIUM', 36, 16)
++const small = picture('SMALL', 28, 12)
++// Two rows high and 15 cells wide, like the Iris wordmark.
++const mark = '[#B68CB0 on #869DB9]▀▀[/] [#C65A60]WORDMARK[/]\n[#C65A60]▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀[/]'
++
++const emblemTheme = () =>
++  fromSkin(
++    {},
++    { agent_name: 'Iris', banner_style: 'emblem', hero_compact: small, hero_medium: medium },
++    mark,
++    large
++  )
++
++const info: SessionInfo = {
++  cwd: '/example',
++  model: 'test-model',
++  skills: { core: ['test-skill'] },
++  tools: { file: ['read_file', 'write_file'] }
++}
++
++async function frame(node: React.ReactElement, columns: number, rows: number, wait = 'test-model'): Promise<string> {
++  const stdout = new PassThrough()
++  const stdin = new PassThrough()
++  const stderr = new PassThrough()
++  Object.assign(stdout, { columns, rows, isTTY: false })
++  Object.assign(stdin, { isTTY: false })
++
++  // The components read the terminal size from process.stdout (useStdout).
++  const tty = process.stdout as unknown as { columns?: number; rows?: number }
++  const real = { columns: tty.columns, rows: tty.rows }
++  Object.assign(tty, { columns, rows })
++  let captured = ''
++  stdout.on('data', chunk => {
++    captured += chunk.toString()
++  })
++
++  const instance = renderSync(node, {
++    stdout: stdout as unknown as NodeJS.WriteStream,
++    stdin: stdin as unknown as NodeJS.ReadStream,
++    stderr: stderr as unknown as NodeJS.WriteStream,
++    patchConsole: false
++  })
++
++  try {
++    if (wait) {
++      await vi.waitFor(() => expect(stripAnsi(captured)).toContain(wait))
++    }
++
++    return stripAnsi(captured)
++  } finally {
++    instance.unmount()
++    instance.cleanup()
++    Object.assign(tty, real)
++  }
++}
++
++const panel = (columns: number, rows: number) =>
++  frame(<SessionPanel info={info} maxWidth={columns} sid="test-session" t={emblemTheme()} />, columns, rows)
++
++describe('authored art rows', () => {
++  it('keeps several colour runs and a background on one row', () => {
++    const rows = parseArtRows('[#C65A60 on #E5945F]▀▀[/]⠀[#ECE8E1]⣿[/]\n\n[#869DB9]█[/]')
++
++    expect(rows).toHaveLength(3)
++    expect(rows[0]).toEqual([
++      { bg: '#E5945F', color: '#C65A60', text: '▀▀' },
++      { color: '', text: '⠀' },
++      { bg: undefined, color: '#ECE8E1', text: '⣿' }
++    ])
++    expect(rows[1]).toEqual([])
++    expect(artRowsWidth(rows)).toBe(4)
++  })
++})
++
++describe('emblem size selection', () => {
++  const t = emblemTheme()
++  const width = (cols: number, rows: number) => pickEmblem(t, cols, rows)?.width
++  const layout = (cols: number, rows: number) => pickEmblem(t, cols, rows)?.layout
++
++  it('is off for skins that do not ask for it', () => {
++    expect(pickEmblem(fromSkin({}, { hero_compact: small }, '', large), 140, 50)).toBeNull()
++  })
++
++  it('takes the largest picture the rows allow', () => {
++    expect(width(138, 40)).toBe(44)
++    expect(width(138, 26)).toBe(44)
++    expect(width(138, 25)).toBe(36)
++    expect(width(138, 23)).toBe(36)
++    expect(width(138, 22)).toBe(28)
++    expect(width(78, 22)).toBe(28)
++  })
++
++  it('shows no picture where it would push the composer off screen', () => {
++    expect(pickEmblem(t, 78, 18)).toBeNull()
++    expect(pickEmblem(t, 58, 22)).toBeNull()
++  })
++
++  it('puts the picture above the info in a narrow but tall terminal', () => {
++    expect(layout(78, 22)).toBe('side')
++    expect(layout(58, 40)).toBe('stacked')
++    expect(width(58, 40)).toBe(44)
++    expect(layout(40, 32)).toBe('stacked')
++    expect(width(40, 32)).toBe(28)
++  })
++})
++
++describe('emblem start screen', () => {
++  it('drops the wordmark banner', async () => {
++    const output = await frame(<Banner maxWidth={78} t={emblemTheme()} />, 80, 22, '')
++
++    expect(output).not.toContain('WORDMARK')
++    expect(output).not.toContain('Nous Research')
++  })
++
++  it('shows the small picture, the wordmark and every section in an 80×22 terminal', async () => {
++    const output = await panel(78, 22)
++
++    expect(output).toContain('SMALL')
++    expect(output).not.toContain('LARGE')
++    expect(output).toContain('WORDMARK')
++    expect(output).toContain('Available Tools')
++    expect(output).toContain('Available Skills')
++    expect(output).toContain('test-session')
++    expect(output).not.toContain('read_file')
++  })
++
++  it('keeps every section when the info column is one row shorter than the picture', async () => {
++    // Centring an odd remainder used to drop the skills header.
++    for (const rows of [26, 27, 28, 31, 32, 35, 40]) {
++      const output = await panel(138, rows)
++
++      expect(output).toContain('LARGE')
++      expect(output).toContain('Available Skills')
++    }
++  })
++
++  it('opens the tool list only with rows to spare', async () => {
++    expect(await panel(138, 40)).toContain('read_file')
++    expect(await panel(138, 32)).toContain('read_file')
++    expect(await panel(78, 32)).toContain('read_file')
++    // One row short of the padded panel.
++    expect(await panel(138, 31)).not.toContain('read_file')
++    expect(await panel(96, 30)).not.toContain('read_file')
++  })
++
++  it('centres the wordmark and the name above the info column', async () => {
++    const lines = (await panel(138, 40)).split('\n').filter(line => line.includes('│'))
++    const top = lines.map((line, i) => (line.includes('WORDMARK') ? i : -1)).filter(i => i >= 0).pop()!
++    const rule = lines[top + 1]!
++    const name = lines[top + 2]!
++    const info = lines.findLast(line => line.includes('test-model'))!
++
++    // Columns of the info column: from where its text starts to just inside the right border.
++    const middle = (info.indexOf('test-model') + info.lastIndexOf('│') - 2) / 2
++    const bar = '▀'.repeat(15)
++
++    expect(Math.abs(rule.indexOf(bar) + 7.5 - middle)).toBeLessThanOrEqual(1.5)
++    expect(Math.abs(name.indexOf('Iris') + 2 - middle)).toBeLessThanOrEqual(1.5)
++  })
++
++  it('falls back to wordmark and text, then to text alone, as the terminal shrinks', async () => {
++    const mid = await panel(58, 20)
++
++    expect(mid).not.toContain('SMALL')
++    expect(mid).toContain('WORDMARK')
++    expect(mid).toContain('Available Skills')
++
++    const tiny = await panel(58, 15)
++
++    expect(tiny).not.toContain('SMALL')
++    expect(tiny).not.toContain('WORDMARK')
++    expect(tiny).toContain('Iris')
++    expect(tiny).toContain('Available Skills')
++  })
++})
+diff --git a/ui-tui/src/lib/accentGradient.ts b/ui-tui/src/lib/accentGradient.ts
+new file mode 100644
+index 0000000000..9ee5c80ed7
+--- /dev/null
++++ b/ui-tui/src/lib/accentGradient.ts
+@@ -0,0 +1,30 @@
++import { mix, parseColor } from '@hermes/shared/color'
++
++/** Optional, bounded skin metadata. Existing/invalid skins retain their solid-color rendering. */
++export function parseAccentGradient(value?: string): string[] | undefined {
++  const stops = value?.split(',').map(value => value.trim())
++
++  return stops && stops.length >= 2 && stops.length <= 8 && stops.every(value => /^#[0-9a-f]{6}$/i.test(value))
++    ? stops
++    : undefined
++}
++
++export function gradientColor(stops: readonly string[], fraction: number): string {
++  const position = Math.max(0, Math.min(1, Number.isFinite(fraction) ? fraction : 0)) * (stops.length - 1)
++  const index = Math.min(Math.floor(position), stops.length - 2)
++
++  return mix(stops[index]!, stops[index + 1]!, position - index)
++}
++
++/** Only previously chromatic art receives a gradient; whites and grays stay byte-for-byte unchanged. */
++export function gradientInk(text: string, color: string, stops?: readonly string[]): { text: string; color: string }[] {
++  const rgb = parseColor(color)
++
++  if (!stops || !rgb || Math.max(...rgb) - Math.min(...rgb) <= 24) {
++    return [{ text, color }]
++  }
++
++  const glyphs = [...text]
++
++  return glyphs.map((text, index) => ({ text, color: gradientColor(stops, index / Math.max(1, glyphs.length - 1)) }))
++}
