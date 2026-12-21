@@ -1,6 +1,7 @@
 package io.wutz.apollo.ui.chat
 
 import io.wutz.apollo.data.model.ProcessInfo
+import io.wutz.apollo.data.model.TodoItem
 import io.wutz.apollo.ui.chat.components.buildTodoTree
 import io.wutz.apollo.ui.chat.components.computeChipDisplay
 import io.wutz.apollo.ui.chat.components.flattenTodoTree

@@ -464,7 +464,7 @@ Tracked exceptions (each is a candidate for a step in REFACTORING.md; do not ext
 
 | Reverse edge | Where |
 |---|---|
-| `data -> ui` (13 imports, 8 files) | `ui.chat` types in `data/ws/{WsEvent,EventParser}`, `data/local/{ChatMessageMapper,ChatMessageEntity,ChatMessageDao}` and `data/model/Attachment`; `ui.common.UiText` in `data/update/{AppUpdateState,UpdateNoticeManager}` |
+| `data -> ui` (9 imports, 5 files) | `ui.chat` types in `data/local/{ChatMessageMapper,ChatMessageEntity,ChatMessageDao}`; `ui.common.UiText` in `data/update/{AppUpdateState,UpdateNoticeManager}` |
 | `data -> notification`, `data -> root` | `data/remote/ClientCertificates` uses `NotificationHelper` and `ExternalActivityLifecycleGuard` |
 | `util -> ui`, `notification -> ui`, `applock -> ui` | `CronExpressionFormatter` -> `UiText`; `ChatNotificationService`, `TurnRowResolver` -> `ui.chat`; `AppLockGate` -> `IrisBrandLockup` |
 

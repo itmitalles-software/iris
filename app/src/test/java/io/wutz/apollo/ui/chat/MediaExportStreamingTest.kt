@@ -9,6 +9,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import io.wutz.apollo.data.model.normalizeFrameworkMime
 import io.wutz.apollo.data.remote.CookieManager
 import io.wutz.apollo.data.remote.GatewayFileClient
 import io.wutz.apollo.data.remote.MediaDataSourceProvider

@@ -1,7 +1,7 @@
 package io.wutz.apollo.data.ws
 
 import io.wutz.apollo.data.model.ConnectionOperationSnapshot
-import io.wutz.apollo.ui.chat.TodoItem
+import io.wutz.apollo.data.model.TodoItem
 
 /** Parsed WebSocket events emitted by [HermesWsClient]. */
 sealed class WsEvent {
