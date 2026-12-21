@@ -88,6 +88,7 @@ import io.wutz.apollo.data.model.Attachment
 import io.wutz.apollo.data.model.ProfileInfo
 import io.wutz.apollo.data.ws.CommandBlocklist
 import io.wutz.apollo.data.ws.CommandCatalog
+import io.wutz.apollo.data.ws.contract.CompletionItem
 import io.wutz.apollo.ui.chat.ChatInputPolicy
 import io.wutz.apollo.ui.common.BotAvatar
 import io.wutz.apollo.util.BidiUtils
@@ -141,8 +142,22 @@ fun ChatInputBar(
     onStopGeneration: () -> Unit = {},
     receiveContentListener: ReceiveContentListener? = null,
     isReceivingContent: Boolean = false,
+    // `@` context completion: the rows for the token under the cursor and the token callback (null = none).
+    atSuggestions: List<CompletionItem> = emptyList(),
+    onAtWordChange: (String?) -> Unit = {},
 ) {
     val inputText = inputState.text.toString()
+    val inputSelection = inputState.selection
+    val atToken =
+        remember(inputText, inputSelection, isConnected, isSessionReady, isRecordingVoice) {
+            if (isConnected && isSessionReady && !isRecordingVoice) {
+                ChatInputPolicy.extractAtToken(inputText, inputSelection)
+            } else {
+                null
+            }
+        }
+    val atWord = atToken?.word
+    LaunchedEffect(atWord) { onAtWordChange(atWord) }
     // Allow sending while the agent is mid-turn or awaiting approval: the
     // gateway's prompt.submit busy-input policy queues it as the next turn
     // (tui_gateway/server.py:_handle_busy_submit), so the message is never
@@ -311,6 +326,17 @@ fun ChatInputBar(
                                 }
                             }
                         }
+                    }
+
+                    AnimatedVisibility(
+                        visible = atToken != null && atSuggestions.isNotEmpty(),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        AtContextPalette(
+                            items = atSuggestions,
+                            onPick = { item -> inputState.applyAtCompletion(item.text) },
+                        )
                     }
 
                     // Attachment preview chips

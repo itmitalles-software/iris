@@ -7,7 +7,6 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import io.wutz.apollo.data.model.PinnedModel
 import io.wutz.apollo.data.remote.OkHttpProvider
-import io.wutz.apollo.data.remote.ServerEndpoint
 import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.theme.ThemePreset
 import kotlinx.serialization.decodeFromString

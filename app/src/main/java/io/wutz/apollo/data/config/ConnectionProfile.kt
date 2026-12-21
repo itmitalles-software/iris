@@ -1,7 +1,5 @@
 package io.wutz.apollo.data.config
 
-import io.wutz.apollo.data.remote.CleartextPolicy
-import io.wutz.apollo.data.remote.ServerEndpoint
 import kotlinx.serialization.Serializable
 import java.util.UUID
 

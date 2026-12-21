@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.theme.LocalSpacing
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.common.listContentPadding
@@ -108,6 +109,7 @@ private fun LicenseCard(entry: LicenseEntry) {
     Card(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Row(
             modifier =

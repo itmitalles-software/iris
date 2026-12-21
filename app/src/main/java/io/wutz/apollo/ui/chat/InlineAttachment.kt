@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.Attachment
+import io.wutz.apollo.data.model.gatewayPathFromUrl
 
 /**
  * Renders a message's attachments, shared by user bubbles and agent messages.

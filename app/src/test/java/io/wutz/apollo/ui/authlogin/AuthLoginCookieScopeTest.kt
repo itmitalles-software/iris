@@ -11,19 +11,20 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
+import io.wutz.apollo.data.config.CleartextPolicy
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.local.AuthManager
-import io.wutz.apollo.data.remote.CleartextPolicy
 import io.wutz.apollo.data.remote.CookieManager
 import io.wutz.apollo.data.remote.FakeEncryptedCookieStore
 import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.remote.PersistentCookieJar
 import io.wutz.apollo.data.remote.SESSION_COOKIE_NAME
-import io.wutz.apollo.data.remote.ServerEndpoint
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.testutil.drainViewModelScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -173,6 +174,14 @@ class AuthLoginCookieScopeTest {
         }
     }
 
+    private fun awaitStoredSession(value: String) {
+        runBlocking {
+            withTimeout(5_000) {
+                while (store.storedHolders("server-a").none { it.value == value }) delay(10)
+            }
+        }
+    }
+
     @Test
     fun `password login to a not yet saved address mints the ticket and commits the session cookie`() {
         val state = loginWithPassword()
@@ -184,7 +193,9 @@ class AuthLoginCookieScopeTest {
         assertEquals("new-session", jar.getSessionCookieValue())
         val sent = jar.loadForRequest(server.url("/api/status")).map { it.value }
         assertEquals(listOf("new-session"), sent)
-        assertTrue(store.storedHolders("server-a").any { it.value == "new-session" })
+        // The jar persists after the commit returned (on its own scope), so the write can land after the
+        // UI state flipped: wait for it instead of racing it (this failed intermittently on CI).
+        awaitStoredSession("new-session")
         assertFalse(store.storedHolders("server-a").any { it.value == "old-session" })
     }
 

@@ -7,7 +7,7 @@ other change. The entries below keep the names used at the time.
 
 ## Unreleased
 
-### Added
+### New
 
 - Providers: a "Custom endpoints" section lists the OpenAI-compatible endpoints
   configured on the Hermes server and adds, activates and deletes them
@@ -16,6 +16,12 @@ other change. The entries below keep the names used at the time.
   replaces the server's default model provider; deleting asks first and
   removes the stored key. The API key is masked, sent once and never kept in
   the app. Servers without the routes (older Hermes) do not show the section.
+- Chat composer: typing `@` completes context references. The suggestions come
+  from the server (`complete.path`: `@file:`, `@folder:`, `@diff`, `@staged`,
+  `@git:`, `@url:`, agent profiles and plugin providers); tapping one replaces
+  only the `@` word under the cursor, and Hermes expands the reference when the
+  message is sent. File names with spaces are quoted. A server without the
+  method simply shows no suggestions (#37).
 
 ### Changed
 
@@ -23,6 +29,9 @@ other change. The entries below keep the names used at the time.
   For Hermes Agent — by wutz.io", renamed in-app texts (English and German),
   About and licence screens, notification channel names, launcher shortcuts,
   Play/F-Droid store texts and the wordmark. The developer stays wutz.io.
+- README and Fastlane screenshots show the Iris look (light default; dark, German
+  and dark German variants in `docs/screenshots`), captured from a release build
+  (#112). German Fastlane phone screenshots were added.
 - The GitHub repository is now `itmitalles-software/iris` (was
   `wutz-io/apollo-hermes-android`; GitHub redirects the old address). The About
   screen, the in-app update checker and all documentation use the new address.
@@ -39,7 +48,19 @@ other change. The entries below keep the names used at the time.
 - Kept for compatibility: the package and application ID `io.wutz.apollo`, the
   `ThemePreset.APOLLO` setting value, stored preference and database names, and
   notification channel IDs, so settings, drafts and installs carry over.
+- Light mode: cards that were white on the white page (settings sections, stat
+  tiles, the History list, the System screen, memory, licenses, cron, files, tool settings and
+  others) now have a fine neutral border so they stay visible. Dark mode, the
+  other themes and Material You are unchanged.
 
+### Fixed
+
+- Kanban task: the parent-task ID field in the Dependencies card now has the
+  full card width in every language and at large font scales (the long German
+  "Add parent" button no longer squeezes it to a sliver); the button sits below
+  the field (#151).
+- The time, copy icon and token count on your messages keep a readable contrast
+  (at least 4.5:1) in the light theme; on the purple bubble they were 2.6:1.
 ## 0.2.0 — 2026-10-14
 
 Improvement round across the whole app (PRs #42–#48 and #54).

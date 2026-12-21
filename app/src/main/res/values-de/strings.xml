@@ -243,6 +243,16 @@
     <string name="chat_input_placeholder_waiting">Warten auf Antwort…</string>
     <string name="chat_input_placeholder_queue">In Warteschlange — wird gesendet, sobald der Agent frei ist…</string>
     <string name="chat_input_placeholder_type_message">Nachricht eingeben…</string>
+    <!-- Composer @-context completion (complete.path) -->
+    <string name="chat_at_suggestions_description">Vorschläge für Kontextverweise</string>
+    <string name="chat_at_suggestion_description">%1$s einfügen</string>
+    <string name="chat_at_meta_folder">Ordner</string>
+    <string name="chat_at_hint_diff">Git-Diff des Arbeitsverzeichnisses</string>
+    <string name="chat_at_hint_staged">Git-Diff der vorgemerkten Änderungen</string>
+    <string name="chat_at_hint_file">Datei anhängen</string>
+    <string name="chat_at_hint_folder">Ordner anhängen</string>
+    <string name="chat_at_hint_url">Webseite abrufen</string>
+    <string name="chat_at_hint_git">Letzte Git-Commits</string>
     <string name="chat_busy_mode_title">Während der Agent arbeitet</string>
     <string name="chat_busy_mode_desc">Wähle, wie eine neue Nachricht den aktuellen Chat erreicht. Im Leerlauf werden Nachrichten normal gesendet.</string>
     <string name="chat_busy_correct">Aktuellen Durchlauf korrigieren</string>

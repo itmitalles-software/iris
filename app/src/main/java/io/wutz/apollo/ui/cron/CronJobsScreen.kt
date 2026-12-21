@@ -65,6 +65,7 @@ import io.wutz.apollo.data.model.CronBlueprintField
 import io.wutz.apollo.data.model.CronJob
 import io.wutz.apollo.data.model.DeliveryTarget
 import io.wutz.apollo.theme.LocalSpacing
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.ConfirmDialog
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
@@ -152,6 +153,7 @@ fun CronJobsScreen(
                                 CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                                 ),
+                            border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
                         ) {
                             Column(modifier = Modifier.padding(spacing.md)) {
                                 val displayState = CronJobDisplayState.from(job.state)

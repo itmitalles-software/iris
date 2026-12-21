@@ -15,13 +15,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.wutz.apollo.ExternalActivityLifecycleGuard
 import io.wutz.apollo.R
+import io.wutz.apollo.data.model.normalizeFrameworkMime
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.notification.NotificationHelper
 import io.wutz.apollo.ui.chat.MediaExportHelper
 import io.wutz.apollo.ui.chat.MediaSaveStrategy
 import io.wutz.apollo.ui.chat.acceptedSaveDestination
 import io.wutz.apollo.ui.chat.mediaSaveStrategy
-import io.wutz.apollo.ui.chat.normalizeFrameworkMime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -80,7 +80,7 @@ internal fun rememberMediaExportActions(
                                     targetUri = destination,
                                     fallbackMime =
                                         mimeType?.takeUnless { it == "application/octet-stream" }
-                                            ?: io.wutz.apollo.ui.chat
+                                            ?: io.wutz.apollo.data.model
                                                 .mediaMimeForPath(displayName),
                                     allowLocalFiles = allowLocalFiles,
                                 )
@@ -120,7 +120,7 @@ internal fun rememberMediaExportActions(
                                         uri = mediaUri,
                                         fallbackMime =
                                             mimeType?.takeUnless { it == "application/octet-stream" }
-                                                ?: io.wutz.apollo.ui.chat
+                                                ?: io.wutz.apollo.data.model
                                                     .mediaMimeForPath(displayName),
                                         displayName = displayName,
                                         allowLocalFiles = allowLocalFiles,
@@ -150,7 +150,7 @@ internal fun rememberMediaExportActions(
                         )
                     val rawMime =
                         mimeType?.takeUnless { it == "application/octet-stream" }
-                            ?: io.wutz.apollo.ui.chat
+                            ?: io.wutz.apollo.data.model
                                 .mediaMimeForPath(displayName)
                     val normalizedMime = normalizeFrameworkMime(rawMime)
                     val intent =
@@ -185,7 +185,7 @@ internal fun rememberMediaExportActions(
                             uri = mediaUri,
                             fallbackMime =
                                 mimeType?.takeUnless { it == "application/octet-stream" }
-                                    ?: io.wutz.apollo.ui.chat
+                                    ?: io.wutz.apollo.data.model
                                         .mediaMimeForPath(displayName),
                             displayName = displayName,
                             allowLocalFiles = allowLocalFiles,

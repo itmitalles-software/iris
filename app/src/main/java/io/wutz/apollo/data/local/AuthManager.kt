@@ -5,7 +5,10 @@ import android.content.SharedPreferences
 import androidx.annotation.VisibleForTesting
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
+import io.wutz.apollo.data.config.CleartextPolicy
 import io.wutz.apollo.data.config.ConnectionProfile
+import io.wutz.apollo.data.config.ServerEndpoint
+import io.wutz.apollo.data.config.ServerHeaders
 import io.wutz.apollo.data.config.ServerStore
 import io.wutz.apollo.data.config.ServerStoreMigration
 import io.wutz.apollo.data.config.ServerStoreSerializer
@@ -16,10 +19,7 @@ import io.wutz.apollo.data.config.resolvedHost
 import io.wutz.apollo.data.config.resolvedPort
 import io.wutz.apollo.data.model.BusySendMode
 import io.wutz.apollo.data.model.PinnedModel
-import io.wutz.apollo.data.remote.CleartextPolicy
 import io.wutz.apollo.data.remote.CookieManager
-import io.wutz.apollo.data.remote.ServerEndpoint
-import io.wutz.apollo.data.remote.ServerHeaders
 import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.theme.AccentMode
 import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE

@@ -2,6 +2,7 @@ package io.wutz.apollo.data.remote
 
 import android.content.Context
 import android.content.SharedPreferences
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.local.AuthManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred

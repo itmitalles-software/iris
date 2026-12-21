@@ -54,6 +54,7 @@ import io.wutz.apollo.data.model.CustomEndpoint
 import io.wutz.apollo.data.model.OAuthProvider
 import io.wutz.apollo.data.model.OAuthStartResponse
 import io.wutz.apollo.theme.LocalHermesStatusColors
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
@@ -260,6 +261,7 @@ private fun ProviderCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Row(
             modifier =

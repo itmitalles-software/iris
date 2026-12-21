@@ -91,11 +91,11 @@ object GatewayFileClient {
         path: String,
     ): String? {
         val kind =
-            io.wutz.apollo.ui.chat
+            io.wutz.apollo.data.model
                 .mediaKindForPath(path)
         val endpoint =
-            if (kind == io.wutz.apollo.ui.chat.MediaKind.AUDIO ||
-                kind == io.wutz.apollo.ui.chat.MediaKind.VIDEO
+            if (kind == io.wutz.apollo.data.model.MediaKind.AUDIO ||
+                kind == io.wutz.apollo.data.model.MediaKind.VIDEO
             ) {
                 STREAM_PATH
             } else {

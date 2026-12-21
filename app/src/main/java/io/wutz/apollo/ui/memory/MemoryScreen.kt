@@ -54,6 +54,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.LearningGraphNode
 import io.wutz.apollo.data.model.LearningGraphResponse
 import io.wutz.apollo.data.model.MemoryProviderStatusRow
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
@@ -198,6 +199,7 @@ private fun MemoryContent(
                     CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ),
+                border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     if (memory.active.isNullOrBlank()) {
@@ -313,6 +315,7 @@ private fun SelfImprovementSection(
             CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
+        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -378,6 +381,7 @@ private fun SelfImprovementSection(
                                 .clickable(onClickLabel = openLabel, role = Role.Button) { onOpenNode(node) },
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainerHigh),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),

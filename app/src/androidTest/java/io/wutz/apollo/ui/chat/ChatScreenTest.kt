@@ -77,6 +77,7 @@ class ChatScreenTest {
             ActionProgressController(scope = CoroutineScope(Dispatchers.Main))
         every { mockViewModel.voiceConversationState } returns
             MutableStateFlow(VoiceConversationUiState()).asStateFlow()
+        every { mockViewModel.atContextState } returns MutableStateFlow(AtContextState()).asStateFlow()
 
         composeTestRule.setContent {
             ChatScreen(
@@ -130,6 +131,7 @@ class ChatScreenTest {
             ActionProgressController(scope = CoroutineScope(Dispatchers.Main))
         every { mockViewModel.voiceConversationState } returns
             MutableStateFlow(VoiceConversationUiState()).asStateFlow()
+        every { mockViewModel.atContextState } returns MutableStateFlow(AtContextState()).asStateFlow()
 
         composeTestRule.setContent {
             ChatScreen(

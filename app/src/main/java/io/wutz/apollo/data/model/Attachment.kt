@@ -1,7 +1,7 @@
 package io.wutz.apollo.data.model
 
-import io.wutz.apollo.ui.chat.MediaKind
-import io.wutz.apollo.ui.chat.classifyMedia
+import io.wutz.apollo.data.model.MediaKind
+import io.wutz.apollo.data.model.classifyMedia
 import kotlinx.serialization.Serializable
 
 /**
