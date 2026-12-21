@@ -44,14 +44,16 @@ The visual language follows Material 3 guidelines strictly adapted for developer
 - **Core Principle**: Zero fluff. Fast render cycles, explicit states, flat surfaces, and zero visual ambiguity.
 
 ## Colors
-The app supports 8 built-in presets: `Iris` (the default: true-black and antique gold, see [docs/BRANDING.md](docs/BRANDING.md)), `Default/Slate`, `Monochrome`, `Gruvbox`, `Catppuccin`, `AMOLED`, `Nord` and `Garnet`, plus optional Android 12+ wallpaper theming. The app starts in dark mode. `Theme.kt` selects the preset; `PaletteTemplate.kt` maps its colors to Material slots. AMOLED is dark-only; light mode falls back to Default.
+The app supports 8 built-in presets: `Iris` (the default: true black in dark mode, pure white in light mode, with a colorful or user-chosen accent, see [docs/BRANDING.md](docs/BRANDING.md)), `Default/Slate`, `Monochrome`, `Gruvbox`, `Catppuccin`, `AMOLED`, `Nord` and `Garnet`, plus optional Android 12+ wallpaper theming. The app starts in dark mode. `Theme.kt` selects the preset; `PaletteTemplate.kt` maps its colors to Material slots. AMOLED is dark-only; light mode falls back to Default.
 
 1. **Surfaces**:
    - `MaterialTheme.colorScheme.background`: Main canvas and full-bleed chat background.
    - `surface` and `surfaceContainer*`: Use the existing component's semantic surface tier for bars, panels, cards, and sheets.
    - Pair surfaces with their corresponding foreground tokens; do not assume Default Dark values apply to light or dynamic themes.
 2. **Accents & Tints**:
-   - Primary accent is reserved for interactive controls, user bubbles, selected drawer icons, and active tabs. In the Iris preset, user bubbles use the bronze `primaryContainer` with a gold hairline instead (see Components).
+   - Primary accent is reserved for interactive controls, user bubbles, selected drawer icons, and active tabs. In the Iris preset, user bubbles use the accent `primaryContainer` with an accent hairline instead (see Components).
+   - Iris accent (`theme/IrisAccents.kt`, `theme/THEMES.md`): by default ("Colorful") cyan, yellow, purple, green and orange are assigned round-robin to the drawer destinations; each screen gets its accent through `AccentScope`, and the drawer icon shows it. "Custom" uses one hue from the rainbow slider in Settings → Appearance. Use `MaterialTheme.colorScheme` roles only; never hardcode an accent or assume the primary is the same on every screen.
+   - Iris light mode is pure white on every surface tier except `surfaceContainerHighest`/`surfaceVariant` (`#F0F0F0`, default cards, filled fields, switch tracks). Separate cards, fields and panels with `outlineVariant` hairlines or `outline` borders, not tinted fills. Content on an Iris `primaryContainer` (a vivid fill in light mode) uses `onPrimaryContainer`.
    - Selected navigation drawer items MUST tint icons directly to `primary` to prevent low-contrast grey-on-grey visual loss.
 3. **Semantic Status Colors (`HermesStatusColors`)**:
    - Access semantic status colors through `LocalHermesStatusColors.current`, including when dynamic Material colors are active. Do not substitute Material accent colors for success/warning/error/info.
@@ -90,7 +92,7 @@ The app supports 8 built-in presets: `Iris` (the default: true-black and antique
 - **Elevation Language**: Surface luminance layering (`surfaceContainer` tiers) and restrained `dp` borders (`outline` / `outlineVariant`) replace heavy drop shadows.
 - **Flat Surface Rule**:
   - Chat background is flat `colorScheme.background`.
-  - User message bubbles use solid `colorScheme.primary` (no multi-color gradients). The Iris preset uses the bronze `primaryContainer` with a 1dp gold hairline instead.
+  - User message bubbles use solid `colorScheme.primary` (no multi-color gradients). The Iris preset uses the accent `primaryContainer` with a 1dp accent hairline instead.
   - Shimmer effects (`StateViews.kt`) are used strictly as animated loading states, never as static background decorations.
 
 ## Shapes
@@ -105,9 +107,9 @@ The app supports 8 built-in presets: `Iris` (the default: true-black and antique
 ## Components
 - **Top App Bar**: Flat surface; reuse `HermesScaffold` and its supported slots instead of duplicating dimensions or controls.
 - **Chat Timeline**:
-  - **User Bubbles**: Right-aligned, solid primary fill, high-contrast text (`onPrimary`). Iris preset: bronze `primaryContainer` fill, `onPrimaryContainer` text and a 1dp gold hairline (`ui/chat/UserBubble.kt`).
+  - **User Bubbles**: Right-aligned, solid primary fill, high-contrast text (`onPrimary`). Iris preset: accent `primaryContainer` fill, `onPrimaryContainer` text and a 1dp accent hairline (`ui/chat/UserBubble.kt`).
   - **Assistant Content**: Preserve the active renderer's layout. Full-bleed prose renders on the chat background; do not force every assistant message into a filled card. Reuse the existing Markdown renderer.
-  - **Tool Bubbles**: Expandable rows with tool vector icon, execution state indicator, parameter summary, and full payload bottom sheet. Iris preset: a 2dp gold edge that brightens while the tool runs (`ui/chat/ToolBubble.kt`).
+  - **Tool Bubbles**: Expandable rows with tool vector icon, execution state indicator, parameter summary, and full payload bottom sheet. Iris preset: a 2dp accent edge that brightens while the tool runs (`ui/chat/ToolBubble.kt`).
 - **Action & Filter Chips**:
   - Must represent real system state (e.g., active model, selected profile, filter criteria).
   - Active chips: `primaryContainer` fill with `onPrimaryContainer` text/icon.
