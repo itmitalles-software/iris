@@ -39,6 +39,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class HermesWsClientSessionControlTest {
+    private lateinit var ws: TestWsConnection
+    private val client: HermesWsConnection get() = ws.client
+
     private lateinit var mockWebServer: MockWebServer
 
     @Before
@@ -68,10 +71,11 @@ class HermesWsClientSessionControlTest {
         coEvery { DashboardSessionTokenRefresher.refreshAsync() } returns null
         every { DashboardSessionTokenRefresher.refresh() } returns null
 
-        HermesWsClient.disconnect(clearPendingMessages = true)
-        HermesWsClient.releaseExternalActivityConnectionLease()
-        HermesWsClient.releaseBackgroundConnectionLease()
-        HermesWsClient.setAppForeground(true)
+        ws = TestWsConnection()
+        client.disconnect(clearPendingMessages = true)
+        client.releaseExternalActivityConnectionLease()
+        client.releaseBackgroundConnectionLease()
+        client.setAppForeground(true)
         AuthManager.resetAuthStateForTest()
     }
 
@@ -79,12 +83,11 @@ class HermesWsClientSessionControlTest {
     fun tearDown() {
         try {
             AuthManager.resetAuthStateForTest()
-            HermesWsClient.releaseExternalActivityConnectionLease()
-            HermesWsClient.releaseBackgroundConnectionLease()
-            HermesWsClient.disconnect(clearPendingMessages = true)
-            awaitWsHandshakeForTest()
+            client.releaseExternalActivityConnectionLease()
+            client.releaseBackgroundConnectionLease()
+            ws.close()
             runBlocking {
-                withTimeout(5000) { HermesWsClient.connectionStatus.first { it == ConnectionStatus.DISCONNECTED } }
+                withTimeout(5000) { client.connectionStatus.first { it == ConnectionStatus.DISCONNECTED } }
             }
         } finally {
             try {
@@ -96,9 +99,9 @@ class HermesWsClientSessionControlTest {
     }
 
     private fun connectClient() {
-        HermesWsClient.connect()
+        client.connect()
         runBlocking {
-            withTimeout(5000) { HermesWsClient.connectionStatus.first { it == ConnectionStatus.CONNECTED } }
+            withTimeout(5000) { client.connectionStatus.first { it == ConnectionStatus.CONNECTED } }
         }
     }
 
@@ -136,7 +139,7 @@ class HermesWsClientSessionControlTest {
 
         var onSentId: String? = null
         val returnedId =
-            HermesWsClient.sendRedirect(
+            client.sendRedirect(
                 sessionId = "sess-red-1",
                 text = "change topic to testing",
                 onSent = { id -> onSentId = id },
@@ -198,7 +201,7 @@ class HermesWsClientSessionControlTest {
 
         var onSentId: String? = null
         val returnedId =
-            HermesWsClient.send(
+            client.send(
                 method = RpcMethods.SESSION_INTERRUPT,
                 params = SessionInterruptParams(sessionId = "s1"),
                 onSent = { id -> onSentId = id },
@@ -259,7 +262,7 @@ class HermesWsClientSessionControlTest {
 
         var onSentId: String? = null
         val returnedId =
-            HermesWsClient.send(
+            client.send(
                 method = RpcMethods.SESSION_STEER,
                 params = SessionCorrectionParams(sessionId = "s1", text = "steer towards plan B"),
                 onSent = { id -> onSentId = id },

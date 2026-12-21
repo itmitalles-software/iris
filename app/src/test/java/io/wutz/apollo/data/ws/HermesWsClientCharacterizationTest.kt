@@ -42,6 +42,9 @@ import java.util.concurrent.atomic.AtomicReference
  * of [HermesWsClient] before extracting components in issue #1376.
  */
 class HermesWsClientCharacterizationTest {
+    private lateinit var ws: TestWsConnection
+    private val client: HermesWsConnection get() = ws.client
+
     private lateinit var mockWebServer: MockWebServer
     private val serverSockets = Collections.synchronizedList(mutableListOf<WebSocket>())
     private lateinit var serverClosed: CountDownLatch
@@ -80,29 +83,26 @@ class HermesWsClientCharacterizationTest {
         coEvery { DashboardSessionTokenRefresher.refreshAsync() } returns null
         every { DashboardSessionTokenRefresher.refresh() } returns null
 
-        HermesWsClient.connectedForTest.set(false)
-        HermesWsClient.connectionStatusForTest.value = ConnectionStatus.DISCONNECTED
-        HermesWsClient.messageQueueForTest.clear()
-        HermesWsClient.disconnect(clearPendingMessages = true)
-        HermesWsClient.releaseExternalActivityConnectionLease()
-        HermesWsClient.releaseBackgroundConnectionLease()
-        HermesWsClient.setAppForeground(true)
-        HermesWsClient.acceptQueuedMessagesForTest.set(true)
-        HermesWsClient.clearCredentialWarning()
-        HermesWsClient.clearSeqWatermarks()
-        HermesWsClient.setLastLatencyForTest(null)
+        ws = TestWsConnection()
+        client.disconnect(clearPendingMessages = true)
+        client.releaseExternalActivityConnectionLease()
+        client.releaseBackgroundConnectionLease()
+        client.setAppForeground(true)
+        client.transport.acceptQueuedMessagesForTest.set(true)
+        client.clearCredentialWarning()
+        client.replayTracker.clearSeqWatermarks()
+        client.connectionHealth.setLastLatencyForTest(null)
     }
 
     @After
     fun tearDown() {
-        HermesWsClient.rejectAllPending()
-        HermesWsClient.releaseExternalActivityConnectionLease()
-        HermesWsClient.releaseBackgroundConnectionLease()
-        HermesWsClient.disconnect(clearPendingMessages = true)
-        awaitWsHandshakeForTest()
+        client.rejectAllPending()
+        client.releaseExternalActivityConnectionLease()
+        client.releaseBackgroundConnectionLease()
+        ws.close()
         runBlocking {
             withTimeout(3000) {
-                HermesWsClient.connectionStatus.first { it == ConnectionStatus.DISCONNECTED }
+                client.connectionStatus.first { it == ConnectionStatus.DISCONNECTED }
             }
         }
         try {
@@ -159,10 +159,10 @@ class HermesWsClientCharacterizationTest {
             ),
         )
 
-        HermesWsClient.connect()
+        client.connect()
         runBlocking {
             withTimeout(5000) {
-                HermesWsClient.connectionStatus.first { it == ConnectionStatus.CONNECTED }
+                client.connectionStatus.first { it == ConnectionStatus.CONNECTED }
             }
         }
         assertTrue("Server WebSocket should open", serverOpenLatch.await(5, TimeUnit.SECONDS))
@@ -171,17 +171,17 @@ class HermesWsClientCharacterizationTest {
 
     @Test
     fun credentialWarning_updatedByGatewayReadyAndSessionInfo_retainedOnBlank_clearedExplicitly() {
-        assertNull(HermesWsClient.credentialWarning.value)
+        assertNull(client.credentialWarning.value)
 
-        HermesWsClient.intentionalCloseForTest.set(false)
-        HermesWsClient.connectedForTest.set(true)
+        client.transport.intentionalCloseForTest.set(false)
+        client.transport.connectedForTest.set(true)
         val dummySocket =
             mockk<WebSocket>(relaxed = true) {
                 every { send(any<String>()) } returns true
             }
-        HermesWsClient.webSocketForTest = dummySocket
-        val generation = HermesWsClient.connectionGenerationForTest.get()
-        val listener = HermesWsClient.createListenerForTest(generation)
+        client.transport.webSocketForTest = dummySocket
+        val generation = client.transport.connectionGenerationForTest.get()
+        val listener = client.transport.createListenerForTest(generation)
 
         // 1. GatewayReady with non-blank credential_warning updates flow
         val gatewayReadyFrame =
@@ -190,10 +190,10 @@ class HermesWsClientCharacterizationTest {
 
         runBlocking {
             withTimeout(3000) {
-                HermesWsClient.credentialWarning.first { it == "Warning: Auth key expired" }
+                client.credentialWarning.first { it == "Warning: Auth key expired" }
             }
         }
-        assertEquals("Warning: Auth key expired", HermesWsClient.credentialWarning.value)
+        assertEquals("Warning: Auth key expired", client.credentialWarning.value)
 
         // 2. Blank or absent credential_warning does NOT clear the existing value.
         // Deliver follow-up gateway.ready (absent) after blank and check warning is retained,
@@ -201,12 +201,12 @@ class HermesWsClientCharacterizationTest {
         val blankFrame =
             """{"jsonrpc":"2.0","method":"event","params":{"type":"gateway.ready","payload":{"credential_warning":""}}}"""
         listener.onMessage(dummySocket, blankFrame)
-        assertEquals("Warning: Auth key expired", HermesWsClient.credentialWarning.value)
+        assertEquals("Warning: Auth key expired", client.credentialWarning.value)
 
         val absentFrame =
             """{"jsonrpc":"2.0","method":"event","params":{"type":"gateway.ready","payload":{"version":"1.0"}}}"""
         listener.onMessage(dummySocket, absentFrame)
-        assertEquals("Warning: Auth key expired", HermesWsClient.credentialWarning.value)
+        assertEquals("Warning: Auth key expired", client.credentialWarning.value)
 
         // Barrier: a distinct non-blank session.info proves all preceding frames were processed in order
         val barrierFrame =
@@ -214,10 +214,10 @@ class HermesWsClientCharacterizationTest {
         listener.onMessage(dummySocket, barrierFrame)
         runBlocking {
             withTimeout(3000) {
-                HermesWsClient.credentialWarning.first { it == "Barrier reached" }
+                client.credentialWarning.first { it == "Barrier reached" }
             }
         }
-        assertEquals("Barrier reached", HermesWsClient.credentialWarning.value)
+        assertEquals("Barrier reached", client.credentialWarning.value)
 
         // 3. SessionInfo with non-blank updates warning
         val sessionInfoFrame =
@@ -226,23 +226,23 @@ class HermesWsClientCharacterizationTest {
 
         runBlocking {
             withTimeout(3000) {
-                HermesWsClient.credentialWarning.first { it == "Session warning" }
+                client.credentialWarning.first { it == "Session warning" }
             }
         }
-        assertEquals("Session warning", HermesWsClient.credentialWarning.value)
+        assertEquals("Session warning", client.credentialWarning.value)
 
         // 4. Explicit clear resets to null
-        HermesWsClient.clearCredentialWarning()
-        assertNull(HermesWsClient.credentialWarning.value)
+        client.clearCredentialWarning()
+        assertNull(client.credentialWarning.value)
     }
 
     @Test
     fun disconnect_resetsLastLatencyMsToNull() {
-        HermesWsClient.setLastLatencyForTest(42L)
-        assertEquals(42L, HermesWsClient.lastLatencyMs.value)
+        client.connectionHealth.setLastLatencyForTest(42L)
+        assertEquals(42L, client.lastLatencyMs.value)
 
-        HermesWsClient.disconnect()
-        assertNull(HermesWsClient.lastLatencyMs.value)
+        client.disconnect()
+        assertNull(client.lastLatencyMs.value)
     }
 
     @Test
@@ -251,7 +251,7 @@ class HermesWsClientCharacterizationTest {
         assertNotNull(serverWs)
 
         val shortTimeoutMs = 150L
-        val deferred = HermesWsClient.request("custom.test_method", emptyMap(), timeoutMs = shortTimeoutMs)
+        val deferred = client.request("custom.test_method", emptyMap(), timeoutMs = shortTimeoutMs)
 
         try {
             runBlocking {
@@ -270,21 +270,21 @@ class HermesWsClientCharacterizationTest {
     fun rejectAllPending_failsRequestsWithCustomException_cancelsTimeout_clearsPending() {
         connectClientToServer()
 
-        val deferred = HermesWsClient.request("custom.hold", emptyMap(), timeoutMs = 10_000L)
-        val pendingIds = HermesWsClient.pendingCallIdsForTest()
+        val deferred = client.request("custom.hold", emptyMap(), timeoutMs = 10_000L)
+        val pendingIds = client.rpcChannel.pendingCallIdsForTest()
         assertEquals(1, pendingIds.size)
         val reqId = pendingIds.first()
 
-        val timeoutJob = HermesWsClient.pendingCallTimeoutForTest(reqId)
+        val timeoutJob = client.rpcChannel.pendingCallTimeoutForTest(reqId)
         assertNotNull("Timeout job should be scheduled", timeoutJob)
         assertTrue("Timeout job should be active", timeoutJob?.isActive == true)
 
         val customException = HermesWsClient.HermesRpcException("Custom forced rejection", code = -99)
-        HermesWsClient.rejectAllPending(customException)
+        client.rejectAllPending(customException)
 
         assertTrue(
             "Pending map should be empty after rejectAllPending",
-            HermesWsClient.pendingCallIdsForTest().isEmpty(),
+            client.rpcChannel.pendingCallIdsForTest().isEmpty(),
         )
         assertTrue("Timeout job should be cancelled", timeoutJob?.isCancelled == true)
         assertTrue("Deferred should be completed exceptionally", deferred.isCompleted)
@@ -302,13 +302,16 @@ class HermesWsClientCharacterizationTest {
     fun reconnectForNetworkChange_rejectsPendingCallsImmediately() {
         connectClientToServer()
 
-        val deferred = HermesWsClient.request("custom.in_flight", emptyMap(), timeoutMs = 30_000L)
-        assertEquals(1, HermesWsClient.pendingCallIdsForTest().size)
+        val deferred = client.request("custom.in_flight", emptyMap(), timeoutMs = 30_000L)
+        assertEquals(1, client.rpcChannel.pendingCallIdsForTest().size)
 
         // Network change triggers immediate rejectAllPending
-        HermesWsClient.reconnectForNetworkChange(networkAvailable = false)
+        client.reconnectForNetworkChange(networkAvailable = false)
 
-        assertTrue("Pending map should be empty after network change", HermesWsClient.pendingCallIdsForTest().isEmpty())
+        assertTrue(
+            "Pending map should be empty after network change",
+            client.rpcChannel.pendingCallIdsForTest().isEmpty(),
+        )
         assertTrue("Deferred must be completed", deferred.isCompleted)
 
         try {
@@ -324,15 +327,15 @@ class HermesWsClientCharacterizationTest {
         val serverWs = connectClientToServer()
 
         val shortTimeoutMs = 300L
-        val deferred = HermesWsClient.request("custom.deferred_call", emptyMap(), timeoutMs = shortTimeoutMs)
-        val reqId = HermesWsClient.pendingCallIdsForTest().first()
+        val deferred = client.request("custom.deferred_call", emptyMap(), timeoutMs = shortTimeoutMs)
+        val reqId = client.rpcChannel.pendingCallIdsForTest().first()
 
         // Drive onClosed on the CURRENT active generation before disconnect.
         // In onClosed: isCurrent() is true (intentionalClose is still false, generation matches).
         // This exercises the active listener onClosed branch.
-        val activeGeneration = HermesWsClient.connectionGenerationForTest.get()
-        val currentListener = HermesWsClient.createListenerForTest(activeGeneration)
-        val activeClientSocket = HermesWsClient.webSocketForTest ?: serverWs
+        val activeGeneration = client.transport.connectionGenerationForTest.get()
+        val currentListener = client.transport.createListenerForTest(activeGeneration)
+        val activeClientSocket = client.transport.webSocketForTest ?: serverWs
 
         currentListener.onClosed(activeClientSocket, 1000, "Normal closure")
         activeClientSocket.cancel()
@@ -341,13 +344,16 @@ class HermesWsClientCharacterizationTest {
         assertTrue("Deferred should be rejected after active onClosed", deferred.isCompleted)
         assertFalse(
             "Request ID should be removed from pendingCalls",
-            HermesWsClient.pendingCallIdsForTest().contains(reqId),
+            client.rpcChannel.pendingCallIdsForTest().contains(reqId),
         )
 
-        HermesWsClient.disconnect()
+        client.disconnect()
 
         assertTrue("Deferred remains completed after disconnect()", deferred.isCompleted)
-        assertFalse("Request ID stays absent from pendingCalls", HermesWsClient.pendingCallIdsForTest().contains(reqId))
+        assertFalse(
+            "Request ID stays absent from pendingCalls",
+            client.rpcChannel.pendingCallIdsForTest().contains(reqId),
+        )
 
         try {
             runBlocking {
@@ -365,24 +371,24 @@ class HermesWsClientCharacterizationTest {
     @Test
     fun combinedExternalAndBackgroundLeases_releaseOneKeepsOther_releaseBothDisconnectsWhenBackgrounded() {
         connectClientToServer()
-        assertTrue(HermesWsClient.isConnected)
+        assertTrue(client.isConnected)
 
         // Acquire both leases
-        HermesWsClient.acquireExternalActivityConnectionLease()
-        HermesWsClient.acquireBackgroundConnectionLease()
-        assertTrue(HermesWsClient.hasBackgroundConnectionLease())
+        client.acquireExternalActivityConnectionLease()
+        client.acquireBackgroundConnectionLease()
+        assertTrue(client.transport.hasBackgroundConnectionLease())
 
         // Move to background - should NOT disconnect because leases are active
-        HermesWsClient.setAppForeground(false)
-        assertTrue("Should stay connected while leases are active", HermesWsClient.isConnected)
+        client.setAppForeground(false)
+        assertTrue("Should stay connected while leases are active", client.isConnected)
 
         // Release external lease - background lease still holds connection open
-        HermesWsClient.releaseExternalActivityConnectionLease()
-        assertTrue("Should stay connected with background lease active", HermesWsClient.isConnected)
+        client.releaseExternalActivityConnectionLease()
+        assertTrue("Should stay connected with background lease active", client.isConnected)
 
         // Release background lease - both leases released, app backgrounded, idle -> disconnects
-        HermesWsClient.releaseBackgroundConnectionLease()
-        assertFalse("Should disconnect when all leases released in background", HermesWsClient.isConnected)
+        client.releaseBackgroundConnectionLease()
+        assertFalse("Should disconnect when all leases released in background", client.isConnected)
     }
 
     @Test
@@ -455,8 +461,8 @@ class HermesWsClientCharacterizationTest {
         )
 
         // Set watermark at seq 10 and epoch-1 prior to connect
-        HermesWsClient.setSeqWatermark(sessionId, 10)
-        HermesWsClient.setReplayEpochForTest("epoch-1")
+        client.replayTracker.setSeqWatermark(sessionId, 10)
+        client.replayTracker.setReplayEpochForTest("epoch-1")
 
         // Prepare subscription with onSubscription latch before stimulus
         val collectedEvents = Collections.synchronizedList(mutableListOf<WsEvent>())
@@ -466,7 +472,7 @@ class HermesWsClientCharacterizationTest {
 
         val collectorJob =
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                HermesWsClient.events
+                client.events
                     .onSubscription {
                         subscriptionLatch.countDown()
                     }.collect { event ->
@@ -484,10 +490,10 @@ class HermesWsClientCharacterizationTest {
             assertTrue("Collector subscription should be established", subscriptionLatch.await(3, TimeUnit.SECONDS))
 
             // Connect client - real onOpen automatically arms replay
-            HermesWsClient.connect()
+            client.connect()
             runBlocking {
                 withTimeout(5000) {
-                    HermesWsClient.connectionStatus.first { it == ConnectionStatus.CONNECTED }
+                    client.connectionStatus.first { it == ConnectionStatus.CONNECTED }
                 }
             }
             assertTrue("Server WebSocket should open", serverOpenLatch.await(5, TimeUnit.SECONDS))
@@ -495,7 +501,7 @@ class HermesWsClientCharacterizationTest {
 
             // Wait until the server receives session.events.since request
             assertTrue("Server should receive replay request", replayReceivedLatch.await(5, TimeUnit.SECONDS))
-            assertTrue("Replay should be in flight", HermesWsClient.isReplayInFlight())
+            assertTrue("Replay should be in flight", client.replayTracker.isReplayInFlight())
 
             // 1. Live frame arrived while replay is in flight (seq 12)
             val liveFrame =
@@ -511,7 +517,7 @@ class HermesWsClientCharacterizationTest {
                 "Live frame must be processed before replay completes",
                 liveProcessedLatch.await(3, TimeUnit.SECONDS),
             )
-            assertEquals(10, HermesWsClient.getSeqWatermarks()[sessionId])
+            assertEquals(10, client.replayTracker.getSeqWatermarks()[sessionId])
             assertEquals("Live frame should be held in replayHold while replay is in flight", 0, collectedEvents.size)
 
             // 2. Unblock replay response from server
@@ -521,7 +527,7 @@ class HermesWsClientCharacterizationTest {
             assertTrue("Should collect replayed and unheld events", collectLatch.await(5, TimeUnit.SECONDS))
 
             // Watermark should advance to 12
-            assertEquals(12, HermesWsClient.getSeqWatermarks()[sessionId])
+            assertEquals(12, client.replayTracker.getSeqWatermarks()[sessionId])
 
             // Deduplication: held live frame seq 12 deduped against replay seq 12
             assertEquals(2, collectedEvents.size)
