@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.wutz.apollo.NavigationController
 import io.wutz.apollo.R
+import io.wutz.apollo.applock.LocalAppLocked
 import io.wutz.apollo.data.ws.ConnectionStatus
 import io.wutz.apollo.notification.ReplyNotificationTracker
 import io.wutz.apollo.notification.correlationScopeId
@@ -115,10 +116,11 @@ fun ChatLifecycleEffects(
     val messageMap = remember(messages) { messages.associateBy { it.id } }
 
     // Auto-dismiss reply notifications when their message is displayed in the viewport
-    LaunchedEffect(lifecycleOwner, currentSessionId, messageMap, listState, isOverlayActive) {
+    val appLocked = LocalAppLocked.current
+    LaunchedEffect(lifecycleOwner, currentSessionId, messageMap, listState, isOverlayActive, appLocked) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow<List<ChatMessage>> {
-                if (currentSessionId.isNullOrBlank() || isOverlayActive) {
+                if (currentSessionId.isNullOrBlank() || isOverlayActive || appLocked) {
                     emptyList()
                 } else {
                     ChatReadObserver.findVisibleAssistantMessages(listState.layoutInfo, messageMap)
@@ -201,20 +203,22 @@ fun ChatLifecycleEffects(
     }
 
     // Sudo / secret prompt dialogs (issue #524)
-    sudoPrompt?.let { prompt ->
-        SudoPromptDialog(
-            onConfirm = viewModel::respondToSudo,
-            onDismiss = viewModel::dismissSudo,
-        )
-    }
+    if (!appLocked) {
+        sudoPrompt?.let { prompt ->
+            SudoPromptDialog(
+                onConfirm = viewModel::respondToSudo,
+                onDismiss = viewModel::dismissSudo,
+            )
+        }
 
-    secretPrompt?.let { prompt ->
-        SecretPromptDialog(
-            onConfirm = viewModel::respondToSecret,
-            onDismiss = viewModel::dismissSecret,
-            envVar = prompt.envVar,
-            prompt = prompt.prompt,
-        )
+        secretPrompt?.let { prompt ->
+            SecretPromptDialog(
+                onConfirm = viewModel::respondToSecret,
+                onDismiss = viewModel::dismissSecret,
+                envVar = prompt.envVar,
+                prompt = prompt.prompt,
+            )
+        }
     }
 }
 

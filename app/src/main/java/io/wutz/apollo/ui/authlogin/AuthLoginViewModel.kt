@@ -18,6 +18,7 @@ import io.wutz.apollo.data.remote.CertificateOrigin
 import io.wutz.apollo.data.remote.CleartextPolicy
 import io.wutz.apollo.data.remote.ClientCertificates
 import io.wutz.apollo.data.remote.CookieManager
+import io.wutz.apollo.data.remote.LoginCookieAttempt
 import io.wutz.apollo.data.remote.LoopbackCallbackServer
 import io.wutz.apollo.data.remote.NativeCallback
 import io.wutz.apollo.data.remote.NativePkce
@@ -165,7 +166,12 @@ class AuthLoginViewModel(
     private val probeClient: OkHttpClient =
         io.wutz.apollo.data.remote.OkHttpProvider.probe
 
-    private val passwordLoginClient = PasswordLoginClient(ioDispatcher = ioDispatcher)
+    /**
+     * Password login and ticket mint for one sign-in [attempt]: its own client and cookie jar, so the
+     * cookies of the attempted address stay out of the shared jar until the attempt succeeded.
+     */
+    private fun loginClient(attempt: LoginCookieAttempt): PasswordLoginClient =
+        PasswordLoginClient(clientProvider = { attempt.client(probeClient) }, ioDispatcher = ioDispatcher)
 
     internal val certificatePrompt = CertificatePromptController()
 
@@ -476,6 +482,8 @@ class AuthLoginViewModel(
     private data class ConnectResult(
         /** WS credential: session token (loopback) or WS ticket (gated). */
         val wsCredential: String,
+        /** Cookies of a password login, committed once the endpoint is the saved base URL. */
+        val loginCookies: LoginCookieAttempt? = null,
     )
 
     /**
@@ -522,6 +530,7 @@ class AuthLoginViewModel(
 
             if (result != null) {
                 AuthManager.setBaseUrl(state.baseUrl)
+                result.loginCookies?.let(CookieManager::commitLoginAttempt)
                 AuthManager.setToken(result.wsCredential)
                 if (useToken) {
                     // Loopback mode — no session cookie; ensure any stale one
@@ -529,10 +538,10 @@ class AuthLoginViewModel(
                     AuthManager.setSessionCookie(null)
                     AuthManager.setWsAuthParam("token")
                 } else {
-                    // Gated (BASIC_AUTH / ALL): the session cookie was captured
-                    // automatically by the shared CookieJar during the login
-                    // call (issue #470), so we keep it and switch the WS auth
-                    // param to the ticket minted above.
+                    // Gated (BASIC_AUTH / ALL): the session cookie of the login
+                    // attempt was committed to the shared CookieJar above
+                    // (issue #470), so switch the WS auth param to the ticket
+                    // minted with it.
                     AuthManager.setWsAuthParam("ticket")
                 }
                 ProfileSwitchCoordinator.switchConnectionProfile(AuthManager.getSelectedProfileId())
@@ -615,18 +624,23 @@ class AuthLoginViewModel(
             return null
         }
 
-        // The session cookie lands in the shared cookie jar, which the ticket request uses too.
-        val loginFailure = passwordLoginClient.login(endpoint, username, password, provider ?: "basic").failureText()
+        // The session cookie lands in the attempt's own jar, which the ticket request uses too.
+        val attempt = CookieManager.beginLoginAttempt(endpoint)
+        val client = loginClient(attempt)
+        val loginFailure = client.login(endpoint, username, password, provider ?: "basic").failureText()
         if (loginFailure != null) {
             _uiState.update { it.copy(isLoading = false, errorMessage = loginFailure) }
             return null
         }
-        return mintTicket(endpoint)
+        return mintTicket(endpoint, client)?.copy(loginCookies = attempt)
     }
 
-    /** Mint a WebSocket ticket from the session cookie already in the shared jar. */
-    private suspend fun mintTicket(endpoint: ServerEndpoint): ConnectResult? {
-        val result = passwordLoginClient.mintTicket(endpoint)
+    /** Mint a WebSocket ticket from the session cookie already in [client]'s attempt jar. */
+    private suspend fun mintTicket(
+        endpoint: ServerEndpoint,
+        client: PasswordLoginClient,
+    ): ConnectResult? {
+        val result = client.mintTicket(endpoint)
         if (result is WsTicketResult.Success) return ConnectResult(wsCredential = result.ticket)
         _uiState.update { it.copy(isLoading = false, errorMessage = result.failureText()) }
         return null
@@ -656,6 +670,7 @@ class AuthLoginViewModel(
                     withContext(ioDispatcher) { runBrowserLogin(endpoint, provider, openBrowser) }
                 if (outcome.connected) {
                     AuthManager.setBaseUrl(state.baseUrl)
+                    outcome.loginCookies?.let(CookieManager::commitLoginAttempt)
                     AuthManager.setToken(outcome.wsTicket)
                     AuthManager.setWsAuthParam("ticket")
                     ProfileSwitchCoordinator.switchConnectionProfile(AuthManager.getSelectedProfileId())
@@ -681,6 +696,7 @@ class AuthLoginViewModel(
     private class BrowserOutcome(
         val wsTicket: String? = null,
         val error: UiText? = null,
+        val loginCookies: LoginCookieAttempt? = null,
     ) {
         val connected: Boolean get() = wsTicket != null
     }
@@ -744,9 +760,11 @@ class AuthLoginViewModel(
         code: String,
         verifier: String,
     ): BrowserOutcome {
+        // Isolated attempt: the active scope keeps its session cookies until the new ones work.
+        val attempt = CookieManager.beginLoginAttempt(endpoint)
         val result =
             try {
-                redeemNativeCode(OkHttpProvider.probe, endpoint, code, verifier)
+                redeemNativeCode(attempt.client(probeClient), endpoint, code, verifier)
             } catch (e: IOException) {
                 return BrowserOutcome(
                     error = UiText.res(R.string.connect_error_connection_failed, e.message ?: ""),
@@ -754,13 +772,13 @@ class AuthLoginViewModel(
             }
         return when (result) {
             is NativeTokenResult.Success -> {
-                CookieManager.installNativeSession(result.tokens, endpoint)
-                val ticket = mintTicket(endpoint)
+                CookieManager.installNativeSession(result.tokens, endpoint, attempt)
+                // A failed mint drops the attempt; the previously active server's cookies stay.
+                val ticket = mintTicket(endpoint, loginClient(attempt))
                 if (ticket == null) {
-                    CookieManager.setSessionCookie(null, endpoint)
                     BrowserOutcome()
                 } else {
-                    BrowserOutcome(wsTicket = ticket.wsCredential)
+                    BrowserOutcome(wsTicket = ticket.wsCredential, loginCookies = attempt)
                 }
             }
 

@@ -2,7 +2,9 @@ package io.wutz.apollo
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -122,6 +124,15 @@ class MainActivity : ComponentActivity() {
         }
 
         appLockPrompt.observe()
+        AppLock.initializeFromSettings()
+        applyRecentsPrivacy(AppLock.settings.value.enabled)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                AppLock.settings.collect { settings ->
+                    applyRecentsPrivacy(settings.enabled)
+                }
+            }
+        }
         enableEdgeToEdge()
         setContent {
             val themePreference by AuthManager.themePreferenceFlow.collectAsState()
@@ -326,6 +337,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    private fun applyRecentsPrivacy(appLockEnabled: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(!appLockEnabled)
+        } else if (appLockEnabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
 

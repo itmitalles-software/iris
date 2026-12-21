@@ -510,11 +510,13 @@ private fun openManagedFile(
                     return@downloadFile
                 }
                 runCatching {
+                    sweepStaleManagedFiles(context.cacheDir)
                     val safeName =
                         entry.name
                             .replace(Regex("[^A-Za-z0-9._-]"), "_")
                             .takeIf { it.isNotBlank() } ?: "file"
-                    val file = File(context.cacheDir, "hermes_files_$safeName")
+                    val managedDir = File(context.cacheDir, MANAGED_FILES_CACHE_DIR).also { it.mkdirs() }
+                    val file = File(managedDir, "hermes_files_$safeName")
                     file.writeBytes(bytes)
                     val uri =
                         FileProvider.getUriForFile(
@@ -536,6 +538,28 @@ private fun openManagedFile(
             is io.wutz.apollo.data.remote.NetworkResult.Failure -> {
                 viewModel.showToast(UiText.failure(R.string.files_open_failed, result.error.toUiText()))
             }
+        }
+    }
+}
+
+internal const val MANAGED_FILES_CACHE_DIR = "managed_files"
+private const val MANAGED_FILES_MAX_AGE_MS = 24L * 60L * 60L * 1000L
+
+/** Removes managed file previews older than 24 hours (including legacy cache-root files). */
+internal fun sweepStaleManagedFiles(
+    cacheDir: File,
+    nowMs: Long = System.currentTimeMillis(),
+) {
+    val cutoff = nowMs - MANAGED_FILES_MAX_AGE_MS
+    val managedDir = File(cacheDir, MANAGED_FILES_CACHE_DIR)
+    runCatching {
+        managedDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.lastModified() < cutoff) file.delete()
+        }
+    }
+    runCatching {
+        cacheDir.listFiles { file -> file.isFile && file.name.startsWith("hermes_files_") }?.forEach { file ->
+            file.delete()
         }
     }
 }
