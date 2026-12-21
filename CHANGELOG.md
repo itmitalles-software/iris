@@ -26,6 +26,9 @@ other change. The entries below keep the names used at the time.
   For Hermes Agent — by wutz.io", renamed in-app texts (English and German),
   About and licence screens, notification channel names, launcher shortcuts,
   Play/F-Droid store texts and the wordmark. The developer stays wutz.io.
+- README and Fastlane screenshots show the Iris look (light default; dark, German
+  and dark German variants in `docs/screenshots`), captured from a release build
+  (#112). German Fastlane phone screenshots were added.
 - The GitHub repository is now `itmitalles-software/iris` (was
   `wutz-io/apollo-hermes-android`; GitHub redirects the old address). The About
   screen, the in-app update checker and all documentation use the new address.
