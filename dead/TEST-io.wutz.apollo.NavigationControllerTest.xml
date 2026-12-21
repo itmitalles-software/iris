@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.NavigationControllerTest" tests="29" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:47:58.602Z" hostname="base" time="0.064">
+  <properties/>
+  <testcase name="navigateTo on a subscreen appends to the current stack" classname="io.wutz.apollo.NavigationControllerTest" time="0.047"/>
+  <testcase name="isPrimaryScreen returns true for all drawer screens" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="goBack with custom fallback uses the given screen" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="first launch can manage certificates and return to landing without a connection" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="resetTo with null backStack does nothing" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="goBack with null backStack does nothing" classname="io.wutz.apollo.NavigationControllerTest" time="0.001"/>
+  <testcase name="openNewChat does not arm a return screen" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="notification chat request asks for bottom even when chat is already active" classname="io.wutz.apollo.NavigationControllerTest" time="0.007"/>
+  <testcase name="re-tapping chat in the drawer also disarms the return" classname="io.wutz.apollo.NavigationControllerTest" time="0.001"/>
+  <testcase name="navigateTo with null backStack does nothing" classname="io.wutz.apollo.NavigationControllerTest" time="0.001"/>
+  <testcase name="goBack removes the top screen when stack has more than one" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="history chat request does not force bottom" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="openChatSession ignores blank ids" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="openChatSession navigates once and exposes a consumable session id" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="navigateTo on same subscreen is a no-op" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="navigateTo ChatScreen clears stack to single ChatScreen root" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="openNewChat navigates to chat and exposes a consumable request" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="resetTo disarms the return screen" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="openChatSession from Bots arms Bots" classname="io.wutz.apollo.NavigationControllerTest" time="0.001"/>
+  <testcase name="notification open never arms a return screen" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="openChatSession from chat arms nothing" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="navigateTo on a different primary screen resets stack with ChatScreen as root" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="navigateTo on same primary screen is a no-op" classname="io.wutz.apollo.NavigationControllerTest" time="0.001"/>
+  <testcase name="drawer navigation disarms a stale return screen" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="resetTo clears the stack and sets the target screen" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="openChatSession from a list arms the list as the return screen" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="isPrimaryScreen returns false for subscreen detail keys" classname="io.wutz.apollo.NavigationControllerTest" time="0.001"/>
+  <testcase name="goBack falls back to default screen when non-root stack has one item" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <testcase name="goBack on root ChatScreen keeps ChatScreen" classname="io.wutz.apollo.NavigationControllerTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

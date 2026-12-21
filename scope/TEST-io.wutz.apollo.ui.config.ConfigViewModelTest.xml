@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.ui.config.ConfigViewModelTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:48:22.705Z" hostname="base" time="0.484">
+  <properties/>
+  <testcase name="reload keeps pending edits visible on top of fresh server values" classname="io.wutz.apollo.ui.config.ConfigViewModelTest" time="0.417"/>
+  <testcase name="reload without pending edits shows the server values" classname="io.wutz.apollo.ui.config.ConfigViewModelTest" time="0.067"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

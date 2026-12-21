@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.ui.system.SystemViewModelTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:48:00.613Z" hostname="base" time="0.001">
+  <properties/>
+  <testcase name="openUpdateConfirm sets updateConfirmOpen to true" classname="io.wutz.apollo.ui.system.SystemViewModelTest" time="0.0"/>
+  <testcase name="closeUpdateConfirm sets updateConfirmOpen to false" classname="io.wutz.apollo.ui.system.SystemViewModelTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

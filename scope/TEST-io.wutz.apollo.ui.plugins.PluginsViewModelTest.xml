@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.ui.plugins.PluginsViewModelTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:48:25.220Z" hostname="base" time="0.547">
+  <properties/>
+  <testcase name="switch tab to CATALOG automatically triggers catalog load" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.034"/>
+  <testcase name="success reply without verified removal retains row and reports mismatch" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.066"/>
+  <testcase name="scope switch discards late remove reply" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.031"/>
+  <testcase name="HTTP update failure releases busy state" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.026"/>
+  <testcase name="cancel consent never retries the update" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.027"/>
+  <testcase name="gateway refusal and disconnection leave plugin in list with reason" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.03"/>
+  <testcase name="installCatalogPlugin executes install and refreshes lists" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.037"/>
+  <testcase name="scope switch discards late update consent" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.03"/>
+  <testcase name="inactive plugin can be removed after confirmation and verified refresh" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.027"/>
+  <testcase name="built in plugin cannot enter removal flow even if asked directly" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.023"/>
+  <testcase name="loadCatalog handles api error gracefully" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.03"/>
+  <testcase name="ok false is a failure even with HTTP 200 and unchanged true" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.027"/>
+  <testcase name="filter and query updates affect state" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.022"/>
+  <testcase name="inactive hub plugin enables without invoking install" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.026"/>
+  <testcase name="installCatalogPlugin failure sets toast error" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.03"/>
+  <testcase name="update waits for consent and only accepts on explicit confirmation" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.027"/>
+  <testcase name="failed verification preserves row without success toast" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.027"/>
+  <testcase name="unchanged success reports already up to date" classname="io.wutz.apollo.ui.plugins.PluginsViewModelTest" time="0.025"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

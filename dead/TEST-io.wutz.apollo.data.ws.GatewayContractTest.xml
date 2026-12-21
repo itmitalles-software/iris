@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.data.ws.GatewayContractTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:47:58.671Z" hostname="base" time="0.063">
+  <properties/>
+  <testcase name="allowlistEntriesHaveReasonsAndAreNotStale" classname="io.wutz.apollo.data.ws.GatewayContractTest" time="0.037"/>
+  <testcase name="paramKeyCheckRejectsTheRegressionsItExistsFor" classname="io.wutz.apollo.data.ws.GatewayContractTest" time="0.003"/>
+  <testcase name="typedParamsMatchTheContract" classname="io.wutz.apollo.data.ws.GatewayContractTest" time="0.018"/>
+  <testcase name="everyWsMethodIsInTheContractOrAllowlisted" classname="io.wutz.apollo.data.ws.GatewayContractTest" time="0.001"/>
+  <testcase name="handledServerRequestsExistInTheContract" classname="io.wutz.apollo.data.ws.GatewayContractTest" time="0.002"/>
+  <testcase name="profileScopedMethodsAreContractMethods" classname="io.wutz.apollo.data.ws.GatewayContractTest" time="0.001"/>
+  <testcase name="literalParamKeysAtCallSitesMatchTheContract" classname="io.wutz.apollo.data.ws.GatewayContractTest" time="0.0"/>
+  <system-out><![CDATA[Contract server requests the app does not handle: [device.authorize, device.cancel, device.exec, device.release, display.install.sudo, plugin.request, preview.act, preview.read, setup_beat, terminal.read, theme.apply, theme.pick, tour, window.read]
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

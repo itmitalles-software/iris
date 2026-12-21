@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" tests="23" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:48:25.767Z" hostname="base" time="2.98">
+  <properties/>
+  <testcase name="selectActiveProfile failure rolls back optimistic state" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.262"/>
+  <testcase name="saveSoul is ignored while the soul is still loading" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.125"/>
+  <testcase name="autoDescribeProfile ok false surfaces backend reason" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.113"/>
+  <testcase name="renameProfile to same name is a no-op" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.123"/>
+  <testcase name="loadProfiles displays normalized shared gateway profiles" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.137"/>
+  <testcase name="deleteProfile success calls backend and reloads" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.127"/>
+  <testcase name="deleteProfile failure surfaces toast" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.116"/>
+  <testcase name="loadProfiles keeps profiles usable when optional status request fails" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.119"/>
+  <testcase name="togglePinModel adds then removes pinned model" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.129"/>
+  <testcase name="cloneProfile failure surfaces toast and stops loading" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.126"/>
+  <testcase name="loadSoul failure closes the editor so an empty soul can never be saved" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.129"/>
+  <testcase name="hideProfile and unhideProfile update local hidden state and display filtering" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.109"/>
+  <testcase name="renameProfile success calls backend and reloads" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.118"/>
+  <testcase name="fetchSetupCommand success stores command" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.117"/>
+  <testcase name="autoDescribeProfile success with ok true reloads" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.111"/>
+  <testcase name="loadModelOptions failure toasts without blanking errorMessage" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.132"/>
+  <testcase name="cloneProfile success calls createProfile with clone_from and reloads" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.15"/>
+  <testcase name="renameProfile failure surfaces toast and stops loading" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.117"/>
+  <testcase name="late soul of a previously edited profile never lands in another profile's editor" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.135"/>
+  <testcase name="late soul response after the editor was closed does not reopen it" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.112"/>
+  <testcase name="fetchSetupCommand failure leaves command null and toasts" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.114"/>
+  <testcase name="selectActiveProfile success delegates to coordinator and reloads" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.136"/>
+  <testcase name="loadModelOptions success populates providers and pins" classname="io.wutz.apollo.ui.profiles.ProfilesViewModelTest" time="0.117"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.data.local.ChatMessageMapperTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:47:58.667Z" hostname="base" time="0.004">
+  <properties/>
+  <testcase name="uiModelToEntity_mapsAllPropertiesCorrectly" classname="io.wutz.apollo.data.local.ChatMessageMapperTest" time="0.001"/>
+  <testcase name="entityToUiModel_mapsRolesCorrectly" classname="io.wutz.apollo.data.local.ChatMessageMapperTest" time="0.0"/>
+  <testcase name="unknownPersistedProvenanceDoesNotInventDeliveryEvidence" classname="io.wutz.apollo.data.local.ChatMessageMapperTest" time="0.0"/>
+  <testcase name="roundTripWithoutDisplayKindStaysNull" classname="io.wutz.apollo.data.local.ChatMessageMapperTest" time="0.001"/>
+  <testcase name="entityToUiModel_mapsAllPropertiesCorrectly" classname="io.wutz.apollo.data.local.ChatMessageMapperTest" time="0.0"/>
+  <testcase name="uiModelToEntityCarriesReasoningText" classname="io.wutz.apollo.data.local.ChatMessageMapperTest" time="0.0"/>
+  <testcase name="entityToUiModel_mapsUnknownToolStatusToNull" classname="io.wutz.apollo.data.local.ChatMessageMapperTest" time="0.0"/>
+  <testcase name="roundTripPreservesDisplayKind" classname="io.wutz.apollo.data.local.ChatMessageMapperTest" time="0.0"/>
+  <testcase name="entityToUiModel_mapsUnknownRoleToAssistant" classname="io.wutz.apollo.data.local.ChatMessageMapperTest" time="0.0"/>
+  <testcase name="entityToUiModelCarriesReasoningText" classname="io.wutz.apollo.data.local.ChatMessageMapperTest" time="0.0"/>
+  <testcase name="sessionStartMarkerDoesNotAcquireLocalOrder" classname="io.wutz.apollo.data.local.ChatMessageMapperTest" time="0.002"/>
+  <testcase name="roundTripPreservesLocalPendingProvenance" classname="io.wutz.apollo.data.local.ChatMessageMapperTest" time="0.0"/>
+  <testcase name="entityToUiModel_mapsToolStatusCorrectly" classname="io.wutz.apollo.data.local.ChatMessageMapperTest" time="0.0"/>
+  <testcase name="roundTripPreservesReasoningText" classname="io.wutz.apollo.data.local.ChatMessageMapperTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

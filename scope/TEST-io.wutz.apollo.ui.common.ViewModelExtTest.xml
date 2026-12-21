@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.ui.common.ViewModelExtTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:48:22.686Z" hostname="base" time="0.019">
+  <properties/>
+  <testcase name="testForceRefreshBypassesCacheHitAndEmitsErrors" classname="io.wutz.apollo.ui.common.ViewModelExtTest" time="0.013"/>
+  <testcase name="testNormalSwrCacheHitInvokesOnCacheHitImmediately" classname="io.wutz.apollo.ui.common.ViewModelExtTest" time="0.002"/>
+  <testcase name="testSilentBackgroundFailurePreservesCachedContent" classname="io.wutz.apollo.ui.common.ViewModelExtTest" time="0.002"/>
+  <testcase name="testForcedRefreshSupersedesActiveJob" classname="io.wutz.apollo.ui.common.ViewModelExtTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

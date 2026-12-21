@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.ui.sessions.SessionsViewModelTest" tests="43" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:48:28.747Z" hostname="base" time="1.184">
+  <properties/>
+  <testcase name="change bursts coalesce into at most one trailing request" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.035"/>
+  <testcase name="repeated start is idempotent" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.022"/>
+  <testcase name="sections request conversations excluding cron and automations from cron" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.032"/>
+  <testcase name="late load from a previous section cannot replace the current rows" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.026"/>
+  <testcase name="togglePinnedExpanded toggles expanded state" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.023"/>
+  <testcase name="legacy search and non advancing page do not loop" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.027"/>
+  <testcase name="corrupt refresh retains history and recovery replaces it" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.029"/>
+  <testcase name="failed project refresh keeps the last good list" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.032"/>
+  <testcase name="automation pagination keeps the source filter and combines runs by job" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.027"/>
+  <testcase name="displaySessions filters out hidden sessions by default and shows them on toggleShowHidden" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.022"/>
+  <testcase name="stitchMissingParents fetches missing parent sessions up to cap" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.025"/>
+  <testcase name="bulk delete with every session skipped removes nothing" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.059"/>
+  <testcase name="initial snapshot hydration updates liveStatuses" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.022"/>
+  <testcase name="loadMore appends the next page and dedupes overlapping ids" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.026"/>
+  <testcase name="working to idle event transition via SessionInfo updates liveStatuses" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.029"/>
+  <testcase name="togglePin failure keeps the order and surfaces a toast" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.031"/>
+  <testcase name="togglePin offers an undo that unpins without offering another undo" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.03"/>
+  <testcase name="reconnecting refreshes the project list" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.025"/>
+  <testcase name="stop cancels ticker and clears state" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.025"/>
+  <testcase name="loadSessions without tracking does not fetch projects" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.023"/>
+  <testcase name="wire paging metadata drives a second request without changing history paging" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.03"/>
+  <testcase name="late pre-disconnect response is ignored" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.027"/>
+  <testcase name="corrupt first page retains partial rows and flags empty history" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.027"/>
+  <testcase name="loadSessions with fewer than page size items caps total and sets hasMore false" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.021"/>
+  <testcase name="togglePin updates the session pinned state without mangling session order" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.026"/>
+  <testcase name="toggleArchive patches archived flag removes row and surfaces toast" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.022"/>
+  <testcase name="search pagination keeps results on failure and retries same offset" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.024"/>
+  <testcase name="bulk delete removes selected search hits and preserves others" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.061"/>
+  <testcase name="disconnect clears immediately and reconnect rehydrates" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.024"/>
+  <testcase name="stopping tracking cancels an in-flight project fetch" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.023"/>
+  <testcase name="undo of an archive restores the session and reloads the list" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.025"/>
+  <testcase name="search is pending immediately before debounce" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.021"/>
+  <testcase name="select all uses the IDs shown in the current view" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.02"/>
+  <testcase name="loadMore is a no-op while a load is already running" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.021"/>
+  <testcase name="tracking loads the project list" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.02"/>
+  <testcase name="toggleShowArchived reloads with archived only query" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.022"/>
+  <testcase name="blank query resets search mode" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.021"/>
+  <testcase name="loaded list retains server order and identifies pinned sessions" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.024"/>
+  <testcase name="non-blank query enters search mode and resolves" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.024"/>
+  <testcase name="successful absence reaping clears statuses not in snapshot" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.023"/>
+  <testcase name="bulk delete keeps skipped active sessions and their resume identity" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.058"/>
+  <testcase name="toggleShowArchived during an active load shows only archived sessions" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.026"/>
+  <testcase name="section change clears old results and repeats query in the new scope" classname="io.wutz.apollo.ui.sessions.SessionsViewModelTest" time="0.022"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
