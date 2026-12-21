@@ -479,14 +479,15 @@ Tracked exceptions (each is a candidate for a step in REFACTORING.md; do not ext
 
 | Reverse edge | Where |
 |---|---|
-| `data -> ui` (13 imports, 8 files) | `ui.chat` types in `data/ws/{WsEvent,EventParser}`, `data/local/{ChatMessageMapper,ChatMessageEntity,ChatMessageDao}` and `data/model/Attachment`; `ui.common.UiText` in `data/update/{AppUpdateState,UpdateNoticeManager}` |
+| `data -> ui` (9 imports, 5 files) | `ui.chat` types in `data/local/{ChatMessageMapper,ChatMessageEntity,ChatMessageDao}`; `ui.common.UiText` in `data/update/{AppUpdateState,UpdateNoticeManager}` |
 | `data -> notification`, `data -> root` | `data/remote/ClientCertificates` uses `NotificationHelper` and `ExternalActivityLifecycleGuard` |
 | `util -> ui`, `notification -> ui`, `applock -> ui` | `CronExpressionFormatter` -> `UiText`; `ChatNotificationService`, `TurnRowResolver` -> `ui.chat`; `AppLockGate` -> `IrisBrandLockup` |
 
 Known cycles between sub-packages (tracked, do not widen):
 
-- `data.local <-> data.remote`: `AuthManager` imports `CookieManager`, `CleartextPolicy`,
-  `ServerEndpoint`, `ServerHeaders`, and seven `remote` classes import `AuthManager`.
+- `data.local <-> data.remote`: `AuthManager` imports `CookieManager`, and seven `remote` classes import
+  `AuthManager`. The endpoint and header value types (`ServerEndpoint`, `CleartextPolicy`, `ServerHeaders`,
+  `CustomHeaders`, `ScopedServerHeaders`) live in `data/config`.
 - `data.model`/`data.remote` <-> `data.ws`: two DTO files import `toAny`, `ClientCertificates` and
   `PasswordLoginClient` import `ws` types, while `data.ws` imports `data.remote` (20 imports).
 - `ui.chat <-> ui.settings`: `ChatScreen` and `ChatAppUpdateSection` use settings ViewModels,

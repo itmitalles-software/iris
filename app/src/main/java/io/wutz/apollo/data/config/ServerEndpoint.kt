@@ -1,4 +1,4 @@
-package io.wutz.apollo.data.remote
+package io.wutz.apollo.data.config
 
 import io.wutz.apollo.BuildConfig
 import okhttp3.HttpUrl

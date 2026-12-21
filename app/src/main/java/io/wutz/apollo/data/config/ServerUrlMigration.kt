@@ -1,8 +1,6 @@
 package io.wutz.apollo.data.config
 
 import androidx.datastore.core.DataMigration
-import io.wutz.apollo.data.remote.CleartextPolicy
-import io.wutz.apollo.data.remote.ServerEndpoint
 
 /** Migrates the former host-and-port model to canonical complete base URLs. */
 class ServerUrlMigration : DataMigration<ServerStoreState> {

@@ -8,13 +8,13 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
+import io.wutz.apollo.data.config.CleartextPolicy
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.local.AuthManager
-import io.wutz.apollo.data.remote.CleartextPolicy
 import io.wutz.apollo.data.remote.CookieManager
 import io.wutz.apollo.data.remote.DashboardSessionTokenRefresher
 import io.wutz.apollo.data.remote.NetworkMonitor
 import io.wutz.apollo.data.remote.OkHttpProvider
-import io.wutz.apollo.data.remote.ServerEndpoint
 import io.wutz.apollo.data.remote.buildFakePersistentCookieJar
 import io.wutz.apollo.data.session.ActiveSessionHolder
 import kotlinx.coroutines.CoroutineScope

@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import io.mockk.*
+import io.wutz.apollo.data.config.CleartextPolicy
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.ActionResponse
 import io.wutz.apollo.data.model.ActiveProfileResponse
@@ -47,9 +49,7 @@ import io.wutz.apollo.data.model.SystemStatsResponse
 import io.wutz.apollo.data.model.ToggleSkillRequest
 import io.wutz.apollo.data.model.UpdateCheckResponse
 import io.wutz.apollo.data.remote.ApiClient
-import io.wutz.apollo.data.remote.CleartextPolicy
 import io.wutz.apollo.data.remote.HermesApiService
-import io.wutz.apollo.data.remote.ServerEndpoint
 import io.wutz.apollo.data.remote.mapHttpError
 import io.wutz.apollo.data.repository.KanbanRepositoryImpl
 import io.wutz.apollo.data.ws.KanbanEventsClient
