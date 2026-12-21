@@ -20,6 +20,7 @@ import io.wutz.apollo.data.remote.PersistentCookieJar
 import io.wutz.apollo.data.remote.SESSION_COOKIE_NAME
 import io.wutz.apollo.data.remote.ServerEndpoint
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
+import io.wutz.apollo.testutil.drainViewModelScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -149,6 +150,8 @@ class AuthLoginCookieScopeTest {
 
     @After
     fun tearDown() {
+        // Finish the login work still in flight before Main goes away (see drainViewModelScope, #60).
+        viewModel.drainViewModelScope()
         server.shutdown()
         CookieManager.resetForTest()
         Dispatchers.resetMain()
