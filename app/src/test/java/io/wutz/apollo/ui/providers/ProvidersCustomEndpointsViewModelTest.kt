@@ -225,6 +225,34 @@ class ProvidersCustomEndpointsViewModelTest {
     }
 
     @Test
+    fun `save with a name that an endpoint already has is refused instead of overwriting it`() {
+        val vm = loaded()
+        validated(vm)
+
+        vm.saveCustomEndpoint(" WORK ", "http://10.0.0.7:8000", "", "qwen")
+        idle()
+
+        coVerify(exactly = 0) { mockApi.saveCustomEndpoint(any()) }
+        val custom = vm.uiState.value.custom
+        assertTrue(custom.addOpen)
+        assertFalse(custom.saving)
+        assertEquals(UiText.res(R.string.providers_custom_name_taken, "Work"), custom.saveError)
+    }
+
+    @Test
+    fun `a name matches an endpoint the way the server slugs it`() {
+        val gateway = CustomEndpoint(id = "work-gateway", name = "Work gateway")
+        assertTrue(gateway.hasSameNameAs("work gateway"))
+        assertTrue(gateway.hasSameNameAs("  WORK gateway "))
+        assertTrue(gateway.hasSameNameAs("work-gateway"))
+        assertFalse(gateway.hasSameNameAs("work gateway 2"))
+        assertFalse(gateway.hasSameNameAs("   "))
+        // Names without a letter or digit all slug to the server's fallback id "custom".
+        assertTrue(CustomEndpoint(id = "custom", name = "Custom").hasSameNameAs("***"))
+        assertFalse(gateway.hasSameNameAs("***"))
+    }
+
+    @Test
     fun `save for another URL than the checked one is refused`() {
         val vm = loaded()
         validated(vm)

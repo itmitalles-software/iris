@@ -2583,6 +2583,7 @@
     <string name="providers_msg_expiry_sec">%1$d s</string>
     <string name="providers_custom_load_failed">Eigene Endpunkte konnten nicht geladen werden: %1$s</string>
     <string name="providers_custom_msg_saved">Endpunkt gespeichert</string>
+    <string name="providers_custom_name_taken">Ein Endpunkt namens „%1$s“ existiert schon und würde überschrieben. Wähle einen anderen Namen oder lösche den alten zuerst.</string>
     <string name="providers_custom_msg_save_failed">Speichern fehlgeschlagen: %1$s</string>
     <string name="providers_custom_msg_activated">„%1$s“ ist jetzt der Standardanbieter</string>
     <string name="providers_custom_msg_activate_failed">Aktivieren fehlgeschlagen: %1$s</string>

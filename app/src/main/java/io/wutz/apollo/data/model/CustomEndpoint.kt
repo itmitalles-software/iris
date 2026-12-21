@@ -30,7 +30,28 @@ data class CustomEndpoint(
 ) {
     /** The name to show: the display name, or the id when the server sent none. */
     val displayName: String get() = name.ifBlank { id }
+
+    /**
+     * True when saving [other] as a new endpoint would hit this one: the server keys endpoints by the slug of the
+     * name (letters, digits, `_` and `-`, lowercased) and overwrites an existing endpoint with the same slug.
+     */
+    fun hasSameNameAs(other: String): Boolean {
+        if (other.isBlank()) return false
+        val wanted = customEndpointSlug(other)
+        return customEndpointSlug(id) == wanted || customEndpointSlug(displayName) == wanted
+    }
 }
+
+private val SlugRun = Regex("[^A-Za-z0-9_-]+")
+
+/** Mirrors the server's endpoint id: runs of other characters become `-`, edges are trimmed, lowercased, else `custom`. */
+internal fun customEndpointSlug(name: String): String =
+    name
+        .trim()
+        .replace(SlugRun, "-")
+        .trim('-', '_')
+        .lowercase()
+        .ifEmpty { "custom" }
 
 /** The main model slot of the config, returned next to the endpoint list. */
 @Serializable

@@ -650,6 +650,12 @@ class ProvidersViewModel :
         val url = baseUrl.trim()
         val chosenModel = model.trim()
         if (state.saving || name.isBlank() || chosenModel.isEmpty() || url != validation.probedBaseUrl) return
+        // The server upserts by the slug of the name, so a name that is taken would silently overwrite that endpoint.
+        val taken = state.endpoints.firstOrNull { it.hasSameNameAs(name) }
+        if (taken != null) {
+            updateCustom { it.copy(saveError = UiText.res(R.string.providers_custom_name_taken, taken.displayName)) }
+            return
+        }
         val generation = customGeneration
         val scope = currentScopeOrNull()
         updateCustom { it.copy(saving = true, saveError = null) }

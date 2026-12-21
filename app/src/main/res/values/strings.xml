@@ -2582,6 +2582,7 @@
     <string name="providers_msg_expiry_sec">%1$ds</string>
     <string name="providers_custom_load_failed">Failed to load custom endpoints: %1$s</string>
     <string name="providers_custom_msg_saved">Endpoint saved</string>
+    <string name="providers_custom_name_taken">An endpoint named “%1$s” already exists and would be overwritten. Choose another name, or delete the old one first.</string>
     <string name="providers_custom_msg_save_failed">Saving failed: %1$s</string>
     <string name="providers_custom_msg_activated">“%1$s” is now the default provider</string>
     <string name="providers_custom_msg_activate_failed">Activation failed: %1$s</string>

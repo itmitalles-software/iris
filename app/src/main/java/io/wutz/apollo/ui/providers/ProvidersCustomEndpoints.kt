@@ -267,7 +267,9 @@ internal fun AddCustomEndpointDialog(
     val validated =
         validation is EndpointValidationState.Done && validation.probedBaseUrl == baseUrl.trim()
     val busy = state.saving || validation is EndpointValidationState.Running
-    val canSave = validated && !state.saving && name.isNotBlank() && model.isNotBlank()
+    // The server overwrites the endpoint whose name slugs to the same id, so a taken name cannot be saved.
+    val taken = remember(name, state.endpoints) { state.endpoints.firstOrNull { it.hasSameNameAs(name) } }
+    val canSave = validated && !state.saving && name.isNotBlank() && model.isNotBlank() && taken == null
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -288,6 +290,9 @@ internal fun AddCustomEndpointDialog(
                     label = { Text(stringResource(R.string.providers_custom_field_name)) },
                     singleLine = true,
                     enabled = !state.saving,
+                    isError = taken != null,
+                    supportingText =
+                        taken?.let { { Text(stringResource(R.string.providers_custom_name_taken, it.displayName)) } },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
