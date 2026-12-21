@@ -16,12 +16,24 @@ import org.junit.runner.Description
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainDispatcherRule(
     val dispatcher: TestDispatcher = StandardTestDispatcher(),
+    private val guardApiClient: Boolean = true,
 ) : TestWatcher() {
+    private val apiClientGuard = NoRealApiClientRule()
+
     override fun starting(description: Description) {
+        if (guardApiClient) {
+            apiClientGuard.install(description)
+        }
         Dispatchers.setMain(dispatcher)
     }
 
     override fun finished(description: Description) {
-        Dispatchers.resetMain()
+        try {
+            Dispatchers.resetMain()
+        } finally {
+            if (guardApiClient) {
+                apiClientGuard.uninstallAndVerify()
+            }
+        }
     }
 }

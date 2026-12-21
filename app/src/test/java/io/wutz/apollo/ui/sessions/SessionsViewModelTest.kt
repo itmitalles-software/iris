@@ -1,5 +1,6 @@
 package io.wutz.apollo.ui.sessions
 
+import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -28,6 +29,7 @@ import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,11 +83,16 @@ class SessionsViewModelTest {
         }
     }
 
+    // refreshOnChange subscribes to the global ChangeEventHub; cancel every VM in tearDown so it cannot leak into
+    // later test classes in the same JVM fork.
+    private val createdViewModels = mutableListOf<SessionsViewModel>()
+
     private fun createViewModel(
         source: SessionLiveStatusSource = FakeSessionLiveStatusSource(),
         projectsSource: ProjectsSource = FakeProjectsSource(),
     ): SessionsViewModel {
         val vm = SessionsViewModel(liveStatusSource = source, projectsSource = projectsSource)
+        createdViewModels += vm
         testDispatcher.scheduler.advanceUntilIdle()
         return vm
     }
@@ -98,6 +105,9 @@ class SessionsViewModelTest {
 
     @After
     fun tearDown() {
+        createdViewModels.forEach { it.viewModelScope.cancel() }
+        createdViewModels.clear()
+        testDispatcher.scheduler.advanceUntilIdle()
         unmockkAll()
     }
 
