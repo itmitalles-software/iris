@@ -20,6 +20,7 @@ import io.wutz.apollo.ui.chat.ChatConnectionOperationDelegate
 import io.wutz.apollo.ui.chat.ConnectionOperationRequest
 import io.wutz.apollo.ui.chat.ConnectionOperationRequester
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.ConnectorAlias
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -42,7 +43,19 @@ data class AccountConnectorsState(
     val policy: ConnectorPolicy? = null,
     val busy: Boolean = false,
     val scope: DataScope? = null,
-)
+    /** The gateway answered method-not-found for `connectors.accounts.rename`: it predates Hermes v0.22.0. */
+    val renameUnsupported: Boolean = false,
+    /** A rename succeeded on this gateway, so it also understands `alias` on connect. */
+    val renameConfirmed: Boolean = false,
+) {
+    /**
+     * Whether the connect flow may offer an optional account name. The gateway validates `connectors.connect`
+     * strictly and rejects keys it does not know, so the field only appears once the gateway has shown that
+     * it is Hermes v0.22.0 or newer (an account row with the `disabled` key, or an earlier successful rename).
+     */
+    val aliasOnConnectAvailable: Boolean
+        get() = !renameUnsupported && (renameConfirmed || accounts.any { it.reportsDisabled })
+}
 
 class AccountConnectorsViewModel(
     private val repository: AccountConnectorRepository = AccountConnectorRepository,
@@ -175,9 +188,17 @@ class AccountConnectorsViewModel(
     fun connect(
         slug: String,
         reconnect: Boolean = false,
+        alias: String? = null,
     ) = mutate {
         val epoch = generation
-        val result = repository.connect(listOf(slug), reconnect)
+        // Blank means "no name". Anything else must already be a valid alias; the dialog checks it as it is typed.
+        val name = alias?.let(ConnectorAlias::normalize)?.takeIf { it.isNotEmpty() }
+        if (name != null &&
+            !ConnectorAlias.isValid(name)
+        ) {
+            return@mutate UiText.res(R.string.account_connectors_alias_invalid)
+        }
+        val result = repository.connect(listOf(slug), reconnect, name)
         if (isCurrent(epoch)) {
             result.valueOrNull()?.let { snapshot ->
                 operation.acceptRequest(snapshot)
@@ -194,6 +215,40 @@ class AccountConnectorsViewModel(
             if (isCurrent(epoch) && result is AccountConnectorResult.Success) load()
             result.errorMessage()
         }
+
+    /** Sets the alias of one account (never clears it: the gateway requires a valid alias). */
+    fun rename(
+        connectionId: String,
+        alias: String,
+    ) = mutate {
+        val epoch = generation
+        val name = ConnectorAlias.normalize(alias)
+        if (!ConnectorAlias.isValid(name)) return@mutate UiText.res(R.string.account_connectors_alias_invalid)
+        when (val result = repository.rename(connectionId, name)) {
+            is AccountConnectorResult.Success -> {
+                if (isCurrent(epoch)) {
+                    val row = result.value
+                    _state.update { state ->
+                        state.copy(
+                            accounts = state.accounts.map { if (it.connectionId == row.connectionId) row else it },
+                            renameConfirmed = true,
+                        )
+                    }
+                }
+                null
+            }
+
+            is AccountConnectorResult.Failure -> {
+                if (result.error is ConnectorError.UnsupportedBackend) {
+                    // Method-not-found: an older gateway. Hide the control and say why, once.
+                    if (isCurrent(epoch)) _state.update { it.copy(renameUnsupported = true) }
+                    UiText.res(R.string.account_connectors_rename_unsupported)
+                } else {
+                    UiText.raw(result.error.message)
+                }
+            }
+        }
+    }
 
     fun setEnabled(
         slug: String,

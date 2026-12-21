@@ -245,6 +245,12 @@ data class ConnectorAccount(
     val updatedAt: String,
     /** Hermes v0.22.0: retired by a reconnect that replaced it; kept for the record, never selectable. */
     val disabled: Boolean = false,
+    /**
+     * True when the gateway's row carried the `disabled` key, which only Hermes v0.22.0 and newer send. Those
+     * versions also know `connectors.accounts.rename` and `alias` on connect, so this is how the app learns
+     * that naming accounts is available before the user tries it.
+     */
+    val reportsDisabled: Boolean = false,
 )
 
 data class ConnectorCatalogEntry(

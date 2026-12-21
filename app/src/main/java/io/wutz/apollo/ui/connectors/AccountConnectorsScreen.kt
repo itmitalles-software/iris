@@ -43,6 +43,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.ExternalActivityLifecycleGuard
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.ConnectorAccount
+import io.wutz.apollo.data.model.ConnectorCatalogEntry
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.notification.NotificationHelper
 import io.wutz.apollo.theme.LocalSpacing
@@ -67,6 +68,8 @@ fun AccountConnectorsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val spacing = LocalSpacing.current
     var pendingRemoval by remember(state.scope) { mutableStateOf<ConnectorAccount?>(null) }
+    var pendingRename by remember(state.scope) { mutableStateOf<ConnectorAccount?>(null) }
+    var pendingConnect by remember(state.scope) { mutableStateOf<ConnectorCatalogEntry?>(null) }
     var browserOperation by remember(state.scope) { mutableStateOf<String?>(null) }
     var departed by remember(state.scope) { mutableStateOf(false) }
     DisposableEffect(lifecycleOwner, state.scope) {
@@ -145,7 +148,14 @@ fun AccountConnectorsScreen(
                                 )
                                 // Stack actions so large fonts and narrow phones never hide a control.
                                 Button(
-                                    onClick = { vm.connect(connector.slug, reconnect = current?.isConnected == true) },
+                                    onClick = {
+                                        if (state.aliasOnConnectAvailable) {
+                                            // The gateway can name the new account: ask before the browser leg.
+                                            pendingConnect = connector
+                                        } else {
+                                            vm.connect(connector.slug, reconnect = current?.isConnected == true)
+                                        }
+                                    },
                                     enabled = !state.busy && connection.operation == null,
                                 ) {
                                     Text(
@@ -284,7 +294,18 @@ fun AccountConnectorsScreen(
                                 )
                                 Text(account.status)
                                 account.statusReason?.let { Text(it) }
-                                account.alias?.let { Text(it) }
+                                account.alias?.let {
+                                    Text(
+                                        stringResource(R.string.account_connectors_alias_line, it),
+                                        modifier = Modifier.testTag("account_connector_alias"),
+                                    )
+                                }
+                                // Hidden once the gateway answered method-not-found (older than Hermes v0.22.0).
+                                if (!state.renameUnsupported && !account.disabled) {
+                                    OutlinedButton(onClick = { pendingRename = account }, enabled = !state.busy) {
+                                        Text(stringResource(R.string.account_connectors_rename))
+                                    }
+                                }
                                 OutlinedButton(onClick = { pendingRemoval = account }, enabled = !state.busy) {
                                     Text(stringResource(R.string.account_connectors_remove))
                                 }
@@ -322,6 +343,28 @@ fun AccountConnectorsScreen(
             }
         },
     )
+    pendingRename?.let { account ->
+        RenameAccountDialog(
+            account = account,
+            onConfirm = { alias ->
+                vm.rename(account.connectionId, alias)
+                pendingRename = null
+            },
+            onDismiss = { pendingRename = null },
+        )
+    }
+    pendingConnect?.let { connector ->
+        val reconnect = state.connectorStates.firstOrNull { it.connector == connector.slug }?.isConnected == true
+        ConnectWithAliasDialog(
+            connectorName = connector.name,
+            reconnect = reconnect,
+            onConfirm = { alias ->
+                vm.connect(connector.slug, reconnect = reconnect, alias = alias)
+                pendingConnect = null
+            },
+            onDismiss = { pendingConnect = null },
+        )
+    }
     pendingRemoval?.let { account ->
         ConfirmDialog(
             title = stringResource(R.string.account_connectors_remove_confirm_title),

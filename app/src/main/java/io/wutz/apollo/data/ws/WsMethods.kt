@@ -136,6 +136,9 @@ object WsMethods {
     const val CONNECTORS_CATALOG = "connectors.catalog"
     const val CONNECTORS_ACCOUNTS = "connectors.accounts"
     const val CONNECTORS_ACCOUNTS_REMOVE = "connectors.accounts.remove"
+
+    /** Hermes v0.22.0; an older gateway answers -32601. */
+    const val CONNECTORS_ACCOUNTS_RENAME = "connectors.accounts.rename"
     const val CONNECTORS_TOOLS = "connectors.tools"
     const val CONNECTORS_POLICY_GET = "connectors.policy.get"
     const val CONNECTORS_POLICY_SET = "connectors.policy.set"
@@ -197,6 +200,7 @@ object WsMethods {
             CONNECTORS_CATALOG,
             CONNECTORS_ACCOUNTS,
             CONNECTORS_ACCOUNTS_REMOVE,
+            CONNECTORS_ACCOUNTS_RENAME,
             CONNECTORS_TOOLS,
             CONNECTORS_POLICY_GET,
             CONNECTORS_POLICY_SET,

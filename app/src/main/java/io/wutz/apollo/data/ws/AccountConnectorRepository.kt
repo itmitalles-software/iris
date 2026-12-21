@@ -11,6 +11,7 @@ import io.wutz.apollo.data.ws.contract.ConnectionRespondParams
 import io.wutz.apollo.data.ws.contract.ConnectorOwner
 import io.wutz.apollo.data.ws.contract.ConnectorsAccountsParams
 import io.wutz.apollo.data.ws.contract.ConnectorsAccountsRemoveParams
+import io.wutz.apollo.data.ws.contract.ConnectorsAccountsRenameParams
 import io.wutz.apollo.data.ws.contract.ConnectorsCatalogParams
 import io.wutz.apollo.data.ws.contract.ConnectorsConnectParams
 import io.wutz.apollo.data.ws.contract.ConnectorsListParams
@@ -21,6 +22,7 @@ import io.wutz.apollo.data.ws.contract.ConnectorsToolsParams
 import io.wutz.apollo.data.ws.contract.RpcMethod
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.TypedRpcCaller
+import io.wutz.apollo.util.ConnectorAlias
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -42,14 +44,25 @@ interface AccountConnectorRepository {
 
     suspend fun listConnectors(): io.wutz.apollo.data.model.ConnectorListResult
 
+    /** [alias] names the new account (Hermes v0.22.0 or newer); it is only sent when it is not null. */
     suspend fun connect(
         slugs: List<String>,
         reconnect: Boolean = false,
+        alias: String? = null,
     ): AccountConnectorResult<io.wutz.apollo.data.model.ConnectionOperationSnapshot>
 
     suspend fun accounts(): AccountConnectorResult<List<ConnectorAccount>>
 
     suspend fun remove(connectionId: String): AccountConnectorResult<Unit>
+
+    /**
+     * Sets the alias of one account and returns the updated row. A gateway older than Hermes v0.22.0 answers
+     * method-not-found, which arrives as [ConnectorError.UnsupportedBackend].
+     */
+    suspend fun rename(
+        connectionId: String,
+        alias: String,
+    ): AccountConnectorResult<ConnectorAccount>
 
     suspend fun tools(
         slug: String,
@@ -142,8 +155,10 @@ class HermesAccountConnectorRepository(
     override suspend fun connect(
         slugs: List<String>,
         reconnect: Boolean,
+        alias: String?,
     ) = guarded {
         require(slugs.isNotEmpty() && slugs.all(ConnectorRepository::isValidSlug))
+        require(alias == null || ConnectorAlias.isValid(alias))
         parseOperation(
             caller.call(
                 RpcMethods.CONNECTORS_CONNECT,
@@ -152,6 +167,7 @@ class HermesAccountConnectorRepository(
                     connectors = slugs,
                     reconnect = reconnect,
                     profile = AuthManager.activeProfileId.value,
+                    alias = alias,
                 ),
             ),
         )
@@ -222,23 +238,24 @@ class HermesAccountConnectorRepository(
                         profile = AuthManager.activeProfileId.value,
                     ),
                 )
-            obj(response)["accounts"]!!.jsonArray.map { e ->
-                val r = e.jsonObject
-                ConnectorAccount(
-                    r.str("connection_id"),
-                    r.str("connector"),
-                    r.str("status"),
-                    r["status_reason"]?.jsonPrimitive?.contentOrNull,
-                    r.str("label"),
-                    r["alias"]?.jsonPrimitive?.contentOrNull,
-                    r.bool("active"),
-                    r.str("created_at"),
-                    r.str("updated_at"),
-                    // Absent before Hermes v0.22.0, where it defaults to false.
-                    disabled = r.bool("disabled"),
-                )
-            }
+            obj(response)["accounts"]!!.jsonArray.map { e -> parseAccount(e.jsonObject) }
         }
+
+    private fun parseAccount(r: JsonObject) =
+        ConnectorAccount(
+            r.str("connection_id"),
+            r.str("connector"),
+            r.str("status"),
+            r["status_reason"]?.jsonPrimitive?.contentOrNull,
+            r.str("label"),
+            r["alias"]?.jsonPrimitive?.contentOrNull,
+            r.bool("active"),
+            r.str("created_at"),
+            r.str("updated_at"),
+            // Absent before Hermes v0.22.0, where it defaults to false.
+            disabled = r.bool("disabled"),
+            reportsDisabled = "disabled" in r,
+        )
 
     override suspend fun remove(connectionId: String) =
         guarded {
@@ -256,6 +273,27 @@ class HermesAccountConnectorRepository(
             check(response.str("status") == "removed" && response.str("connection_id") == connectionId)
             Unit
         }
+
+    override suspend fun rename(
+        connectionId: String,
+        alias: String,
+    ) = guarded {
+        require(connectionId.isNotBlank())
+        require(ConnectorAlias.isValid(alias))
+        val row =
+            obj(
+                caller.call(
+                    RpcMethods.CONNECTORS_ACCOUNTS_RENAME,
+                    ConnectorsAccountsRenameParams(
+                        connectionId = connectionId,
+                        alias = alias,
+                        profile = AuthManager.activeProfileId.value,
+                    ),
+                ),
+            )
+        check(row.str("connection_id") == connectionId)
+        parseAccount(row)
+    }
 
     override suspend fun tools(
         slug: String,

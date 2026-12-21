@@ -28,6 +28,8 @@ data class ConnectorsConnectParams(
     @SerialName("connectors") val connectors: List<String>,
     @SerialName("reconnect") val reconnect: Boolean? = null,
     @SerialName("profile") val profile: String? = null,
+    /** Hermes v0.22.0: names the new account (`^[a-z0-9][a-z0-9-]{0,31}$`); older servers reject the key. */
+    @SerialName("alias") val alias: String? = null,
 )
 
 @Serializable
@@ -51,6 +53,14 @@ data class ConnectorsAccountsParams(
 @Serializable
 data class ConnectorsAccountsRemoveParams(
     @SerialName("connection_id") val connectionId: String,
+    @SerialName("profile") val profile: String? = null,
+)
+
+/** Hermes v0.22.0: the alias is required and must match `^[a-z0-9][a-z0-9-]{0,31}$`; it cannot be cleared. */
+@Serializable
+data class ConnectorsAccountsRenameParams(
+    @SerialName("connection_id") val connectionId: String,
+    @SerialName("alias") val alias: String,
     @SerialName("profile") val profile: String? = null,
 )
 

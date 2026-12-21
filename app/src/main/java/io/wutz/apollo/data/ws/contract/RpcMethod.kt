@@ -292,6 +292,14 @@ object RpcMethods {
         )
 
     // Passthrough JsonElement results: callers keep their existing legacy parsers.
+    val CONNECTORS_ACCOUNTS_RENAME: RpcMethod<ConnectorsAccountsRenameParams, JsonElement> =
+        RpcMethod(
+            WsMethods.CONNECTORS_ACCOUNTS_RENAME,
+            ConnectorsAccountsRenameParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    // Passthrough JsonElement results: callers keep their existing legacy parsers.
     val CONNECTORS_POLICY_GET: RpcMethod<ConnectorsPolicyGetParams, JsonElement> =
         RpcMethod(
             WsMethods.CONNECTORS_POLICY_GET,
@@ -590,6 +598,7 @@ object RpcMethods {
             CONNECTORS_CATALOG,
             CONNECTORS_ACCOUNTS,
             CONNECTORS_ACCOUNTS_REMOVE,
+            CONNECTORS_ACCOUNTS_RENAME,
             CONNECTORS_POLICY_GET,
             CONNECTORS_POLICY_SET,
             CONNECTORS_TOOLS,
