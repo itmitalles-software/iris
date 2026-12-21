@@ -30,6 +30,13 @@ other change. The entries below keep the names used at the time.
   `ThemePreset.APOLLO` setting value, stored preference and database names, and
   notification channel IDs, so settings, drafts and installs carry over.
 
+### Fixed
+
+- Kanban task: the parent-task ID field in the Dependencies card now has the
+  full card width in every language and at large font scales (the long German
+  "Add parent" button no longer squeezes it to a sliver); the button sits below
+  the field (#151).
+
 ## 0.2.0 — 2026-10-14
 
 Improvement round across the whole app (PRs #42–#48 and #54).
