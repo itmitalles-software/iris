@@ -5,10 +5,10 @@ import io.wutz.apollo.data.model.LiveSessionSnapshot
 import io.wutz.apollo.data.model.SessionLiveStatus
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SessionActiveListParams
+import io.wutz.apollo.util.SharedJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -28,12 +28,7 @@ interface SessionLiveStatusSource {
  * Decodes untyped RPC responses from `session.active_list` into a [LiveSessionSnapshot].
  */
 object SessionLiveStatusDecoder {
-    private val json =
-        Json {
-            ignoreUnknownKeys = true
-            isLenient = true
-            coerceInputValues = true
-        }
+    private val json = SharedJson.lenientCoercing
 
     fun decodeSnapshot(rawResult: Any?): LiveSessionSnapshot? {
         if (rawResult == null) return null

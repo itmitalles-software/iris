@@ -6,7 +6,7 @@ import io.wutz.apollo.data.model.SubagentTailResponse
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SessionIdParams
 import io.wutz.apollo.data.ws.contract.SubagentTailParams
-import kotlinx.serialization.json.Json
+import io.wutz.apollo.util.SharedJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -18,12 +18,7 @@ import kotlinx.serialization.serializer
 object SubagentRepository {
     private const val TAG = "SubagentRepository"
 
-    private val json =
-        Json {
-            ignoreUnknownKeys = true
-            isLenient = true
-            coerceInputValues = true
-        }
+    private val json = SharedJson.lenientCoercing
 
     /**
      * Request the current active subagent roster for a given [sessionId].
