@@ -29,9 +29,12 @@ import java.io.OutputStream
  * a profile switch nor a different server ever shows another's usage and cost.
  */
 @Serializable
-private data class CachedWindow(
+internal data class CachedWindow(
     val usageJson: String = "",
     val modelsJson: String = "",
+    // Write sequence for eviction (0 = written before it existed). It also makes a rewrite with
+    // unchanged content a real change, so DataStore persists the new recency.
+    val writeSeq: Long = 0L,
 )
 
 @Serializable
@@ -81,6 +84,32 @@ internal fun analyticsCacheKey(
     days: Int,
     profile: String?,
 ): String? = scope?.persistentKey("analytics:$days:${profile ?: "default"}")
+
+/**
+ * Returns [windows] with [key] set to [window] as the most recently written entry, keeping at most
+ * [max] entries. The least recently written ones are evicted first (entries without a write
+ * sequence count as the oldest, in their stored order); a rewritten key becomes the newest.
+ */
+internal fun putNewestWindow(
+    windows: Map<String, CachedWindow>,
+    key: String,
+    window: CachedWindow,
+    max: Int,
+): Map<String, CachedWindow> {
+    val nextSeq = (windows.values.maxOfOrNull { it.writeSeq } ?: 0L) + 1L
+    val updated = LinkedHashMap(windows)
+    updated.remove(key)
+    updated[key] = window.copy(writeSeq = nextSeq)
+    val excess = updated.size - max
+    if (excess > 0) {
+        updated.entries
+            .sortedBy { it.value.writeSeq }
+            .take(excess)
+            .map { it.key }
+            .forEach(updated::remove)
+    }
+    return updated
+}
 
 class AnalyticsCacheStore(
     private val context: Context,
@@ -139,17 +168,7 @@ class AnalyticsCacheStore(
                 // Drop entries from the old unscoped "$days:$profile" format: they
                 // cannot be attributed to a server and must never be served again.
                 val scoped = state.windows.filterKeys { it.startsWith(SCOPED_KEY_PREFIX) }
-                val updated = scoped + (key to win)
-                val bounded =
-                    if (updated.size > MAX_CACHED_WINDOWS) {
-                        updated.entries
-                            .toList()
-                            .takeLast(MAX_CACHED_WINDOWS)
-                            .associate { it.key to it.value }
-                    } else {
-                        updated
-                    }
-                state.copy(windows = bounded)
+                state.copy(windows = putNewestWindow(scoped, key, win, MAX_CACHED_WINDOWS))
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

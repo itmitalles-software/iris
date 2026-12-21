@@ -1,13 +1,17 @@
 package io.wutz.apollo.data.local
 
+import android.content.Context
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import io.mockk.verify
+import io.wutz.apollo.ui.chat.fakes.FakeChatMessageDao
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -160,4 +164,41 @@ class HermesDatabaseMigrationsTest {
             shortFile.delete()
         }
     }
+
+    @Test
+    fun clearAllMessages_deletesEveryCachedMessageOfTheOpenDatabase() =
+        runBlocking {
+            val dao = FakeChatMessageDao()
+            dao.upsertAll(
+                listOf(
+                    ChatMessageEntity(id = "m1", sessionId = "s1", role = "user", content = "a", timestamp = 1L),
+                    ChatMessageEntity(id = "m2", sessionId = "s2", role = "assistant", content = "b", timestamp = 2L),
+                ),
+            )
+            val db = mockk<HermesDatabase>()
+            every { db.chatMessageDao() } returns dao
+            val context = mockk<Context>(relaxed = true)
+            HermesDatabase.setForTest(db)
+            try {
+                HermesDatabase.clearAllMessages(context)
+            } finally {
+                HermesDatabase.setForTest(null)
+            }
+
+            assertTrue(dao.getMessagesForSession("s1").isEmpty())
+            assertTrue(dao.getMessagesForSession("s2").isEmpty())
+        }
+
+    @Test
+    fun clearAllMessages_withoutDatabaseDoesNotCreateOne() =
+        runBlocking {
+            val missing = java.io.File(System.getProperty("java.io.tmpdir"), "no-db-${System.nanoTime()}.db")
+            val context = mockk<Context>()
+            every { context.getDatabasePath(any()) } returns missing
+            HermesDatabase.setForTest(null)
+
+            HermesDatabase.clearAllMessages(context)
+
+            org.junit.Assert.assertFalse(missing.exists())
+        }
 }

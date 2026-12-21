@@ -167,12 +167,4 @@ interface ChatMessageDao {
 
     @Query("DELETE FROM chat_messages")
     suspend fun deleteAll()
-
-    @Query(
-        "DELETE FROM chat_messages WHERE session_id NOT IN (" +
-            "SELECT session_id FROM chat_messages GROUP BY session_id " +
-            "ORDER BY MAX(timestamp) DESC LIMIT :keepSessions" +
-            ")",
-    )
-    suspend fun pruneOldSessions(keepSessions: Int = 100)
 }
