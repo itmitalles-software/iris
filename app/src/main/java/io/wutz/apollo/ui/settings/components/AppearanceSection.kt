@@ -43,6 +43,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.BusySendMode
 import io.wutz.apollo.theme.AccentMode
 import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
+import io.wutz.apollo.theme.DEFAULT_ACCENT_MODE
 import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.theme.ThemePreset
 import io.wutz.apollo.theme.ThemeRegistry
@@ -59,8 +60,9 @@ internal fun AppearanceSection(
     onUseDynamicColorsChange: (Boolean) -> Unit,
     themePreset: ThemePreset,
     onThemePresetChange: (ThemePreset) -> Unit,
-    accentMode: AccentMode = AccentMode.COLORFUL,
+    accentMode: AccentMode = DEFAULT_ACCENT_MODE,
     accentHue: Int = DEFAULT_ACCENT_HUE,
+    onRainbowAccentSelected: () -> Unit = {},
     onColorfulAccentSelected: () -> Unit = {},
     onAccentHueChange: (Int) -> Unit = {},
 ) {
@@ -171,6 +173,7 @@ internal fun AppearanceSection(
             AccentPicker(
                 accentMode = accentMode,
                 accentHue = accentHue,
+                onRainbowSelected = onRainbowAccentSelected,
                 onColorfulSelected = onColorfulAccentSelected,
                 onHueChange = onAccentHueChange,
             )

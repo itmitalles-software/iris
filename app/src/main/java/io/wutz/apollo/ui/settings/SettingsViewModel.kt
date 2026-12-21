@@ -18,6 +18,7 @@ import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.theme.AccentMode
 import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
+import io.wutz.apollo.theme.DEFAULT_ACCENT_MODE
 import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.theme.ThemePreset
 import io.wutz.apollo.ui.common.UiText
@@ -43,7 +44,7 @@ data class SettingsUiState(
     val themePreference: ThemePreference = ThemePreference.DARK,
     val useDynamicColors: Boolean = false,
     val themePreset: ThemePreset = ThemePreset.APOLLO,
-    val accentMode: AccentMode = AccentMode.COLORFUL,
+    val accentMode: AccentMode = DEFAULT_ACCENT_MODE,
     val accentHue: Int = DEFAULT_ACCENT_HUE,
     val isTesting: Boolean = false,
     val testResult: UiText? = null,
@@ -387,7 +388,13 @@ class SettingsViewModel(
         AuthManager.setThemePreset(preset)
     }
 
-    /** Back to the colorful default; the stored custom hue stays for the next slider move. */
+    /** The rainbow default; the stored custom hue stays for the next slider move. */
+    fun onRainbowAccentSelected() {
+        _uiState.update { it.copy(accentMode = AccentMode.RAINBOW, isSaved = false) }
+        AuthManager.setAccent(AccentMode.RAINBOW, _uiState.value.accentHue)
+    }
+
+    /** One accent per screen; the stored custom hue stays for the next slider move. */
     fun onColorfulAccentSelected() {
         _uiState.update { it.copy(accentMode = AccentMode.COLORFUL, isSaved = false) }
         AuthManager.setAccent(AccentMode.COLORFUL, _uiState.value.accentHue)

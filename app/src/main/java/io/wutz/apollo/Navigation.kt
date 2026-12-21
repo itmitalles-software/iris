@@ -53,6 +53,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -76,7 +77,7 @@ import io.wutz.apollo.theme.AccentScope
 import io.wutz.apollo.theme.IrisWordmarkStyle
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.theme.LocalIrisAccent
-import io.wutz.apollo.theme.colorfulAccentInk
+import io.wutz.apollo.theme.irisRainbowFill
 import io.wutz.apollo.ui.common.DisableDrawerGestures
 import io.wutz.apollo.ui.common.DrawerGestureController
 import io.wutz.apollo.ui.common.LocalDrawerGestureController
@@ -497,6 +498,7 @@ internal fun ColumnScope.AppDrawerItems(
     )
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+    val rainbow = irisRainbowFill()
     for (section in DrawerSection.entries) {
         Text(
             text = stringResource(section.titleRes).uppercase(),
@@ -515,28 +517,41 @@ internal fun ColumnScope.AppDrawerItems(
         ScreenRegistry.ALL_SCREENS
             .filter { it.drawerSection == section && hasToken }
             .forEach { entry ->
-                // Colorful Iris: each destination shows its own accent (icon, selection).
-                val slot = ScreenRegistry.accentSlotFor(entry.key)
-                val accentInk = colorfulAccentInk(slot)
-                AccentScope(slot) {
+                // Colorful Iris: the selected destination shows its own accent; icons stay grey.
+                val selected = currentScreen == entry.key
+                AccentScope(ScreenRegistry.accentSlotFor(entry.key)) {
                     NavigationDrawerItem(
                         icon = { Icon(entry.icon, contentDescription = null) },
                         label = { Text(stringResource(entry.labelRes)) },
-                        selected = currentScreen == entry.key,
+                        selected = selected,
                         onClick = { onNavigate(entry.key) },
+                        // The rainbow is a gradient, so it replaces the container color behind the item.
+                        modifier =
+                            if (selected && rainbow != null) {
+                                Modifier.background(rainbow.brush, CircleShape)
+                            } else {
+                                Modifier
+                            },
+                        shape = CircleShape,
                         colors =
                             NavigationDrawerItemDefaults.colors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                selectedContainerColor =
+                                    if (rainbow != null) {
+                                        Color.Transparent
+                                    } else {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    },
+                                selectedTextColor = rainbow?.onFill ?: MaterialTheme.colorScheme.onPrimaryContainer,
                                 // Iris light fills are vivid; their content color keeps the icon AA.
                                 selectedIconColor =
-                                    if (LocalIrisAccent.current != null) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    },
+                                    rainbow?.onFill
+                                        ?: if (LocalIrisAccent.current != null) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
                                 unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedIconColor = accentInk ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             ),
                     )
                 }

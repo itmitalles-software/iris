@@ -31,7 +31,9 @@ import androidx.compose.material.icons.filled.Workspaces
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation3.runtime.NavKey
+import io.wutz.apollo.theme.BASE_ACCENT_SLOT
 import io.wutz.apollo.theme.ColorfulAccentHues
+import io.wutz.apollo.theme.NEUTRAL_ACCENT_SLOT
 import io.wutz.apollo.ui.common.NeurologyIcon
 import io.wutz.apollo.ui.settings.ConnectionsPage
 import kotlin.reflect.KClass
@@ -285,14 +287,16 @@ object ScreenRegistry {
         )
 
     /**
-     * Colorful Iris accent slot of a screen: drawer destinations take the accents
-     * round-robin in drawer order (Chat first, so cyan), so every accent is used equally
-     * often (+-1). Drill-downs use their owner's slot; landing, login and other screens
-     * outside the drawer use slot 0.
+     * Colorful Iris accent slot of a screen: Chat is grey ([NEUTRAL_ACCENT_SLOT]); the other drawer
+     * destinations take the accents round-robin in drawer order (Chat still counts, so History is
+     * yellow and Cron cyan), so every accent is used equally often (+-1). Drill-downs use their
+     * owner's slot; landing, login and other screens outside the drawer keep the base accent
+     * ([BASE_ACCENT_SLOT]).
      */
     fun accentSlotFor(key: NavKey): Int {
         val owner = ACCENT_OWNERS[key::class] ?: key
+        if (owner == ChatScreen) return NEUTRAL_ACCENT_SLOT
         val index = DRAWER_SCREENS.indexOfFirst { it.key == owner }
-        return if (index < 0) 0 else index % ColorfulAccentHues.size
+        return if (index < 0) BASE_ACCENT_SLOT else index % ColorfulAccentHues.size
     }
 }

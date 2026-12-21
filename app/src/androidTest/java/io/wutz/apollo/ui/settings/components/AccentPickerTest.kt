@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import io.wutz.apollo.theme.AccentMode
 import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
+import io.wutz.apollo.theme.DEFAULT_ACCENT_MODE
 import io.wutz.apollo.theme.HermesControlTheme
 import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.theme.ThemePreset
@@ -26,14 +27,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
-/** Settings > Appearance: the rainbow slider picks a custom hue, the chip returns to the colorful default. */
+/** Settings > Appearance: the hue slider picks a custom accent, the chips return to rainbow or colorful. */
 class AccentPickerTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun sliderSwitchesToCustomAndColorfulChipRestoresTheDefault() {
-        var mode by mutableStateOf(AccentMode.COLORFUL)
+    fun sliderSwitchesToCustomAndTheChipsRestoreRainbowAndColorful() {
+        var mode by mutableStateOf(DEFAULT_ACCENT_MODE)
         var hue by mutableIntStateOf(DEFAULT_ACCENT_HUE)
         composeRule.setContent {
             HermesControlTheme(
@@ -46,6 +47,7 @@ class AccentPickerTest {
                     AccentPicker(
                         accentMode = mode,
                         accentHue = hue,
+                        onRainbowSelected = { mode = AccentMode.RAINBOW },
                         onColorfulSelected = { mode = AccentMode.COLORFUL },
                         onHueChange = {
                             mode = AccentMode.CUSTOM
@@ -56,18 +58,21 @@ class AccentPickerTest {
             }
         }
 
-        composeRule.onNodeWithTag("accent_colorful").assertIsSelected()
+        assertEquals("rainbow is the default", AccentMode.RAINBOW, mode)
+        composeRule.onNodeWithTag("accent_rainbow").assertIsSelected()
+        composeRule.onNodeWithTag("accent_colorful").assertIsNotSelected()
         composeRule
             .onNodeWithTag("accent_hue_slider")
             .assertIsDisplayed()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Hue 210 degrees"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Hue 275 degrees"))
 
         // TalkBack and keyboards drive the slider through its setProgress action.
         composeRule.onNodeWithTag("accent_hue_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(48f) }
         composeRule.waitForIdle()
         assertEquals(AccentMode.CUSTOM, mode)
         assertEquals(48, hue)
+        composeRule.onNodeWithTag("accent_rainbow").assertIsNotSelected()
         composeRule.onNodeWithTag("accent_colorful").assertIsNotSelected()
         composeRule.onNodeWithTag("accent_preview").assertIsDisplayed()
         composeRule
@@ -79,5 +84,13 @@ class AccentPickerTest {
         assertEquals(AccentMode.COLORFUL, mode)
         assertEquals("the custom hue is kept", 48, hue)
         composeRule.onNodeWithTag("accent_colorful").assertIsSelected()
+        composeRule.onNodeWithTag("accent_rainbow").assertIsNotSelected()
+
+        composeRule.onNodeWithTag("accent_rainbow").performClick()
+        composeRule.waitForIdle()
+        assertEquals(AccentMode.RAINBOW, mode)
+        assertEquals("the custom hue is kept", 48, hue)
+        composeRule.onNodeWithTag("accent_rainbow").assertIsSelected()
+        composeRule.onNodeWithTag("accent_colorful").assertIsNotSelected()
     }
 }

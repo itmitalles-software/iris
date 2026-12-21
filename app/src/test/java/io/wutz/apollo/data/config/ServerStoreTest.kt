@@ -3,6 +3,7 @@ package io.wutz.apollo.data.config
 import androidx.datastore.core.DataStore
 import io.wutz.apollo.theme.AccentMode
 import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
+import io.wutz.apollo.theme.DEFAULT_ACCENT_MODE
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -41,9 +42,9 @@ class ServerStoreTest {
     }
 
     @Test
-    fun accentDefaultsToColorfulAndSurvivesTheJsonRoundTrip() =
+    fun accentDefaultsToRainbowAndSurvivesTheJsonRoundTrip() =
         runBlocking {
-            assertEquals(AccentMode.COLORFUL, ServerStoreState().accentMode)
+            assertEquals(DEFAULT_ACCENT_MODE, ServerStoreState().accentMode)
             assertEquals(DEFAULT_ACCENT_HUE, ServerStoreState().accentHue)
 
             val custom = ServerStoreState(accentMode = AccentMode.CUSTOM, accentHue = 48)
@@ -61,7 +62,7 @@ class ServerStoreTest {
             val state = ServerStoreSerializer.readFrom(java.io.ByteArrayInputStream(old.toByteArray()))
             assertEquals(io.wutz.apollo.theme.ThemePreference.LIGHT, state.themePreference)
             assertEquals(1.15f, state.chatFontScale)
-            assertEquals(AccentMode.COLORFUL, state.accentMode)
+            assertEquals(DEFAULT_ACCENT_MODE, state.accentMode)
             assertEquals(DEFAULT_ACCENT_HUE, state.accentHue)
         }
 

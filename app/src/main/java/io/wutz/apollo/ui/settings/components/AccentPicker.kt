@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,18 +44,20 @@ import io.wutz.apollo.theme.LocalIrisAccent
 import io.wutz.apollo.theme.hueRainbow
 import io.wutz.apollo.theme.hueSwatch
 import io.wutz.apollo.theme.irisPreviewScheme
+import io.wutz.apollo.theme.rainbowStops
 import kotlin.math.roundToInt
 
 /**
- * Iris accent choice (Settings > Appearance): the colorful default as a chip and a
- * rainbow hue slider for one custom accent. Moving the slider switches to the custom
- * accent; the chip returns to the colorful default and keeps the stored hue.
+ * Iris accent choice (Settings > Appearance): the rainbow default and the colorful mode as
+ * chips, and a rainbow hue slider for one custom accent. Moving the slider switches to the
+ * custom accent; the chips return to their mode and keep the stored hue.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AccentPicker(
     accentMode: AccentMode,
     accentHue: Int,
+    onRainbowSelected: () -> Unit,
     onColorfulSelected: () -> Unit,
     onHueChange: (Int) -> Unit,
 ) {
@@ -67,13 +71,22 @@ internal fun AccentPicker(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(modifier = Modifier.height(8.dp))
-    FilterChip(
-        selected = accentMode == AccentMode.COLORFUL,
-        onClick = onColorfulSelected,
-        label = { Text(stringResource(R.string.accent_colorful)) },
-        leadingIcon = { ColorfulDots() },
-        modifier = Modifier.testTag("accent_colorful"),
-    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = accentMode == AccentMode.RAINBOW,
+            onClick = onRainbowSelected,
+            label = { Text(stringResource(R.string.accent_rainbow)) },
+            leadingIcon = { RainbowSwatch() },
+            modifier = Modifier.testTag("accent_rainbow"),
+        )
+        FilterChip(
+            selected = accentMode == AccentMode.COLORFUL,
+            onClick = onColorfulSelected,
+            label = { Text(stringResource(R.string.accent_colorful)) },
+            leadingIcon = { ColorfulDots() },
+            modifier = Modifier.testTag("accent_colorful"),
+        )
+    }
 
     // The drag stays local so the store and the whole app recolor once, when the gesture ends.
     var sliderHue by remember(accentHue) { mutableFloatStateOf(accentHue.toFloat()) }
@@ -107,6 +120,16 @@ internal fun AccentPicker(
     if (accentMode == AccentMode.CUSTOM || dragging) {
         AccentPreview(hue = shownHue)
     }
+}
+
+@Composable
+private fun RainbowSwatch() {
+    Box(
+        modifier =
+            Modifier
+                .size(width = 24.dp, height = 8.dp)
+                .background(Brush.horizontalGradient(rainbowStops()), RoundedCornerShape(4.dp)),
+    )
 }
 
 @Composable

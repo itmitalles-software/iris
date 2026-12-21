@@ -58,7 +58,7 @@ fun HermesControlTheme(
     useDynamicColors: Boolean = false,
     themePreset: ThemePreset = ThemePreset.APOLLO,
     chatFontScale: Float = LocalChatFontScale.current,
-    accentMode: AccentMode = AccentMode.COLORFUL,
+    accentMode: AccentMode = DEFAULT_ACCENT_MODE,
     accentHue: Int = DEFAULT_ACCENT_HUE,
     content: @Composable () -> Unit,
 ) {
@@ -82,8 +82,9 @@ fun HermesControlTheme(
                 dynamicLightColorScheme(context)
             }
         } else if (irisAccent != null) {
-            // Colorful: everything outside an AccentScope uses the first accent (cyan).
-            val baseHue = if (accentMode == AccentMode.CUSTOM) irisAccent.hue else colorfulAccentHue(0)
+            // Rainbow and colorful share the purple base (also everything outside an AccentScope,
+            // e.g. the IRIS wordmark); only a custom accent replaces it.
+            val baseHue = if (accentMode == AccentMode.CUSTOM) irisAccent.hue else DEFAULT_ACCENT_HUE
             irisScheme(baseHue, darkTheme)
         } else {
             resolveColorScheme(themePreset, darkTheme)

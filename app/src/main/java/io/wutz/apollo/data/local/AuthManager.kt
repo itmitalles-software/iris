@@ -23,6 +23,7 @@ import io.wutz.apollo.data.remote.ServerHeaders
 import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.theme.AccentMode
 import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
+import io.wutz.apollo.theme.DEFAULT_ACCENT_MODE
 import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.theme.ThemePreset
 import io.wutz.apollo.theme.normalizeHue
@@ -84,7 +85,7 @@ object AuthManager {
     private val _themePresetFlow = MutableStateFlow<ThemePreset>(ThemePreset.APOLLO)
     val themePresetFlow: StateFlow<ThemePreset> = _themePresetFlow.asStateFlow()
 
-    private val _accentModeFlow = MutableStateFlow(AccentMode.COLORFUL)
+    private val _accentModeFlow = MutableStateFlow(DEFAULT_ACCENT_MODE)
     val accentModeFlow: StateFlow<AccentMode> = _accentModeFlow.asStateFlow()
 
     private val _accentHueFlow = MutableStateFlow(DEFAULT_ACCENT_HUE)
@@ -819,7 +820,7 @@ object AuthManager {
 
     fun getAccentMode(): AccentMode = serverStore.getLatestState().accentMode
 
-    /** Custom accent hue (0..359); kept while the colorful accent is active. */
+    /** Custom accent hue (0..359); kept while the rainbow or colorful accent is active. */
     fun getAccentHue(): Int = normalizeHue(serverStore.getLatestState().accentHue)
 
     /** Stores the accent mode and the custom hue together (one store write). */

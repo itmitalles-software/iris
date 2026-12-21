@@ -3,6 +3,7 @@ package io.wutz.apollo.theme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import io.wutz.apollo.theme.presets.IrisTheme
+import io.wutz.apollo.theme.presets.irisNeutralPalette
 import io.wutz.apollo.theme.presets.irisPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -12,8 +13,8 @@ import java.lang.reflect.Modifier
 
 /**
  * The Iris accent system (owner request 2026-12-21): every generated palette, custom
- * hues and the five colorful accents, keeps the same contrast contract as the shipped
- * presets, and light mode stays pure white.
+ * hues, the five colorful accents and the grey one, keeps the same contrast contract as
+ * the shipped presets, the rainbow reads with its dark content, and light mode stays pure white.
  */
 class ThemeAccentPaletteTest {
     private val sweep = (0 until 360 step 5).toList()
@@ -38,7 +39,7 @@ class ThemeAccentPaletteTest {
 
     @Test
     fun colorfulAccentsHaveAccessibleFillsAndInks() {
-        assertEquals(listOf(187, 48, 275, 140, 28), ColorfulAccentHues)
+        assertEquals(listOf(180, 60, 275, 120, 30), ColorfulAccentHues)
         forEachScheme(ColorfulAccentHues) { hue, dark, c ->
             // Fill + its content color, ink on the page (white in light, black in dark).
             check(
@@ -118,11 +119,71 @@ class ThemeAccentPaletteTest {
     }
 
     @Test
-    fun registryIrisIsTheFirstColorfulAccentAndPalettesAreCached() {
-        assertSame(IrisTheme, irisPalette(ColorfulAccentHues.first()))
+    fun theDefaultAccentIsTheRainbowOnPurple() {
+        assertEquals(AccentMode.RAINBOW, DEFAULT_ACCENT_MODE)
+        assertEquals(275, DEFAULT_ACCENT_HUE)
+        assertTrue("purple is one of the colorful accents", DEFAULT_ACCENT_HUE in ColorfulAccentHues)
+    }
+
+    @Test
+    fun registryIrisIsThePurpleBaseAndPalettesAreCached() {
+        assertSame(IrisTheme, irisPalette(DEFAULT_ACCENT_HUE))
         assertSame(irisPalette(10), irisPalette(370))
         assertSame(irisPalette(350), irisPalette(-10))
         assertEquals(0, colorfulAccentHue(5).let { ColorfulAccentHues.indexOf(it) })
+        assertSame(irisNeutralPalette(), irisNeutralPalette())
+    }
+
+    @Test
+    fun neutralAccentIsGreyAndMeetsTheContractInBothModes() {
+        listOf(false, true).forEach { dark ->
+            val c = requireNotNull(irisNeutralPalette().schemeFor(dark))
+            listOf(
+                "primary" to c.primary,
+                "onPrimary" to c.onPrimary,
+                "primaryContainer" to c.primaryContainer,
+                "onPrimaryContainer" to c.onPrimaryContainer,
+                "secondary" to c.secondary,
+                "onSecondary" to c.onSecondary,
+                "secondaryContainer" to c.secondaryContainer,
+                "onSecondaryContainer" to c.onSecondaryContainer,
+                "tertiary" to c.tertiary,
+                "tertiaryContainer" to c.tertiaryContainer,
+                "inversePrimary" to c.inversePrimary,
+                "primaryFixed" to c.primaryFixed,
+                "onPrimaryFixed" to c.onPrimaryFixed,
+            ).forEach { (role, color) ->
+                assertTrue(
+                    "neutral dark=$dark $role must be grey",
+                    color.red == color.green && color.green == color.blue,
+                )
+            }
+            textContrastPairs(c).forEach { (name, pair) -> check(-1, dark, name, pair, 4.5f) }
+            componentGraphicPairs(c).forEach { (name, pair) -> check(-1, dark, name, pair, 3f) }
+            componentTextPairs(c).forEach { (name, pair) -> check(-1, dark, name, pair, 4.5f) }
+            check(-1, dark, "inversePrimary/inverseSurface", c.inversePrimary to c.inverseSurface, 4.5f)
+        }
+    }
+
+    @Test
+    fun rainbowIsSevenVividSpectrumStopsThatReadWithTheDarkContent() {
+        val rainbow = rainbowAccent()
+        val stops = rainbow.stops
+        assertEquals(7, stops.size)
+        assertEquals("every stop is its own color", 7, stops.toSet().size)
+        stops.forEachIndexed { i, stop ->
+            val ratio = contrastRatio(rainbow.onFill, stop)
+            assertTrue("rainbow stop $i has $ratio with its content color, expected >= 4.5", ratio >= 4.5f)
+            val chroma = maxOf(stop.red, stop.green, stop.blue) - minOf(stop.red, stop.green, stop.blue)
+            assertTrue("rainbow stop $i must stay vivid, chroma $chroma", chroma >= 0.5f)
+        }
+        val (red, yellow, green, cyan) = listOf(stops[0], stops[2], stops[3], stops[4])
+        assertTrue("red", red.red > 0.9f && red.green < 0.3f && red.blue < 0.3f)
+        assertTrue("a real yellow, not gold", yellow.red > 0.9f && yellow.green > 0.9f && yellow.blue < 0.2f)
+        assertTrue("a bright green", green.green > 0.9f && green.red < 0.5f && green.blue < 0.5f)
+        assertTrue("cyan", cyan.green > 0.9f && cyan.blue > 0.9f && cyan.red < 0.2f)
+        assertTrue("blue", stops[5].blue > 0.9f && stops[5].red < 0.5f)
+        assertTrue("violet", stops[6].blue > 0.9f && stops[6].red > stops[6].green)
     }
 
     private fun forEachScheme(

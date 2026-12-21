@@ -3,12 +3,13 @@ package io.wutz.apollo.theme.presets
 import androidx.compose.ui.graphics.Color
 import io.wutz.apollo.theme.AccentNeutrals
 import io.wutz.apollo.theme.AccentRoles
-import io.wutz.apollo.theme.ColorfulAccentHues
+import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
 import io.wutz.apollo.theme.HermesStatusColors
 import io.wutz.apollo.theme.PaletteColors
 import io.wutz.apollo.theme.ThemePalette
 import io.wutz.apollo.theme.accentRoles
 import io.wutz.apollo.theme.buildTheme
+import io.wutz.apollo.theme.greyed
 import io.wutz.apollo.theme.normalizeHue
 import java.util.concurrent.ConcurrentHashMap
 
@@ -22,8 +23,9 @@ import java.util.concurrent.ConcurrentHashMap
 // - Light: white page, bars, panels and sheets (owner request 2026-12-21);
 //   separation comes from neutral hairlines (outlineVariant). Only the
 //   highest container tier and surfaceVariant keep a faint neutral grey.
-// The accent is "colorful" by default (cyan, yellow, purple, green and
-// orange spread over the screens, IrisAccents.kt) or one custom hue.
+// The accent is purple with a rainbow highlight by default, colorful (cyan,
+// yellow, purple, green and orange spread over the screens, Chat grey) or
+// one custom hue (IrisAccents.kt).
 // Every text/surface pair is >= 4.5:1, enforced by ThemePaletteTest
 // and ThemeAccentPaletteTest.
 // ---------------------------------------------------------------------
@@ -188,5 +190,18 @@ fun irisPalette(hue: Int): ThemePalette =
         )
     }
 
-/** The registry entry: Iris in its default state, the first colorful accent (cyan). */
-val IrisTheme: ThemePalette = irisPalette(ColorfulAccentHues.first())
+/** HSV hue whose roles are turned grey for the neutral accent: green, whose vivid fill becomes a calm light grey. */
+private const val NEUTRAL_SOURCE_HUE = 120
+
+private val irisNeutral: ThemePalette by lazy {
+    buildTheme(
+        dark = irisDark(accentRoles(NEUTRAL_SOURCE_HUE, dark = true, neutrals = IrisDarkNeutrals).greyed()),
+        light = irisLight(accentRoles(NEUTRAL_SOURCE_HUE, dark = false, neutrals = IrisLightNeutrals).greyed()),
+    )
+}
+
+/** The Iris palette (both modes) with a grey accent, for the neutral slot. */
+fun irisNeutralPalette(): ThemePalette = irisNeutral
+
+/** The registry entry: Iris in its default state, the purple base accent. */
+val IrisTheme: ThemePalette = irisPalette(DEFAULT_ACCENT_HUE)

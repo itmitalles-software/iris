@@ -18,6 +18,7 @@ import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.theme.AccentMode
 import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
+import io.wutz.apollo.theme.DEFAULT_ACCENT_MODE
 import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.theme.ThemePreset
 import io.wutz.apollo.ui.common.UiText
@@ -72,9 +73,9 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun accentDefaultsToColorfulAndTheSliderSwitchesToCustom() {
+    fun accentDefaultsToRainbowAndTheSliderSwitchesToCustom() {
         val viewModel = createViewModel()
-        assertEquals(AccentMode.COLORFUL, viewModel.uiState.value.accentMode)
+        assertEquals(DEFAULT_ACCENT_MODE, viewModel.uiState.value.accentMode)
         assertEquals(DEFAULT_ACCENT_HUE, viewModel.uiState.value.accentHue)
 
         viewModel.onAccentHueChange(48)
@@ -86,15 +87,20 @@ class SettingsViewModelTest {
         assertEquals(AccentMode.COLORFUL, viewModel.uiState.value.accentMode)
         assertEquals("the custom hue is kept", 48, viewModel.uiState.value.accentHue)
         verify(exactly = 1) { AuthManager.setAccent(AccentMode.COLORFUL, 48) }
+
+        viewModel.onRainbowAccentSelected()
+        assertEquals(AccentMode.RAINBOW, viewModel.uiState.value.accentMode)
+        assertEquals("the custom hue is kept", 48, viewModel.uiState.value.accentHue)
+        verify(exactly = 1) { AuthManager.setAccent(AccentMode.RAINBOW, 48) }
     }
 
     @Test
     fun storedCustomAccentLoads() {
         every { AuthManager.getAccentMode() } returns AccentMode.CUSTOM
-        every { AuthManager.getAccentHue() } returns 275
+        every { AuthManager.getAccentHue() } returns 140
         val viewModel = createViewModel()
         assertEquals(AccentMode.CUSTOM, viewModel.uiState.value.accentMode)
-        assertEquals(275, viewModel.uiState.value.accentHue)
+        assertEquals(140, viewModel.uiState.value.accentHue)
     }
 
     @Before
@@ -142,7 +148,7 @@ class SettingsViewModelTest {
         every { AuthManager.setThemePreference(any()) } returns Unit
         every { AuthManager.setUseDynamicColors(any()) } returns Unit
         every { AuthManager.setThemePreset(any()) } returns Unit
-        every { AuthManager.getAccentMode() } returns AccentMode.COLORFUL
+        every { AuthManager.getAccentMode() } returns DEFAULT_ACCENT_MODE
         every { AuthManager.getAccentHue() } returns DEFAULT_ACCENT_HUE
         every { AuthManager.setAccent(any(), any()) } returns Unit
         every { AuthManager.setTypingEffectEnabled(any()) } returns Unit
