@@ -470,8 +470,9 @@ Tracked exceptions (each is a candidate for a step in REFACTORING.md; do not ext
 
 Known cycles between sub-packages (tracked, do not widen):
 
-- `data.local <-> data.remote`: `AuthManager` imports `CookieManager`, `CleartextPolicy`,
-  `ServerEndpoint`, `ServerHeaders`, and seven `remote` classes import `AuthManager`.
+- `data.local <-> data.remote`: `AuthManager` imports `CookieManager`, and seven `remote` classes import
+  `AuthManager`. The endpoint and header value types (`ServerEndpoint`, `CleartextPolicy`, `ServerHeaders`,
+  `CustomHeaders`, `ScopedServerHeaders`) live in `data/config`.
 - `data.model`/`data.remote` <-> `data.ws`: two DTO files import `toAny`, `ClientCertificates` and
   `PasswordLoginClient` import `ws` types, while `data.ws` imports `data.remote` (20 imports).
 - `ui.chat <-> ui.settings`: `ChatScreen` and `ChatAppUpdateSection` use settings ViewModels,

@@ -599,7 +599,7 @@ internal class WsTransport(
                 if (!isCurrentGeneration(generation)) return@launch
                 val url = AuthManager.wsUrl()
                 val safeUrl =
-                    io.wutz.apollo.data.remote.ServerEndpoint
+                    io.wutz.apollo.data.config.ServerEndpoint
                         .redactWebSocketUrlForLog(url)
                 if (BuildConfig.DEBUG) Log.d(TAG, "Connecting to $safeUrl")
 
