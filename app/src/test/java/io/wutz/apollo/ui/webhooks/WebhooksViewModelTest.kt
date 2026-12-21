@@ -13,13 +13,10 @@ import io.wutz.apollo.data.model.WebhooksResponse
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.remote.mapHttpError
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.toUiText
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -27,19 +24,21 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WebhooksViewModelTest {
-    private val dispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val dispatcher = mainDispatcherRule.dispatcher
     private val api = mockk<HermesApiService>()
     private val subscription =
         WebhookSubscription(name = "deploys", events = listOf("push"), url = "https://hooks/deploys")
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(dispatcher)
         mockkObject(ApiClient, AuthManager)
         every { ApiClient.hermesApi } returns api
         every { AuthManager.currentDataScope() } returns null
@@ -51,7 +50,6 @@ class WebhooksViewModelTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
         unmockkAll()
     }
 
