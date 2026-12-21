@@ -23,6 +23,7 @@ import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.remote.ServerEndpoint
 import io.wutz.apollo.data.remote.await
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
+import io.wutz.apollo.testutil.drainViewModelScope
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +72,9 @@ class AuthLoginViewModelTest {
     @After
     fun teardown() {
         viewModel.clearConnectionState()
+        // The view model runs on the real Dispatchers.IO. Let its in-flight work end before Main is reset, or the
+        // result resumes on an unset Main and fails an unrelated test later in the same JVM (#60).
+        viewModel.drainViewModelScope()
         Dispatchers.resetMain()
         unmockkAll()
     }

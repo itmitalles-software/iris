@@ -236,6 +236,17 @@ jobs:
           path: app/build/reports/tests/
           retention-days: 7
 
+      # Per-class start timestamps and durations: the only way to see which class ran right
+      # before a victim of a cross-class leak (UncaughtExceptionsBeforeTest) in the same fork.
+      - name: Upload unit-test result XML
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-xml
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
