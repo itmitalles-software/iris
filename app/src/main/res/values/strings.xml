@@ -1914,6 +1914,13 @@
 
     <!-- Kanban task detail -->
     <string name="kanban_specify_task">Specify task</string>
+    <string name="kanban_decompose_task">Decompose into subtasks</string>
+    <string name="kanban_decompose_confirm_title">Decompose this task?</string>
+    <string name="kanban_decompose_confirm_message">Hermes asks its helper model to split this task into subtasks and assign them to your profiles. This creates new tasks on the board and can take a few minutes.</string>
+    <string name="kanban_decompose_confirm_action">Decompose</string>
+    <string name="kanban_decompose_progress">Decomposing the task… this can take a few minutes.</string>
+    <string name="kanban_notifications_title">Notifications</string>
+    <string name="kanban_notifications_hint">Get updates about this task in a messenger home channel.</string>
     <string name="kanban_add_parent">Add parent</string>
     <string name="kanban_parent_id">Parent task ID</string>
     <string name="kanban_run_details">Run details</string>
@@ -2460,6 +2467,13 @@
     <string name="kanban_msg_run_not_terminated">Run was not terminated</string>
     <string name="kanban_msg_task_specified">Task specified</string>
     <string name="kanban_msg_specification_failed">Specification failed</string>
+    <string name="kanban_msg_decompose_failed">Decomposition failed</string>
+    <string name="kanban_msg_task_decomposed_single">The task was refined, not split</string>
+    <plurals name="kanban_msg_task_decomposed">
+        <item quantity="one">Split into %1$d subtask</item>
+        <item quantity="other">Split into %1$d subtasks</item>
+    </plurals>
+    <string name="kanban_msg_home_channel_failed">Could not change the notification: %1$s</string>
     <string name="kanban_msg_parent_link_not_created">Parent link was not created</string>
     <string name="kanban_msg_parent_linked_gated">Linked; task gated by parent</string>
     <string name="kanban_msg_parent_linked">Parent linked</string>

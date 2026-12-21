@@ -9,6 +9,16 @@ other change. The entries below keep the names used at the time.
 
 ### New
 
+- Kanban: a task in **triage** can be **decomposed into subtasks** from its
+  detail screen (`POST /tasks/{id}/decompose`). Iris asks for confirmation first
+  because the server creates child tasks, shows progress while the helper model
+  works (up to a few minutes, with a matching read timeout and no automatic
+  retry), reports a refusal in the server's words and reloads the task so the
+  new subtasks appear.
+- Kanban: a task's detail shows a **Notifications** card with one switch per
+  messenger that has a home channel, to subscribe the task to or unsubscribe it
+  from that channel. A refused change flips the switch back and says why; the
+  card is hidden when the server has no home channel or does not know the route.
 - History can list the conversations of **all profiles** (#39): an "All profiles"
   filter (shown when the server has more than one profile; the choice is kept)
   tags every row with its profile. Opening a row of another profile switches to

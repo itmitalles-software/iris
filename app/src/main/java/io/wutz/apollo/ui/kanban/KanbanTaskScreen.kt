@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -50,11 +51,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,12 +69,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -81,6 +90,7 @@ import io.wutz.apollo.KanbanTaskDetailKey
 import io.wutz.apollo.NavigationController
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.KanbanAttachment
+import io.wutz.apollo.data.model.KanbanHomeChannel
 import io.wutz.apollo.data.model.KanbanProfile
 import io.wutz.apollo.data.model.KanbanTaskFull
 import io.wutz.apollo.data.model.ModelProvider
@@ -235,8 +245,15 @@ fun KanbanTaskScreen(
                                     viewModel.reclaim(boardSlug, taskId)
                                 },
                                 isSpecifying = state.isSpecifying,
+                                isDecomposing = state.isDecomposing,
+                                homeChannels = state.homeChannels,
+                                homeChannelBusy = state.homeChannelBusy,
                                 isLinking = state.isLinking,
                                 onSpecify = { viewModel.specifyTask(boardSlug, taskId) },
+                                onDecompose = { viewModel.decomposeTask(boardSlug, taskId) },
+                                onToggleHomeChannel = { platform, subscribed ->
+                                    viewModel.setHomeChannelSubscribed(boardSlug, taskId, platform, subscribed)
+                                },
                                 onAddParent = { viewModel.createParentLink(boardSlug, taskId, it) },
                             )
                         }
@@ -381,7 +398,7 @@ fun KanbanTaskScreen(
 }
 
 @Composable
-private fun TaskOverviewTab(
+internal fun TaskOverviewTab(
     task: KanbanTaskFull,
     links: TaskLinks,
     profiles: List<KanbanProfile>,
@@ -396,11 +413,29 @@ private fun TaskOverviewTab(
     onSaveDescription: (String) -> Unit,
     onReclaim: () -> Unit,
     isSpecifying: Boolean,
+    isDecomposing: Boolean,
+    homeChannels: List<KanbanHomeChannel>,
+    homeChannelBusy: Set<String>,
     isLinking: Boolean,
     onSpecify: () -> Unit,
+    onDecompose: () -> Unit,
+    onToggleHomeChannel: (platform: String, subscribed: Boolean) -> Unit,
     onAddParent: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showDecomposeConfirm by rememberSaveable { mutableStateOf(false) }
+    if (showDecomposeConfirm) {
+        ConfirmDialog(
+            title = stringResource(R.string.kanban_decompose_confirm_title),
+            message = stringResource(R.string.kanban_decompose_confirm_message),
+            confirmText = stringResource(R.string.kanban_decompose_confirm_action),
+            onConfirm = {
+                showDecomposeConfirm = false
+                onDecompose()
+            },
+            onDismiss = { showDecomposeConfirm = false },
+        )
+    }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -428,13 +463,32 @@ private fun TaskOverviewTab(
                 onNavigateToTask = onNavigateToTask,
             )
 
+            if (homeChannels.isNotEmpty()) {
+                TaskNotificationsCard(
+                    channels = homeChannels,
+                    busy = homeChannelBusy,
+                    onToggle = onToggleHomeChannel,
+                )
+            }
+
             // Effort Estimation Section
             if (task.status == "triage") {
                 OutlinedButton(
                     onClick = onSpecify,
-                    enabled = !isSpecifying,
+                    enabled = !isSpecifying && !isDecomposing,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 ) { Text(stringResource(R.string.kanban_specify_task)) }
+                OutlinedButton(
+                    onClick = { showDecomposeConfirm = true },
+                    enabled = !isSpecifying && !isDecomposing,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .heightIn(min = 48.dp)
+                            .testTag("kanban_decompose_button"),
+                ) { Text(stringResource(R.string.kanban_decompose_task)) }
+                if (isDecomposing) TaskDecomposeProgress()
             }
             TaskEstimateCard(estimate = estimate, isEstimating = isEstimating, onEstimate = onEstimate)
 
@@ -448,6 +502,93 @@ private fun TaskOverviewTab(
         }
     }
 }
+
+/** The decomposer is a model call that can take minutes; say so and keep the screen readable meanwhile. */
+@Composable
+private fun TaskDecomposeProgress() {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .testTag("kanban_decompose_progress")
+                .semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Text(
+            text = stringResource(R.string.kanban_decompose_progress),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** One switch per platform with a home channel: whether this task messages it (issue #40). */
+@Composable
+internal fun TaskNotificationsCard(
+    channels: List<KanbanHomeChannel>,
+    busy: Set<String>,
+    onToggle: (platform: String, subscribed: Boolean) -> Unit,
+) {
+    Card(
+        shape = RoundedCornerShape(8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .testTag("kanban_notifications_card"),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = stringResource(R.string.kanban_notifications_title),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = stringResource(R.string.kanban_notifications_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            channels.forEach { channel ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("kanban_home_channel_${channel.platform}")
+                            .toggleable(
+                                value = channel.subscribed,
+                                enabled = channel.platform !in busy,
+                                role = Role.Switch,
+                                onValueChange = { onToggle(channel.platform, it) },
+                            ),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = homeChannelPlatformLabel(channel.platform),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        if (channel.name.isNotBlank()) {
+                            Text(
+                                text = channel.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Switch(checked = channel.subscribed, onCheckedChange = null, enabled = channel.platform !in busy)
+                }
+            }
+        }
+    }
+}
+
+/** `telegram` → "Telegram"; the server names platforms in lower case with underscores. */
+internal fun homeChannelPlatformLabel(platform: String): String =
+    platform.replace('_', ' ').replaceFirstChar { it.uppercase() }
 
 @Composable
 private fun TaskDiagnosticsSection(

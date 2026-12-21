@@ -12,6 +12,8 @@ import io.wutz.apollo.data.model.CreateBoardBody
 import io.wutz.apollo.data.model.CreateBoardResponse
 import io.wutz.apollo.data.model.CreateTaskBody
 import io.wutz.apollo.data.model.CreateTaskResponse
+import io.wutz.apollo.data.model.DecomposeTaskBody
+import io.wutz.apollo.data.model.DecomposeTaskResponse
 import io.wutz.apollo.data.model.DeleteAttachmentResponse
 import io.wutz.apollo.data.model.DeleteBoardResponse
 import io.wutz.apollo.data.model.DispatchResult
@@ -19,6 +21,7 @@ import io.wutz.apollo.data.model.ExportBoardBody
 import io.wutz.apollo.data.model.ImportBoardBody
 import io.wutz.apollo.data.model.KanbanBoardResponse
 import io.wutz.apollo.data.model.KanbanBoardsResponse
+import io.wutz.apollo.data.model.KanbanHomeChannelsResponse
 import io.wutz.apollo.data.model.KanbanProfilesResponse
 import io.wutz.apollo.data.model.KanbanProjectsResponse
 import io.wutz.apollo.data.model.KanbanRunInspection
@@ -234,6 +237,35 @@ interface KanbanApiService {
         @Query("board") board: String? = null,
         @Body body: SpecifyTaskBody = SpecifyTaskBody(),
     ): Response<SpecifyTaskResponse>
+
+    // The decomposer is an auxiliary-model call (the server allows it up to 180 s), so callers use a service with
+    // a long read timeout (ApiClient.longRunningService) and never repeat it.
+    @POST("api/plugins/kanban/tasks/{id}/decompose")
+    suspend fun decomposeTask(
+        @Path("id") taskId: String,
+        @Query("board") board: String? = null,
+        @Body body: DecomposeTaskBody = DecomposeTaskBody(),
+    ): Response<DecomposeTaskResponse>
+
+    @GET("api/plugins/kanban/home-channels")
+    suspend fun getHomeChannels(
+        @Query("task_id") taskId: String? = null,
+        @Query("board") board: String? = null,
+    ): Response<KanbanHomeChannelsResponse>
+
+    @POST("api/plugins/kanban/tasks/{id}/home-subscribe/{platform}")
+    suspend fun subscribeHomeChannel(
+        @Path("id") taskId: String,
+        @Path("platform") platform: String,
+        @Query("board") board: String? = null,
+    ): Response<Unit>
+
+    @DELETE("api/plugins/kanban/tasks/{id}/home-subscribe/{platform}")
+    suspend fun unsubscribeHomeChannel(
+        @Path("id") taskId: String,
+        @Path("platform") platform: String,
+        @Query("board") board: String? = null,
+    ): Response<Unit>
 
     @POST("api/plugins/kanban/links")
     suspend fun createTaskLink(
