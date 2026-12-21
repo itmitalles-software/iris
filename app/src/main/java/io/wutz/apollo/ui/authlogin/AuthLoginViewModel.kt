@@ -10,12 +10,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import io.wutz.apollo.R
+import io.wutz.apollo.data.config.CleartextPolicy
 import io.wutz.apollo.data.config.ConnectionProfile
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.CallbackPageText
 import io.wutz.apollo.data.remote.CertificateOrigin
-import io.wutz.apollo.data.remote.CleartextPolicy
 import io.wutz.apollo.data.remote.ClientCertificates
 import io.wutz.apollo.data.remote.CookieManager
 import io.wutz.apollo.data.remote.LoginCookieAttempt
@@ -25,7 +26,6 @@ import io.wutz.apollo.data.remote.NativePkce
 import io.wutz.apollo.data.remote.NativeTokenResult
 import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.remote.PasswordLoginClient
-import io.wutz.apollo.data.remote.ServerEndpoint
 import io.wutz.apollo.data.remote.WsTicketResult
 import io.wutz.apollo.data.remote.await
 import io.wutz.apollo.data.remote.isClientCertificateAuthenticationFailure

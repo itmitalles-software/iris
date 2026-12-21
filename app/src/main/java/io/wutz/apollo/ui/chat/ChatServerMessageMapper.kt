@@ -3,6 +3,8 @@ package io.wutz.apollo.ui.chat
 import io.wutz.apollo.data.model.Attachment
 import io.wutz.apollo.data.model.AttachmentSource
 import io.wutz.apollo.data.model.SessionMessage
+import io.wutz.apollo.data.model.mediaMimeForPath
+import io.wutz.apollo.data.model.mediaNameFromPath
 import io.wutz.apollo.notification.ReplyNotificationTarget
 import io.wutz.apollo.ui.chat.tool.ToolJson
 import kotlinx.serialization.json.JsonObject

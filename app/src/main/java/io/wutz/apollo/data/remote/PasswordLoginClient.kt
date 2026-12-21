@@ -1,5 +1,6 @@
 package io.wutz.apollo.data.remote
 
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.ws.WsTicketResponse
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers

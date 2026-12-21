@@ -19,6 +19,7 @@ import io.wutz.apollo.data.model.ProcessInfo
 import io.wutz.apollo.data.model.ProjectInfo
 import io.wutz.apollo.data.model.SessionCompressResponse
 import io.wutz.apollo.data.model.SessionTimelineEntry
+import io.wutz.apollo.data.model.TodoItem
 import io.wutz.apollo.data.model.UsageSnapshotResponse
 import io.wutz.apollo.data.model.launchCwd
 import io.wutz.apollo.data.model.parseContextBreakdown

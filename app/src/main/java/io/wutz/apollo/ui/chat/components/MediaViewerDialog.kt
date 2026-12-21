@@ -71,11 +71,11 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import io.wutz.apollo.R
+import io.wutz.apollo.data.model.MediaKind
+import io.wutz.apollo.data.model.classifyMedia
+import io.wutz.apollo.data.model.mediaNameFromPath
 import io.wutz.apollo.data.remote.MediaDataSourceProvider
 import io.wutz.apollo.theme.LocalHermesStatusColors
-import io.wutz.apollo.ui.chat.MediaKind
-import io.wutz.apollo.ui.chat.classifyMedia
-import io.wutz.apollo.ui.chat.mediaNameFromPath
 import kotlinx.coroutines.delay
 
 /**

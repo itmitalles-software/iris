@@ -1,7 +1,9 @@
 package io.wutz.apollo.ui.chat
 
 import io.wutz.apollo.R
+import io.wutz.apollo.data.model.TodoItem
 import io.wutz.apollo.data.model.deltaFrom
+import io.wutz.apollo.data.model.extractTodosFromMap
 import io.wutz.apollo.data.model.mergeWith
 import io.wutz.apollo.data.model.parseUsageSnapshot
 import io.wutz.apollo.data.remote.OkHttpProvider
@@ -1531,30 +1533,6 @@ sealed class ReducerEffect {
         val sessionId: String,
         val messageId: String,
     ) : ReducerEffect()
-}
-
-@Suppress("UNCHECKED_CAST")
-fun extractTodosFromMap(data: Map<String, Any?>?): List<TodoItem>? {
-    if (data == null) return null
-    val rawList =
-        (data["todos"] as? List<*>)
-            ?: ((data["args"] as? Map<String, Any?>)?.get("todos") as? List<*>)
-            ?: ((data["parameters"] as? Map<String, Any?>)?.get("todos") as? List<*>)
-            ?: ((data["result"] as? Map<String, Any?>)?.get("todos") as? List<*>)
-            ?: return null
-
-    // An explicit empty list clears the plan; a non-empty list without any valid item is ignored.
-    if (rawList.isEmpty()) return emptyList()
-    val items = mutableListOf<TodoItem>()
-    for (elem in rawList) {
-        val map = elem as? Map<String, Any?> ?: continue
-        val id = (map["id"] as? String) ?: continue
-        val content = (map["content"] as? String) ?: (map["text"] as? String) ?: ""
-        val status = (map["status"] as? String) ?: "pending"
-        val parent = (map["parent"] as? String)?.takeIf { it.isNotBlank() }
-        items.add(TodoItem(id = id, content = content, status = status, parent = parent))
-    }
-    return items.takeIf { it.isNotEmpty() }
 }
 
 fun extractTodosFromJson(content: String): List<TodoItem>? {

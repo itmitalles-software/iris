@@ -1,5 +1,6 @@
 package io.wutz.apollo.data.remote
 
+import io.wutz.apollo.data.config.ServerEndpoint
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

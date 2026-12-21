@@ -35,7 +35,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import io.wutz.apollo.R
-import io.wutz.apollo.ui.chat.mediaNameFromPath
+import io.wutz.apollo.data.model.mediaNameFromPath
 
 /**
  * Image surface of [MediaViewerDialog]: pinch-zoom + pan, downswipe-to-dismiss,

@@ -13,6 +13,7 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
 import io.wutz.apollo.R
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.SessionListResponse
 import io.wutz.apollo.data.remote.ApiClient
@@ -20,7 +21,6 @@ import io.wutz.apollo.data.remote.CertificateBindings
 import io.wutz.apollo.data.remote.ClientCertificates
 import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.remote.OkHttpProvider
-import io.wutz.apollo.data.remote.ServerEndpoint
 import io.wutz.apollo.data.remote.await
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.testutil.MainDispatcherRule
