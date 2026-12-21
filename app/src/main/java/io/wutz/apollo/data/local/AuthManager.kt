@@ -21,8 +21,12 @@ import io.wutz.apollo.data.remote.CookieManager
 import io.wutz.apollo.data.remote.ServerEndpoint
 import io.wutz.apollo.data.remote.ServerHeaders
 import io.wutz.apollo.data.session.ActiveSessionHolder
+import io.wutz.apollo.theme.AccentMode
+import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
+import io.wutz.apollo.theme.DEFAULT_ACCENT_MODE
 import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.theme.ThemePreset
+import io.wutz.apollo.theme.normalizeHue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -81,6 +85,12 @@ object AuthManager {
 
     private val _themePresetFlow = MutableStateFlow<ThemePreset>(ThemePreset.APOLLO)
     val themePresetFlow: StateFlow<ThemePreset> = _themePresetFlow.asStateFlow()
+
+    private val _accentModeFlow = MutableStateFlow(DEFAULT_ACCENT_MODE)
+    val accentModeFlow: StateFlow<AccentMode> = _accentModeFlow.asStateFlow()
+
+    private val _accentHueFlow = MutableStateFlow(DEFAULT_ACCENT_HUE)
+    val accentHueFlow: StateFlow<Int> = _accentHueFlow.asStateFlow()
 
     private val _chatFontScaleFlow = MutableStateFlow<Float>(1.0f)
     val chatFontScaleFlow: StateFlow<Float> = _chatFontScaleFlow.asStateFlow()
@@ -255,12 +265,16 @@ object AuthManager {
                         _themePreferenceFlow.value = state.themePreference
                         _useDynamicColorsFlow.value = state.useDynamicColors
                         _themePresetFlow.value = state.themePreset
+                        _accentModeFlow.value = state.accentMode
+                        _accentHueFlow.value = normalizeHue(state.accentHue)
                         _chatFontScaleFlow.value = state.chatFontScale
                         scope.launch {
                             store.stateFlow.collect { latest ->
                                 _themePreferenceFlow.value = latest.themePreference
                                 _useDynamicColorsFlow.value = latest.useDynamicColors
                                 _themePresetFlow.value = latest.themePreset
+                                _accentModeFlow.value = latest.accentMode
+                                _accentHueFlow.value = normalizeHue(latest.accentHue)
                                 _chatFontScaleFlow.value = latest.chatFontScale
                                 syncCookieStoreForProfile(latest.selectedProfileId)
                             }
@@ -820,6 +834,19 @@ object AuthManager {
 
     fun setThemePreset(preset: ThemePreset) {
         serverStore.update { it.copy(themePreset = preset) }
+    }
+
+    fun getAccentMode(): AccentMode = serverStore.getLatestState().accentMode
+
+    /** Custom accent hue (0..359); kept while the rainbow or colorful accent is active. */
+    fun getAccentHue(): Int = normalizeHue(serverStore.getLatestState().accentHue)
+
+    /** Stores the accent mode and the custom hue together (one store write). */
+    fun setAccent(
+        mode: AccentMode,
+        hue: Int,
+    ) {
+        serverStore.update { it.copy(accentMode = mode, accentHue = normalizeHue(hue)) }
     }
 
     /** Canonical build-allowed Retrofit base URL. */
