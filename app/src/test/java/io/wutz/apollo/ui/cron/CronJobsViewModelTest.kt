@@ -1,5 +1,6 @@
 package io.wutz.apollo.ui.cron
 
+import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -24,6 +25,7 @@ import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -73,9 +75,14 @@ class CronJobsViewModelTest {
                 ),
         )
 
+    // refreshOnChange subscribes to the global ChangeEventHub; cancel every VM in tearDown so it cannot leak into
+    // later test classes in the same JVM fork.
+    private val createdViewModels = mutableListOf<CronJobsViewModel>()
+
     private fun createViewModel(): CronJobsViewModel {
         val vm = CronJobsViewModel()
         vm.ioDispatcher = testDispatcher
+        createdViewModels += vm
         testDispatcher.scheduler.advanceUntilIdle()
         return vm
     }
@@ -109,6 +116,9 @@ class CronJobsViewModelTest {
 
     @After
     fun tearDown() {
+        createdViewModels.forEach { it.viewModelScope.cancel() }
+        createdViewModels.clear()
+        testDispatcher.scheduler.advanceUntilIdle()
         unmockkAll()
     }
 

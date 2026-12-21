@@ -463,12 +463,15 @@ load-dependent flakes, so:
 - **Keep ViewModel tests off the real network client.** A ViewModel that calls
   `ApiClient.hermesApi` directly, not through a repository, sends a real request when the
   test does not stub it: `mockkObject(ApiClient)` and `every { ApiClient.hermesApi } returns
-  mockk(relaxed = true)` in `setUp`, `unmockkObject(ApiClient)` and `onCleared()` of every
-  model in teardown (`KanbanTaskViewModelTest`). The failure callback of an unstubbed request
-  runs on an OkHttp thread and resumes on `Dispatchers.Main`; if that lands while the next
-  test's rule calls `setMain`/`resetMain`, an unrelated test fails with `IllegalStateException:
-  Dispatchers.Main is used concurrently with setting it`. The XML report in the CI artifact
-  `test-results-xml` names the reader (`retrofit2 ... onFailure`).
+  mockk(relaxed = true)` in `setUp`, `unmockkObject(ApiClient)` and `onCleared()` (or
+  `viewModelScope.cancel()`) of every model in teardown (`KanbanTaskViewModelTest`). The failure
+  callback of an unstubbed request runs on an OkHttp thread and resumes on `Dispatchers.Main`; if
+  that lands while the next test's rule calls `setMain`/`resetMain`, an unrelated test fails with
+  `IllegalStateException: Dispatchers.Main is used concurrently with setting it`. The XML report
+  in the CI artifact `test-results-xml` names the reader (`retrofit2 ... onFailure`).
+  `MainDispatcherRule` installs `NoRealApiClientRule` (`test:testutil/NoRealApiClientRule.kt`) by
+  default so an unstubbed `ApiClient` access (including one swallowed by `runCatching`) fails the
+  causing test directly.
 - **User-visible ViewModel messages are `UiText`** (`ui/common/UiText.kt`). Assert the
   resource id and arguments (`assertEquals(UiText.res(R.string.x, "a"), state.toastMessage)`),
   not English text.
