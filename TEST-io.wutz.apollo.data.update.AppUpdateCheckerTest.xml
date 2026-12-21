@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.data.update.AppUpdateCheckerTest" tests="29" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:27:48.425Z" hostname="base" time="0.028">
+  <properties/>
+  <testcase name="selectLatestUpdate_rejectsMalformedHttpAndUntrustedApkUrls" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.003"/>
+  <testcase name="selectLatestUpdate_excludesRcUnlessOptedIn" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.001"/>
+  <testcase name="normalizedVersion_stripsLeadingV" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="isNewerVersion_preReleaseSuffixesSortBelowStableBase" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="isNewerVersion_ordersPrereleaseIdentifiers" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="selectLatestUpdate_rejectsPrereleaseTagsMislabelledAsStable" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.004"/>
+  <testcase name="isNewerVersion_comparesNumericSegments" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="isNewerVersion_stripsLeadingV" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="parseUpdateInfo_irisReleaseLayout_picksApkOverChecksumsAndKeepsChangelogBody" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.001"/>
+  <testcase name="selectLatestUpdate_prefersStableWhenItIsNewerThanTheRc" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="selectLatestUpdate_skipsDraftsAndReleasesWithoutApk" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="parseUpdateInfo_picksApkAsset" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="isReleaseCandidateVersion_rejectsStableAndNonRcPrereleases" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="isNewerVersion_comparesCoreBeforePrerelease" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.006"/>
+  <testcase name="isReleaseCandidateVersion_acceptsRcTagForms" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="selectLatestUpdate_ignoresInvalidTagsAndUnusableApkUrls" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="selectLatestUpdate_nullWhenNothingInstallable" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="selectLatestUpdate_stableOutranksRcForSameVersion" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.001"/>
+  <testcase name="parseUpdateInfo_noApkAsset_yieldsNullApk" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="isNewerVersion_rejectsMalformedVersionsOnEitherSide" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.001"/>
+  <testcase name="isNewerVersion_unparseableNeverClaimsUpdate" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="parseUpdateInfo_malformedJson_yieldsNull" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.001"/>
+  <testcase name="isNewerVersion_newerCoreOutranksDevBuild" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="selectLatestUpdate_prefersNewerRcOverOlderStable" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="parseReleaseList_malformedJson_yieldsNull" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="parseReleaseList_readsDraftAndPrereleaseFlags" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.001"/>
+  <testcase name="selectLatestUpdate_neverOffersAlphaOrBetaEvenWhenOptedIn" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="isNewerVersion_ignoresBuildMetadata" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <testcase name="parseUpdateInfo_legacyApolloReleaseLayout_picksApkOverChecksumsAndKeepsChangelogBody" classname="io.wutz.apollo.data.update.AppUpdateCheckerTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

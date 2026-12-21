@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.util.ConnectorUrlValidatorTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:28:41.443Z" hostname="base" time="0.005">
+  <properties/>
+  <testcase name="isValidExternalUrl allows https and loopback http only" classname="io.wutz.apollo.util.ConnectorUrlValidatorTest" time="0.003"/>
+  <testcase name="urls with invalid host or port are rejected" classname="io.wutz.apollo.util.ConnectorUrlValidatorTest" time="0.001"/>
+  <testcase name="valid https urls are accepted" classname="io.wutz.apollo.util.ConnectorUrlValidatorTest" time="0.0"/>
+  <testcase name="null, empty, and whitespace strings are rejected" classname="io.wutz.apollo.util.ConnectorUrlValidatorTest" time="0.0"/>
+  <testcase name="urls with userinfo are rejected" classname="io.wutz.apollo.util.ConnectorUrlValidatorTest" time="0.0"/>
+  <testcase name="urls with backslashes are rejected" classname="io.wutz.apollo.util.ConnectorUrlValidatorTest" time="0.0"/>
+  <testcase name="urls with control characters or whitespace are rejected" classname="io.wutz.apollo.util.ConnectorUrlValidatorTest" time="0.0"/>
+  <testcase name="non-https schemes are rejected" classname="io.wutz.apollo.util.ConnectorUrlValidatorTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.data.update.AppUpdateCheckerNetworkTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:27:47.539Z" hostname="base" time="0.881">
+  <properties/>
+  <testcase name="fetchLatestRelease_revalidatesCachedMetadataWithETag" classname="io.wutz.apollo.data.update.AppUpdateCheckerNetworkTest" time="0.164"/>
+  <testcase name="downloadApk_cancellingCoroutineCancelsNetworkAndDeletesPartialFile" classname="io.wutz.apollo.data.update.AppUpdateCheckerNetworkTest" time="0.118"/>
+  <testcase name="fetchLatestRelease_stableFallsBackToReleasesWhenLatestIsNotUsable" classname="io.wutz.apollo.data.update.AppUpdateCheckerNetworkTest" time="0.055"/>
+  <testcase name="fetchLatestRelease_defaultUsesStableLatestEndpoint" classname="io.wutz.apollo.data.update.AppUpdateCheckerNetworkTest" time="0.022"/>
+  <testcase name="fetchLatestRelease_nonSuccessYieldsNull" classname="io.wutz.apollo.data.update.AppUpdateCheckerNetworkTest" time="0.043"/>
+  <testcase name="fetchLatestRelease_rejectsPaginationWithDifferentSchemeOrPort" classname="io.wutz.apollo.data.update.AppUpdateCheckerNetworkTest" time="0.078"/>
+  <testcase name="downloadApk_invalidUrlReturnsFailureAndDeletesDestination" classname="io.wutz.apollo.data.update.AppUpdateCheckerNetworkTest" time="0.015"/>
+  <testcase name="fetchLatestRelease_releaseCandidatesStillIgnoreAlphaAndBetaButKeepStable" classname="io.wutz.apollo.data.update.AppUpdateCheckerNetworkTest" time="0.06"/>
+  <testcase name="fetchLatestRelease_releaseCandidatesScanTheReleasesList" classname="io.wutz.apollo.data.update.AppUpdateCheckerNetworkTest" time="0.067"/>
+  <testcase name="fetchLatestRelease_rcScanAcceptsRepositoriesPaginationFormat" classname="io.wutz.apollo.data.update.AppUpdateCheckerNetworkTest" time="0.106"/>
+  <testcase name="fetchLatestRelease_rcScanFollowsGithubPagination" classname="io.wutz.apollo.data.update.AppUpdateCheckerNetworkTest" time="0.105"/>
+  <testcase name="downloadApk_rejectsHttpAndUntrustedHostsByDefault" classname="io.wutz.apollo.data.update.AppUpdateCheckerNetworkTest" time="0.029"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

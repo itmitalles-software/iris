@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.data.remote.NativeSessionCookiesTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:27:46.821Z" hostname="base" time="0.013">
+  <properties/>
+  <testcase name="native login replaces every stale prefixed session cookie" classname="io.wutz.apollo.data.remote.NativeSessionCookiesTest" time="0.005"/>
+  <testcase name="access-only native login removes a previous refresh token and provider hint" classname="io.wutz.apollo.data.remote.NativeSessionCookiesTest" time="0.005"/>
+  <testcase name="native login leaves other connection credentials untouched" classname="io.wutz.apollo.data.remote.NativeSessionCookiesTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

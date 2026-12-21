@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" tests="30" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:28:31.996Z" hostname="base" time="9.447">
+  <properties/>
+  <testcase name="checkForUpdate_marksDoneOnlyAfterSuccessfulDiscovery" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.997"/>
+  <testcase name="init_adoptsLaunchCheckResultWithoutNetwork" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.278"/>
+  <testcase name="startUpdate_downloadsAndLaunchesInstaller" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.525"/>
+  <testcase name="setCheckReleaseCandidateUpdates_sameValueDoesNotRecheckOrPersist" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.263"/>
+  <testcase name="dismissCurrentUpdate_persistsDismissedTagAndHidesDialog" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.173"/>
+  <testcase name="checkForUpdate_noReleaseYet_surfacesError" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.227"/>
+  <testcase name="lateRcResultAfterOptOut_neverPublishesRcOrInstalls" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.324"/>
+  <testcase name="init_adoptsCachedRcOfferWhenOptedIn" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.184"/>
+  <testcase name="checkForUpdate_afterOptInUsesRcChannel" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.335"/>
+  <testcase name="checkForUpdate_networkFailure_surfacesError" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.135"/>
+  <testcase name="startUpdate_debugBuildExplainsInsteadOfDownloading" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.346"/>
+  <testcase name="startUpdate_withoutUnknownSourcesPermission_opensGate" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.246"/>
+  <testcase name="startUpdate_refusesCachedRcOfferOnStableChannel" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.287"/>
+  <testcase name="resumeInstallAfterPermission_verifiesDownloadedApkOnIoDispatcher" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.543"/>
+  <testcase name="cancelledCheck_neverSurfacesAnErrorState" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.232"/>
+  <testcase name="setCheckReleaseCandidateUpdates_persistsAndRechecksOnRcChannel" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.336"/>
+  <testcase name="selfUpdateUnavailable_neitherChecksNorDownloads" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.379"/>
+  <testcase name="startUpdate_downloadFailure_surfacesErrorAndRetries" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.304"/>
+  <testcase name="init_doesNotAdoptCachedRcOfferOnStableChannel" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.248"/>
+  <testcase name="checkForUpdate_upToDateWhenSameVersion" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.176"/>
+  <testcase name="resumeInstallAfterPermission_refusesStaleRcOffer" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.269"/>
+  <testcase name="startUpdate_verificationFailureDeletesApkAndDoesNotLaunchInstaller" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.272"/>
+  <testcase name="checkForUpdate_stableReleasePromptsInstalledRc" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.289"/>
+  <testcase name="checkForUpdate_releaseWithoutApk_surfacesError" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.269"/>
+  <testcase name="init_adoptsCachedResultWhenPresent" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.378"/>
+  <testcase name="init_checkUsesStableChannelByDefault" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.179"/>
+  <testcase name="init_rechecksOnVersionBump" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.255"/>
+  <testcase name="init_runsSilentCheckWhenNeverChecked" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.323"/>
+  <testcase name="cancelDownload_cancelsJobAndRestoresAvailableState" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.337"/>
+  <testcase name="setCheckReleaseCandidateUpdates_offDropsStaleRcBeforeCheckingStable" classname="io.wutz.apollo.ui.settings.AppUpdateViewModelTest" time="0.31"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

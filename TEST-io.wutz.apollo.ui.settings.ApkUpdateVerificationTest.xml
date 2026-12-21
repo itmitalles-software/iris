@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.ui.settings.ApkUpdateVerificationTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:28:31.937Z" hostname="base" time="0.058">
+  <properties/>
+  <testcase name="multipleSignersMustMatchExactly" classname="io.wutz.apollo.ui.settings.ApkUpdateVerificationTest" time="0.02"/>
+  <testcase name="digestsAreSha256HexOfTheCertificateBytes" classname="io.wutz.apollo.ui.settings.ApkUpdateVerificationTest" time="0.001"/>
+  <testcase name="rotatedKeyWhoseLineageContainsTheInstalledCertificateIsAccepted" classname="io.wutz.apollo.ui.settings.ApkUpdateVerificationTest" time="0.019"/>
+  <testcase name="missingOrEmptySigningInfoFallsBackToLegacySignatures" classname="io.wutz.apollo.ui.settings.ApkUpdateVerificationTest" time="0.001"/>
+  <testcase name="lowerVersionCodeOrForeignPackageIsRejected" classname="io.wutz.apollo.ui.settings.ApkUpdateVerificationTest" time="0.005"/>
+  <testcase name="differentSignerIsRejected" classname="io.wutz.apollo.ui.settings.ApkUpdateVerificationTest" time="0.001"/>
+  <testcase name="releaseCandidatesAndTheFinalShareOneVersionCodeAndStillUpdate" classname="io.wutz.apollo.ui.settings.ApkUpdateVerificationTest" time="0.001"/>
+  <testcase name="multipleSignersCarryNoRotationHistory" classname="io.wutz.apollo.ui.settings.ApkUpdateVerificationTest" time="0.006"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

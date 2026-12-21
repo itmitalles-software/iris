@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.applock.AppLockPolicyTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:27:36.844Z" hostname="base" time="0.106">
+  <properties/>
+  <testcase name="short background stays unlocked, long background locks()" classname="io.wutz.apollo.applock.AppLockPolicyTest" time="0.03"/>
+  <testcase name="a shorter timeout applies to the next background()" classname="io.wutz.apollo.applock.AppLockPolicyTest" time="0.024"/>
+  <testcase name="foreground without a recorded background does not lock()" classname="io.wutz.apollo.applock.AppLockPolicyTest" time="0.001"/>
+  <testcase name="turning the lock on keeps the session open, turning it off unlocks()" classname="io.wutz.apollo.applock.AppLockPolicyTest" time="0.0"/>
+  <testcase name="auto prompt is offered once per lock()" classname="io.wutz.apollo.applock.AppLockPolicyTest" time="0.0"/>
+  <testcase name="leaving while locked, as the screen-lock confirmation does, keeps it locked without a relock loop()" classname="io.wutz.apollo.applock.AppLockPolicyTest" time="0.0"/>
+  <testcase name="enabled lock starts locked and only once per process()" classname="io.wutz.apollo.applock.AppLockPolicyTest" time="0.001"/>
+  <testcase name="disabled lock never locks()" classname="io.wutz.apollo.applock.AppLockPolicyTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

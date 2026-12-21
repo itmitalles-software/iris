@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.applock.AppLockTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:27:45.726Z" hostname="base" time="0.97">
+  <properties/>
+  <testcase name="initializeFromSettings_loadsEnabledAndLocks" classname="io.wutz.apollo.applock.AppLockTest" time="0.386"/>
+  <testcase name="setEnabled_persistsAndDisablesEnforcement" classname="io.wutz.apollo.applock.AppLockTest" time="0.328"/>
+  <testcase name="lifecycle_unlockBackgroundForegroundAndAutoPrompt" classname="io.wutz.apollo.applock.AppLockTest" time="0.253"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

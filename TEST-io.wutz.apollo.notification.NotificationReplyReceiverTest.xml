@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.notification.NotificationReplyReceiverTest" tests="25" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:27:48.453Z" hostname="base" time="16.759">
+  <properties/>
+  <testcase name="local failure after a successful send still confirms the reply" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="3.178"/>
+  <testcase name="failed send replaces the spinner with a not-sent notification keeping the text" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.587"/>
+  <testcase name="reply with blank sessionId does nothing" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.695"/>
+  <testcase name="reply without session replaces the spinner with a not-sent notification" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.837"/>
+  <testcase name="reply with empty sessionId does nothing" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.574"/>
+  <testcase name="Room failure logs error and finishes pending result" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.883"/>
+  <testcase name="valid reply sends message via WebSocket" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.844"/>
+  <testcase name="Room hang triggers timeout and finishes pending result" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.657"/>
+  <testcase name="reply is persisted and confirmed only after send succeeds" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.272"/>
+  <testcase name="failed send is neither persisted nor confirmed" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.419"/>
+  <testcase name="reply to unknown session shows not-sent without a retry target" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.328"/>
+  <testcase name="valid reply clears active reply notification target" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.562"/>
+  <testcase name="reply with unknown sessionId does nothing" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.477"/>
+  <testcase name="reply with empty text does nothing" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.428"/>
+  <testcase name="valid reply finishes pending result after Room save" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.679"/>
+  <testcase name="blank reply replaces the spinner with a not-sent notification" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.65"/>
+  <testcase name="reply with null sessionId does nothing" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.644"/>
+  <testcase name="reply while AppLock is enforced is refused without submitting prompt" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.688"/>
+  <testcase name="failed resume remains retryable on the next reply" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.61"/>
+  <testcase name="reply after reconnect resumes stored id and never sends stale runtime id" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.37"/>
+  <testcase name="valid reply persists message to Room" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.431"/>
+  <testcase name="valid reply posts replied notification" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.401"/>
+  <testcase name="reply while device is locked is refused without submitting prompt" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.425"/>
+  <testcase name="reply with null text does nothing" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.558"/>
+  <testcase name="null remote input does nothing" classname="io.wutz.apollo.notification.NotificationReplyReceiverTest" time="0.541"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

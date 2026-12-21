@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.ui.files.FilesViewModelTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:28:28.888Z" hostname="base" time="3.048">
+  <properties/>
+  <testcase name="upload uses the display name and does not overwrite an existing file" classname="io.wutz.apollo.ui.files.FilesViewModelTest" time="0.97"/>
+  <testcase name="createDir rejects traversal segments and backslashes" classname="io.wutz.apollo.ui.files.FilesViewModelTest" time="0.476"/>
+  <testcase name="a name conflict asks before replacing and replaces only after confirmation" classname="io.wutz.apollo.ui.files.FilesViewModelTest" time="0.454"/>
+  <testcase name="dismissing the conflict keeps the existing file" classname="io.wutz.apollo.ui.files.FilesViewModelTest" time="0.244"/>
+  <testcase name="unreadable document reports a read failure without uploading" classname="io.wutz.apollo.ui.files.FilesViewModelTest" time="0.466"/>
+  <testcase name="uploadFileName prefers the display name and never returns a path" classname="io.wutz.apollo.ui.files.FilesViewModelTest" time="0.393"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

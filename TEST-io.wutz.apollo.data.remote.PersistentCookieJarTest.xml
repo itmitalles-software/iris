@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.data.remote.PersistentCookieJarTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:27:46.840Z" hostname="base" time="0.699">
+  <properties/>
+  <testcase name="legacySessionCookie_isHostOnlyForItsServerAndOnlySentThere" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.006"/>
+  <testcase name="persist_concurrentSavesNeverThrowOnTheCallerThread" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.177"/>
+  <testcase name="saveFromResponse_thenLoadForRequest_attachesCookie" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.002"/>
+  <testcase name="clearActive_dropsScopeCookies" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.075"/>
+  <testcase name="sessionCookie_isNeverSentToAnotherHost" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.031"/>
+  <testcase name="loadForRequest_returnsEmptyWhenNoCookies" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.001"/>
+  <testcase name="wrapSessionCookie_rejectsBlankValues" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.0"/>
+  <testcase name="loadForRequest_awaitsAsyncScopeHydration" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.088"/>
+  <testcase name="useStore_isolatesServers" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.005"/>
+  <testcase name="getSessionCookieValue_prefersStrictestVariant" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.001"/>
+  <testcase name="anotherHost_cannotPlantAHostAgnosticSessionCookie" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.001"/>
+  <testcase name="pruneServerCache_removesExpiredKeepsSession" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.013"/>
+  <testcase name="sessionCookie_isUsableOnEveryAddressOfTheActiveServer" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.01"/>
+  <testcase name="saveReplacesCookieWithSameNameAndPath" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.004"/>
+  <testcase name="getSessionCookieValue_findsPrefixedHostCookie" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.004"/>
+  <testcase name="secureCookie_isNotSentOverPlainHttp" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.008"/>
+  <testcase name="persistence_roundTripThroughStore" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.005"/>
+  <testcase name="persist_lastWriteCarriesTheLatestCookies" classname="io.wutz.apollo.data.remote.PersistentCookieJarTest" time="0.209"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

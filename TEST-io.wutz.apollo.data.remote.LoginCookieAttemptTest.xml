@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.data.remote.LoginCookieAttemptTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:27:46.803Z" hostname="base" time="0.018">
+  <properties/>
+  <testcase name="nativeLoginAttemptKeepsTheActiveSessionUntilCommitAndThenReplacesIt" classname="io.wutz.apollo.data.remote.LoginCookieAttemptTest" time="0.013"/>
+  <testcase name="droppedAttemptLeavesTheSharedJarUnchanged" classname="io.wutz.apollo.data.remote.LoginCookieAttemptTest" time="0.003"/>
+  <testcase name="attemptOnlyAcceptsAndSendsCookiesOfItsOwnOrigin" classname="io.wutz.apollo.data.remote.LoginCookieAttemptTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

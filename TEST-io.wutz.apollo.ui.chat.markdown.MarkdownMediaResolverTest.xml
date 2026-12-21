@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.ui.chat.markdown.MarkdownMediaResolverTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:28:27.835Z" hostname="base" time="1.053">
+  <properties/>
+  <testcase name="resolveImageUrl_rejectsLocalAndUnknownSchemes" classname="io.wutz.apollo.ui.chat.markdown.MarkdownMediaResolverTest" time="0.504"/>
+  <testcase name="externalImageHost_flagsThirdPartyOriginsAndAllowsSameOrigin" classname="io.wutz.apollo.ui.chat.markdown.MarkdownMediaResolverTest" time="0.188"/>
+  <testcase name="resolveImageUrl_rejectsApiPathTraversalAndOmitsTokenInGatedMode" classname="io.wutz.apollo.ui.chat.markdown.MarkdownMediaResolverTest" time="0.153"/>
+  <testcase name="resolveImageUrl_allowsHttpHttpsAndDataImage" classname="io.wutz.apollo.ui.chat.markdown.MarkdownMediaResolverTest" time="0.195"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

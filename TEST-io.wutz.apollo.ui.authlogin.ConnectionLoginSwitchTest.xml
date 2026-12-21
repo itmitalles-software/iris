@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.ui.authlogin.ConnectionLoginSwitchTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:28:25.683Z" hostname="base" time="2.151">
+  <properties/>
+  <testcase name="refreshForSelectedConnection clears stale login form when connection changes" classname="io.wutz.apollo.ui.authlogin.ConnectionLoginSwitchTest" time="0.72"/>
+  <testcase name="useExistingProfile rehomes through coordinator asynchronously" classname="io.wutz.apollo.ui.authlogin.ConnectionLoginSwitchTest" time="0.76"/>
+  <testcase name="refreshForSelectedConnection preserves typed login form for same connection" classname="io.wutz.apollo.ui.authlogin.ConnectionLoginSwitchTest" time="0.669"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

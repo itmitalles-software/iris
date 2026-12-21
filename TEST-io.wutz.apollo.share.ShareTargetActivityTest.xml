@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.share.ShareTargetActivityTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:28:05.212Z" hostname="base" time="0.084">
+  <properties/>
+  <testcase name="copyWhitelistedShareExtras_copiesOnlyStandardShareFields" classname="io.wutz.apollo.share.ShareTargetActivityTest" time="0.084"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

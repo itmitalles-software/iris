@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" tests="22" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:28:07.185Z" hostname="base" time="18.498">
+  <properties/>
+  <testcase name="probe when status probe returns unsuccessful updates error state" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="1.093"/>
+  <testcase name="ALL mode without token or username asks for the token" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.742"/>
+  <testcase name="the same alert during later homepage token discovery does not offer the dialog" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.6"/>
+  <testcase name="deriveAuthMode password provider returns BASIC_AUTH" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.562"/>
+  <testcase name="address edit and navigation invalidate a pending prompt" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.956"/>
+  <testcase name="onBaseUrlChange with http sets transport warning" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.788"/>
+  <testcase name="failed replacement keeps the old binding and connection error until a successful save" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.971"/>
+  <testcase name="deriveAuthMode gate down returns ALL sentinel" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.782"/>
+  <testcase name="deriveAuthMode nous provider uses the browser" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.985"/>
+  <testcase name="ordinary TLS error retains original unreachable path without certificate dialog" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.8"/>
+  <testcase name="deriveAuthMode gate up with no advertised provider keeps the legacy password form" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.734"/>
+  <testcase name="modeForProvider follows supports_password" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.468"/>
+  <testcase name="onBaseUrlChange updates baseUrl and clears error and auth mode" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.563"/>
+  <testcase name="dismissal preserves the mTLS error and only a manual probe offers the prompt again" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.665"/>
+  <testcase name="missing or rejected client certificate uses the same prompt and localized error" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.601"/>
+  <testcase name="password login with wrong credentials shows the localized credentials error" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.775"/>
+  <testcase name="probe when status probe throws IOException updates error state" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.883"/>
+  <testcase name="ALL mode connects with the entered session token" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="1.68"/>
+  <testcase name="clearConnectionState resets connectionSuccess errorMessage and isLoading" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.786"/>
+  <testcase name="successful save replaces only the matching binding clears old error and preserves later failures" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.962"/>
+  <testcase name="password login stores the JSON-decoded ws ticket" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="1.355"/>
+  <testcase name="deriveAuthMode OIDC-only dashboard never shows the password form" classname="io.wutz.apollo.ui.authlogin.AuthLoginViewModelTest" time="0.73"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

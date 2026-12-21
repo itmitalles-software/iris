@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.data.remote.CookieManagerTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:27:46.746Z" hostname="base" time="0.051">
+  <properties/>
+  <testcase name="clearAll_wipesSession" classname="io.wutz.apollo.data.remote.CookieManagerTest" time="0.008"/>
+  <testcase name="setSessionCookie_httpsMarksSecureAndHonorsPath" classname="io.wutz.apollo.data.remote.CookieManagerTest" time="0.008"/>
+  <testcase name="getSessionCookie_recognizesHostPrefixedCookie" classname="io.wutz.apollo.data.remote.CookieManagerTest" time="0.001"/>
+  <testcase name="setSessionCookie_nullClearsValue" classname="io.wutz.apollo.data.remote.CookieManagerTest" time="0.002"/>
+  <testcase name="setSessionCookie_isNotSentToOtherHosts" classname="io.wutz.apollo.data.remote.CookieManagerTest" time="0.005"/>
+  <testcase name="setThenGetSessionCookie_roundTrips" classname="io.wutz.apollo.data.remote.CookieManagerTest" time="0.004"/>
+  <testcase name="pruneServerCache_delegatesToJar" classname="io.wutz.apollo.data.remote.CookieManagerTest" time="0.017"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
