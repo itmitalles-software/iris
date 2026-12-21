@@ -460,6 +460,15 @@ load-dependent flakes, so:
   shifts ids and counters.
 - **Stub the global flows a ViewModel reads** (`AuthManager.activeProfileId`,
   `dataScopeFlow`) in `setUp`, and undo every `mockkObject`/`mockkStatic` in teardown.
+- **Keep ViewModel tests off the real network client.** A ViewModel that calls
+  `ApiClient.hermesApi` directly, not through a repository, sends a real request when the
+  test does not stub it: `mockkObject(ApiClient)` and `every { ApiClient.hermesApi } returns
+  mockk(relaxed = true)` in `setUp`, `unmockkObject(ApiClient)` and `onCleared()` of every
+  model in teardown (`KanbanTaskViewModelTest`). The failure callback of an unstubbed request
+  runs on an OkHttp thread and resumes on `Dispatchers.Main`; if that lands while the next
+  test's rule calls `setMain`/`resetMain`, an unrelated test fails with `IllegalStateException:
+  Dispatchers.Main is used concurrently with setting it`. The XML report in the CI artifact
+  `test-results-xml` names the reader (`retrofit2 ... onFailure`).
 - **User-visible ViewModel messages are `UiText`** (`ui/common/UiText.kt`). Assert the
   resource id and arguments (`assertEquals(UiText.res(R.string.x, "a"), state.toastMessage)`),
   not English text.
