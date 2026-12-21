@@ -29,6 +29,10 @@ the deferred improvement items #29-#41).
 
 ## Releases
 
+- Prepared, not released: v0.3.0 (versionCode 300). `CHANGELOG.md` has `## 0.3.0 — 2026-12-21`
+  and `fastlane/metadata/android/{en-US,de-DE}/changelogs/300.txt` exist; the tag `v0.3.0` is
+  cut only on the owner's go (BUILD.md, "Cutting a release"). Change the CHANGELOG date if
+  the tag is cut on another day. The postponed PRs #161, #158 and #150 are not in the notes.
 - Latest: v0.2.0 (versionCode 200), released 2026-10-14 from the improvement
   round (see below). v0.1.6 (versionCode 106) was the full code review
   (v0.1.5 = security hotfix S1-S3, PR #21; PRs #22-#27 the rest).
