@@ -73,10 +73,7 @@ class AppLockPrompt(
                 .setTitle(activity.getString(R.string.app_lock_prompt_title))
         when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
-                builder.setAllowedAuthenticators(
-                    BiometricManager.Authenticators.BIOMETRIC_WEAK or
-                        BiometricManager.Authenticators.DEVICE_CREDENTIAL,
-                )
+                builder.setAllowedAuthenticators(allowedAuthenticatorsForApi30())
             }
 
             Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> {
@@ -139,5 +136,12 @@ class AppLockPrompt(
     private fun finish(success: Boolean) {
         inFlight = false
         if (success) AppLock.onUnlocked()
+    }
+
+    internal companion object {
+        @RequiresApi(Build.VERSION_CODES.R)
+        fun allowedAuthenticatorsForApi30(): Int =
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
     }
 }

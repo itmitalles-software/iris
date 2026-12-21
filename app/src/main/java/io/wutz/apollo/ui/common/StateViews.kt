@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -110,6 +111,7 @@ fun ErrorState(
     onRetry: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     art: IrisArt? = IrisArt.OFFLINE,
+    extraContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val spacing = LocalSpacing.current
     val clipboard = LocalClipboard.current
@@ -167,6 +169,7 @@ fun ErrorState(
                 Text(stringResource(R.string.action_retry))
             }
         }
+        extraContent?.invoke(this)
     }
 }
 

@@ -349,7 +349,6 @@ data class SessionUi(
     val id: String,
     val title: String,
     val messageCount: Int = 0,
-    val parentSessionId: String? = null,
     val depth: Int = 0,
 )
 
@@ -2018,7 +2017,6 @@ class ChatViewModel(
         }
     }
 
-    @Suppress("UNCHECKED_CAST")
     private fun handleRpcResult(
         id: String,
         result: Any?,
@@ -2049,371 +2047,374 @@ class ChatViewModel(
             settleOutgoingResult(id, method, result)
         }
         when (method) {
-            WsMethods.SESSION_CREATE -> {
-                val resultMap = result as? Map<String, Any?>
-                val runtimeId = (resultMap?.get("session_id") as? String)?.takeIf { it.isNotBlank() }
-                if (runtimeId == null) {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            resumeError = UiText.res(R.string.chat_msg_invalid_session_create_response),
-                        )
-                    }
-                    return
-                }
-                val storageId = resultMap["stored_session_id"] as? String ?: runtimeId
-                runtimeSessionId = runtimeId
-                connectionOperationDelegate.bindSession(runtimeId)
-                // The gateway persists the row lazily on the first prompt —
-                // do not resume this key until presence is confirmed.
-                sessionHasServerPresence = false
-                sessionGoneRecoveryInFlight = false
-                _uiState.update {
-                    it.copy(
-                        currentSessionId = storageId,
-                        isSessionReady = true,
-                        isLoading = false,
-                        messages = if (pendingInitialPrompt != null) it.messages else emptyList(),
-                        chatTitle = DEFAULT_CHAT_TITLE,
-                        usedContextTokens = null,
-                        fullContextTokens = null,
-                        contextBreakdown = null,
-                        compressionCount = null,
-                        sessionUsage = null,
-                        isCompressing = false,
-                        compressionStatus = null,
-                    )
-                }
-                publishPendingSends()
-                // A gone-session recovery just landed — announce it now that
-                // the message list has been reset by the create.
-                if (pendingGoneSessionNotice) {
-                    pendingGoneSessionNotice = false
-                    addSystemMessage(SystemNotice.SESSION_EXPIRED_NEW_CHAT)
-                }
-                // Mirror the active session id app-wide so session-scoped
-                // drawer screens (e.g. Processes, issue #532) can issue
-                // session-scoped RPCs. See ActiveSessionHolder.
-                ActiveSessionHolder.set(runtimeId, storageId)
-                _streamingState.update { StreamingState() }
-                addSystemMessage(SystemNotice.SESSION_CREATED, persist = true)
-                loadSessions()
-                fetchContextUsage()
+            WsMethods.SESSION_CREATE -> handleSessionCreateResult(result)
+            WsMethods.SESSION_BRANCH, WsMethods.SESSION_BRANCH_WHOLE -> handleSessionBranchResult(result)
+            WsMethods.SESSION_LIST -> handleSessionListResult(result)
+            WsMethods.SESSION_RESUME -> handleSessionResumeResult(request, result)
+            WsMethods.SESSION_INTERRUPT -> handleSessionInterruptResult(id, result)
+            WsMethods.COMMANDS_CATALOG -> handleCommandsCatalogResult(result)
+            WsMethods.COMMAND_DISPATCH -> handleDispatchResult(result)
+            WsMethods.APPROVAL_RESPOND -> approvalsDelegate.handleApprovalRespondResult(result)
+            WsMethods.APPROVAL_PENDING -> approvalsDelegate.handleApprovalPendingResult(result)
+            WsMethods.CONFIG_SET -> modelSwitchDelegate.handleConfigSetResult(id, result)
+        }
+    }
 
-                // Issue #969: Drain prompt queued while session creation was in-flight.
-                val pending = pendingInitialPrompt
-                pendingInitialPrompt = null
-                if (pending != null) {
-                    enqueuePendingSendReservation(
-                        PendingSendReservation(
-                            pending =
-                                PendingSend(
-                                    id = pending.userMessage.id,
-                                    scope = sendScope(),
-                                    sessionId = storageId,
-                                    text = pending.text,
-                                    attachments = pending.attachments,
-                                    mode = BusySendMode.CORRECT,
-                                    state = PendingSendState.SENDING,
-                                    createdAt = pending.createdAt,
-                                ),
-                            userMessage = pending.userMessage,
-                            wasStreaming = pending.wasStreaming,
-                            storageSessionId = storageId,
-                            agentSessionId = runtimeId,
+    @Suppress("UNCHECKED_CAST")
+    private fun handleSessionCreateResult(result: Any?) {
+        val resultMap = result as? Map<String, Any?>
+        val runtimeId = (resultMap?.get("session_id") as? String)?.takeIf { it.isNotBlank() }
+        if (runtimeId == null) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    resumeError = UiText.res(R.string.chat_msg_invalid_session_create_response),
+                )
+            }
+            return
+        }
+        val storageId = resultMap["stored_session_id"] as? String ?: runtimeId
+        runtimeSessionId = runtimeId
+        connectionOperationDelegate.bindSession(runtimeId)
+        // The gateway persists the row lazily on the first prompt —
+        // do not resume this key until presence is confirmed.
+        sessionHasServerPresence = false
+        sessionGoneRecoveryInFlight = false
+        _uiState.update {
+            it.copy(
+                currentSessionId = storageId,
+                isSessionReady = true,
+                isLoading = false,
+                messages = if (pendingInitialPrompt != null) it.messages else emptyList(),
+                chatTitle = DEFAULT_CHAT_TITLE,
+                usedContextTokens = null,
+                fullContextTokens = null,
+                contextBreakdown = null,
+                compressionCount = null,
+                sessionUsage = null,
+                isCompressing = false,
+                compressionStatus = null,
+            )
+        }
+        publishPendingSends()
+        // A gone-session recovery just landed — announce it now that
+        // the message list has been reset by the create.
+        if (pendingGoneSessionNotice) {
+            pendingGoneSessionNotice = false
+            addSystemMessage(SystemNotice.SESSION_EXPIRED_NEW_CHAT)
+        }
+        // Mirror the active session id app-wide so session-scoped
+        // drawer screens (e.g. Processes, issue #532) can issue
+        // session-scoped RPCs. See ActiveSessionHolder.
+        ActiveSessionHolder.set(runtimeId, storageId)
+        _streamingState.update { StreamingState() }
+        addSystemMessage(SystemNotice.SESSION_CREATED, persist = true)
+        loadSessions()
+        fetchContextUsage()
+
+        // Issue #969: Drain prompt queued while session creation was in-flight.
+        val pending = pendingInitialPrompt
+        pendingInitialPrompt = null
+        if (pending != null) {
+            enqueuePendingSendReservation(
+                PendingSendReservation(
+                    pending =
+                        PendingSend(
+                            id = pending.userMessage.id,
                             scope = sendScope(),
-                            generation = sessionGeneration,
-                            mainTurnEpoch = pending.mainTurnEpoch,
+                            sessionId = storageId,
+                            text = pending.text,
+                            attachments = pending.attachments,
+                            mode = BusySendMode.CORRECT,
+                            state = PendingSendState.SENDING,
+                            createdAt = pending.createdAt,
                         ),
-                    )
-                }
+                    userMessage = pending.userMessage,
+                    wasStreaming = pending.wasStreaming,
+                    storageSessionId = storageId,
+                    agentSessionId = runtimeId,
+                    scope = sendScope(),
+                    generation = sessionGeneration,
+                    mainTurnEpoch = pending.mainTurnEpoch,
+                ),
+            )
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun handleSessionBranchResult(result: Any?) {
+        val resultMap = result as? Map<String, Any?> ?: return
+        // The result carries BOTH ids: `session_id` is the runtime
+        // registry id, `stored_session_id` is the DB key. currentSessionId
+        // must stay the storage key — storing the runtime id here made
+        // every later resume 4007 "session not found" (the DB lookup
+        // misses) and the REST transcript 404.
+        val runtimeId = (resultMap["session_id"] as? String)?.takeIf { it.isNotBlank() } ?: return
+        val storageId = resultMap["stored_session_id"] as? String ?: runtimeId
+        val generation =
+            resetSessionState(
+                sessionId = storageId,
+                title = (resultMap["title"] as? String)?.takeIf { it.isNotBlank() } ?: DEFAULT_CHAT_TITLE,
+                isLoading = false,
+            )
+        runtimeSessionId = runtimeId
+        connectionOperationDelegate.bindSession(runtimeId)
+        resumedGeneration = generation
+        ActiveSessionHolder.set(runtimeId, storageId)
+        sessionHasServerPresence = false
+        sessionGoneRecoveryInFlight = false
+        addSystemMessage(SystemNotice.SESSION_BRANCHED, persist = true)
+        loadSessionMessages(storageId, generation)
+        loadSessions()
+        fetchContextUsage()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun handleSessionListResult(result: Any?) {
+        val resultMap = result as? Map<String, Any?> ?: return
+        val sessionsList = resultMap["sessions"] as? List<Map<String, Any?>> ?: return
+        val sessions =
+            sessionsList.map { s ->
+                SessionUi(
+                    id = s["id"] as? String ?: "",
+                    title = s["title"] as? String ?: localized(UiText.res(R.string.history_untitled)),
+                    messageCount = (s["message_count"] as? Double)?.toInt() ?: 0,
+                )
             }
+        _uiState.update { state ->
+            val newTitle = sessions.find { s -> s.id == state.currentSessionId }?.title
+            state.copy(
+                sessions = sessions,
+                chatTitle = newTitle ?: state.chatTitle,
+            )
+        }
+    }
 
-            WsMethods.SESSION_BRANCH,
-            WsMethods.SESSION_BRANCH_WHOLE,
-            -> {
-                val resultMap = result as? Map<String, Any?> ?: return
-                // The result carries BOTH ids: `session_id` is the runtime
-                // registry id, `stored_session_id` is the DB key. currentSessionId
-                // must stay the storage key — storing the runtime id here made
-                // every later resume 4007 "session not found" (the DB lookup
-                // misses) and the REST transcript 404.
-                val runtimeId = (resultMap["session_id"] as? String)?.takeIf { it.isNotBlank() } ?: return
-                val storageId = resultMap["stored_session_id"] as? String ?: runtimeId
-                val generation =
-                    resetSessionState(
-                        sessionId = storageId,
-                        title = (resultMap["title"] as? String)?.takeIf { it.isNotBlank() } ?: DEFAULT_CHAT_TITLE,
-                        isLoading = false,
-                    )
-                runtimeSessionId = runtimeId
-                connectionOperationDelegate.bindSession(runtimeId)
-                resumedGeneration = generation
-                ActiveSessionHolder.set(runtimeId, storageId)
-                sessionHasServerPresence = false
-                sessionGoneRecoveryInFlight = false
-                addSystemMessage(SystemNotice.SESSION_BRANCHED, persist = true)
-                loadSessionMessages(storageId, generation)
-                loadSessions()
-                fetchContextUsage()
-            }
+    @Suppress("UNCHECKED_CAST")
+    private fun handleSessionResumeResult(
+        request: SessionRequest?,
+        result: Any?,
+    ) {
+        val resultMap = result as? Map<String, Any?>
+        // A resume response may carry retained terminal state. Correlate the
+        // exact request and stored session before binding the runtime id or
+        // projecting any failure; a late response must not touch the new chat.
+        val resumeRequest = request ?: return
+        val sessionId = resumeRequest.sessionId ?: return
+        if (sessionId != _uiState.value.currentSessionId) return
+        val resumedStoredId = (resultMap?.get("resumed") as? String)?.takeIf { it.isNotBlank() }
+        if (resumedStoredId != null && resumedStoredId != sessionId) return
+        val runtimeId = (resultMap?.get("session_id") as? String)?.takeIf { it.isNotBlank() }
+        if (runtimeId == null) {
+            handleResumeFailure(
+                sessionId,
+                resumeRequest.generation,
+                "Invalid session resume response",
+                UiText.res(R.string.chat_msg_invalid_session_resume_response),
+            )
+            return
+        }
+        runtimeSessionId = runtimeId
+        connectionOperationDelegate.bindSession(runtimeId)
+        mainTurnBusy = resultMap["running"] as? Boolean ?: false
+        // Resume succeeded — the gateway confirmed the DB row.
+        sessionHasServerPresence = true
 
-            WsMethods.SESSION_LIST -> {
-                val resultMap = result as? Map<String, Any?> ?: return
-                val sessionsList = resultMap["sessions"] as? List<Map<String, Any?>> ?: return
-                val sessions =
-                    sessionsList.map { s ->
-                        SessionUi(
-                            id = s["id"] as? String ?: "",
-                            title = s["title"] as? String ?: localized(UiText.res(R.string.history_untitled)),
-                            messageCount = (s["message_count"] as? Double)?.toInt() ?: 0,
-                        )
-                    }
-                _uiState.update { state ->
-                    val newTitle = sessions.find { s -> s.id == state.currentSessionId }?.title
-                    state.copy(
-                        sessions = sessions,
-                        chatTitle = newTitle ?: state.chatTitle,
-                    )
-                }
-            }
+        // Parse session info from backend — model, provider, reasoning_effort
+        val infoMap = resultMap["info"] as? Map<String, Any?>
+        val model = infoMap?.get("model") as? String
+        val provider = infoMap?.get("provider") as? String
+        val reasoningEffort = infoMap?.get("reasoning_effort") as? String
+        val reasoningEffortWire = infoMap?.get("reasoning_effort_wire") as? String
+        val terminalBackend = infoMap?.get("terminal_backend") as? String
+        val serviceTier = (infoMap?.get("service_tier") as? String)?.trim()?.lowercase()
+        val fastFlag =
+            (infoMap?.get("fast") as? Boolean)
+                ?: (if (serviceTier != null) serviceTier == "priority" else null)
 
-            WsMethods.SESSION_RESUME -> {
-                val resultMap = result as? Map<String, Any?>
-                // A resume response may carry retained terminal state. Correlate the
-                // exact request and stored session before binding the runtime id or
-                // projecting any failure; a late response must not touch the new chat.
-                val resumeRequest = request ?: return
-                val sessionId = resumeRequest.sessionId ?: return
-                if (sessionId != _uiState.value.currentSessionId) return
-                val resumedStoredId = (resultMap?.get("resumed") as? String)?.takeIf { it.isNotBlank() }
-                if (resumedStoredId != null && resumedStoredId != sessionId) return
-                val runtimeId = (resultMap?.get("session_id") as? String)?.takeIf { it.isNotBlank() }
-                if (runtimeId == null) {
-                    handleResumeFailure(
-                        sessionId,
-                        resumeRequest.generation,
-                        "Invalid session resume response",
-                        UiText.res(R.string.chat_msg_invalid_session_resume_response),
-                    )
-                    return
-                }
-                runtimeSessionId = runtimeId
-                connectionOperationDelegate.bindSession(runtimeId)
-                mainTurnBusy = resultMap["running"] as? Boolean ?: false
-                // Resume succeeded — the gateway confirmed the DB row.
-                sessionHasServerPresence = true
-
-                // Parse session info from backend — model, provider, reasoning_effort
-                val infoMap = resultMap["info"] as? Map<String, Any?>
-                val model = infoMap?.get("model") as? String
-                val provider = infoMap?.get("provider") as? String
-                val reasoningEffort = infoMap?.get("reasoning_effort") as? String
-                val reasoningEffortWire = infoMap?.get("reasoning_effort_wire") as? String
-                val terminalBackend = infoMap?.get("terminal_backend") as? String
-                val serviceTier = (infoMap?.get("service_tier") as? String)?.trim()?.lowercase()
-                val fastFlag =
-                    (infoMap?.get("fast") as? Boolean)
-                        ?: (if (serviceTier != null) serviceTier == "priority" else null)
-
-                // B8 (Jun 20 2026, kanban t_session_resume): do NOT reload
-                // cached messages here — switchSession() already did so before
-                // the WS round-trip. Calling loadCachedMessages() here would
-                // overwrite any message the user sent between switchSession() and
-                // the server ack, making the chat appear to go blank.
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        errorMessage = null,
-                        currentSessionId = sessionId,
-                        currentSessionModel =
-                            if (model != null && provider != null) {
-                                "$provider/$model"
-                            } else {
-                                model ?: it.currentSessionModel
-                            },
-                        reasoningLevel =
-                            if (reasoningEffort.isNullOrEmpty()) {
-                                null
-                            } else {
-                                reasoningEffort
-                            },
-                        reasoningWireLevel =
-                            if (reasoningEffortWire.isNullOrEmpty()) {
-                                null
-                            } else {
-                                reasoningEffortWire
-                            },
-                        fastMode = fastFlag ?: false,
-                        isFastModeChanging = false,
-                        terminalBackend = terminalBackend ?: it.terminalBackend,
-                    )
-                }
-                val resumedModelLabel =
+        // B8 (Jun 20 2026, kanban t_session_resume): do NOT reload
+        // cached messages here — switchSession() already did so before
+        // the WS round-trip. Calling loadCachedMessages() here would
+        // overwrite any message the user sent between switchSession() and
+        // the server ack, making the chat appear to go blank.
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                errorMessage = null,
+                currentSessionId = sessionId,
+                currentSessionModel =
                     if (model != null && provider != null) {
                         "$provider/$model"
                     } else {
-                        model
-                    }
-                if (resumedModelLabel != null) {
-                    if (contextUsageDelegate.lastConfirmedSessionModel != null &&
-                        !resumedModelLabel.equals(contextUsageDelegate.lastConfirmedSessionModel, ignoreCase = true)
-                    ) {
-                        contextUsageDelegate.invalidate()
-                        _uiState.update { it.copy(fullContextTokens = null) }
-                    }
-                    contextUsageDelegate.lastConfirmedSessionModel = resumedModelLabel
-                }
-                modelSwitchDelegate.syncCurrentModelCapabilities()
-                // Mirror the active runtime session id app-wide (issue #532).
-                ActiveSessionHolder.set(runtimeSessionId ?: sessionId, sessionId)
-                fetchContextUsage()
-                projectRetainedReplyFailure(resultMap["inflight"] as? Map<String, Any?>, runtimeId)
-                val generation = resumeRequest.generation
-                resumedGeneration = generation
-                finishResumeWhenHydrated(generation)
-                publishPendingSends()
-                subagentsDelegate.hydrateSubagents(runtimeSessionId ?: sessionId)
-                // Reconnect replay: resume payload can carry `pending_approval`
-                // (server `_session_info_payload`); surface it, then ask for
-                // the full queue in case more are parked.
-                val pendingApproval = resultMap["pending_approval"] as? Map<*, *>
-                if (pendingApproval != null) {
-                    approvalsDelegate.maybeSurfacePendingApproval(
-                        pendingApproval,
-                        runtimeSessionId ?: sessionId,
-                    )
-                }
-                // Reconnect replay: resume payload can carry "pending_clarify"
-                // (server _live_session_payload) — restore the clarify bubble
-                // so questions asked while the client was detached remain
-                // answerable after leaving and re-entering the session.
-                val pendingClarify = resultMap["pending_clarify"] as? Map<*, *>
-                if (pendingClarify != null) {
-                    surfacePendingClarify(
-                        pendingClarify,
-                        runtimeSessionId ?: sessionId,
-                    )
-                }
-                restoreResumeClarifyRequest(resultMap, runtimeId)
-                val activeSessionId = runtimeSessionId ?: sessionId
-                // Reconnect replay: the backend-owned connector operation is
-                // authoritative and uses the same full snapshot as the live
-                // connection.request event. Feed it through the seq guard so
-                // a late resume response cannot regress a newer live update.
-                val pendingConnection = resultMap["pending_connection"] as? Map<String, Any?>
-                val pendingSnapshot =
-                    pendingConnection?.let { ConnectionOperationParser.parse(it, activeSessionId) }
-                request?.connectionCheckpoint?.let { checkpoint ->
-                    connectionOperationDelegate.reconcileResume(pendingSnapshot, checkpoint)
-                }
-                if (activeSessionId != null) approvalsDelegate.replayPendingApproval(activeSessionId)
+                        model ?: it.currentSessionModel
+                    },
+                reasoningLevel =
+                    if (reasoningEffort.isNullOrEmpty()) {
+                        null
+                    } else {
+                        reasoningEffort
+                    },
+                reasoningWireLevel =
+                    if (reasoningEffortWire.isNullOrEmpty()) {
+                        null
+                    } else {
+                        reasoningEffortWire
+                    },
+                fastMode = fastFlag ?: false,
+                isFastModeChanging = false,
+                terminalBackend = terminalBackend ?: it.terminalBackend,
+            )
+        }
+        val resumedModelLabel =
+            if (model != null && provider != null) {
+                "$provider/$model"
+            } else {
+                model
             }
+        if (resumedModelLabel != null) {
+            if (contextUsageDelegate.lastConfirmedSessionModel != null &&
+                !resumedModelLabel.equals(contextUsageDelegate.lastConfirmedSessionModel, ignoreCase = true)
+            ) {
+                contextUsageDelegate.invalidate()
+                _uiState.update { it.copy(fullContextTokens = null) }
+            }
+            contextUsageDelegate.lastConfirmedSessionModel = resumedModelLabel
+        }
+        modelSwitchDelegate.syncCurrentModelCapabilities()
+        // Mirror the active runtime session id app-wide (issue #532).
+        ActiveSessionHolder.set(runtimeSessionId ?: sessionId, sessionId)
+        fetchContextUsage()
+        projectRetainedReplyFailure(resultMap["inflight"] as? Map<String, Any?>, runtimeId)
+        val generation = resumeRequest.generation
+        resumedGeneration = generation
+        finishResumeWhenHydrated(generation)
+        publishPendingSends()
+        subagentsDelegate.hydrateSubagents(runtimeSessionId ?: sessionId)
+        // Reconnect replay: resume payload can carry `pending_approval`
+        // (server `_session_info_payload`); surface it, then ask for
+        // the full queue in case more are parked.
+        val pendingApproval = resultMap["pending_approval"] as? Map<*, *>
+        if (pendingApproval != null) {
+            approvalsDelegate.maybeSurfacePendingApproval(
+                pendingApproval,
+                runtimeSessionId ?: sessionId,
+            )
+        }
+        // Reconnect replay: resume payload can carry "pending_clarify"
+        // (server _live_session_payload) — restore the clarify bubble
+        // so questions asked while the client was detached remain
+        // answerable after leaving and re-entering the session.
+        val pendingClarify = resultMap["pending_clarify"] as? Map<*, *>
+        if (pendingClarify != null) {
+            surfacePendingClarify(
+                pendingClarify,
+                runtimeSessionId ?: sessionId,
+            )
+        }
+        restoreResumeClarifyRequest(resultMap, runtimeId)
+        val activeSessionId = runtimeSessionId ?: sessionId
+        // Reconnect replay: the backend-owned connector operation is
+        // authoritative and uses the same full snapshot as the live
+        // connection.request event. Feed it through the seq guard so
+        // a late resume response cannot regress a newer live update.
+        val pendingConnection = resultMap["pending_connection"] as? Map<String, Any?>
+        val pendingSnapshot =
+            pendingConnection?.let { ConnectionOperationParser.parse(it, activeSessionId) }
+        request?.connectionCheckpoint?.let { checkpoint ->
+            connectionOperationDelegate.reconcileResume(pendingSnapshot, checkpoint)
+        }
+        if (activeSessionId != null) approvalsDelegate.replayPendingApproval(activeSessionId)
+    }
 
-            WsMethods.SESSION_INTERRUPT -> {
-                val hardInterrupt = hardInterruptRequestById.remove(id)
-                val status = rpcResultMap(result)?.get("status")
-                val targetsCurrentTurn = hardInterrupt == null || hardInterrupt.mainTurnEpoch == mainTurnEpoch
-                if (targetsCurrentTurn && status in setOf("interrupted", "not_interrupted")) {
-                    // Never let a late result for an older same-session turn
-                    // erase a newer stream or make its replacement race it.
-                    streamingController.flushPendingTransition()
-                    val interruptedStream = _streamingState.value
-                    sealStreamingMessageIfAny()
-                    val interruptedMessage =
-                        interruptedStream.streamingMessage?.let { stream ->
-                            _uiState.value.messages.firstOrNull { it.id == stream.id }
-                        }
-                    _uiState.update { it.copy(isAgentTyping = false) }
-                    _streamingState.update {
-                        interruptedStream.copy(
-                            streamingMessage = null,
-                            interruptedMessage = interruptedMessage,
-                            isThinking = false,
-                            thinkingText = "",
-                            isReasoning = false,
-                        )
-                    }
-                    streamingController.resetStreaming()
-                    if (status == "interrupted") addSystemMessage(SystemNotice.SESSION_INTERRUPTED)
-                    mainTurnBusy = false
+    private fun handleSessionInterruptResult(
+        id: String,
+        result: Any?,
+    ) {
+        val hardInterrupt = hardInterruptRequestById.remove(id)
+        val status = rpcResultMap(result)?.get("status")
+        val targetsCurrentTurn = hardInterrupt == null || hardInterrupt.mainTurnEpoch == mainTurnEpoch
+        if (targetsCurrentTurn && status in setOf("interrupted", "not_interrupted")) {
+            // Never let a late result for an older same-session turn
+            // erase a newer stream or make its replacement race it.
+            streamingController.flushPendingTransition()
+            val interruptedStream = _streamingState.value
+            sealStreamingMessageIfAny()
+            val interruptedMessage =
+                interruptedStream.streamingMessage?.let { stream ->
+                    _uiState.value.messages.firstOrNull { it.id == stream.id }
                 }
-                hardInterrupt?.let { tracked ->
-                    val messageId = tracked.messageId
-                    val row = sendStore.all().firstOrNull { it.id == messageId } ?: return@let
-                    when {
-                        !targetsCurrentTurn && status in setOf("interrupted", "not_interrupted") -> {
-                            // The replacement is known unsent, but this successful interrupt
-                            // result belongs to an older turn. Wait behind the newer turn.
-                            sendStore.update(messageId) {
-                                it.copy(state = PendingSendState.QUEUED, mode = BusySendMode.QUEUE)
-                            }
-                            publishPendingSends()
-                        }
+            _uiState.update { it.copy(isAgentTyping = false) }
+            _streamingState.update {
+                interruptedStream.copy(
+                    streamingMessage = null,
+                    interruptedMessage = interruptedMessage,
+                    isThinking = false,
+                    thinkingText = "",
+                    isReasoning = false,
+                )
+            }
+            streamingController.resetStreaming()
+            if (status == "interrupted") addSystemMessage(SystemNotice.SESSION_INTERRUPTED)
+            mainTurnBusy = false
+        }
+        hardInterrupt?.let { tracked ->
+            val messageId = tracked.messageId
+            val row = sendStore.all().firstOrNull { it.id == messageId } ?: return@let
+            when {
+                !targetsCurrentTurn && status in setOf("interrupted", "not_interrupted") -> {
+                    // The replacement is known unsent, but this successful interrupt
+                    // result belongs to an older turn. Wait behind the newer turn.
+                    sendStore.update(messageId) {
+                        it.copy(state = PendingSendState.QUEUED, mode = BusySendMode.QUEUE)
+                    }
+                    publishPendingSends()
+                }
 
-                        status == "interrupted" -> {
-                            val message =
-                                _uiState.value.messages.firstOrNull { it.id == row.id }
-                                    ?: ChatMessage(
-                                        id = row.id,
-                                        role = MessageRole.USER,
-                                        content = row.text,
-                                        attachments = row.attachments,
-                                    )
-                            dispatchPrompt(
-                                text = row.text,
+                status == "interrupted" -> {
+                    val message =
+                        _uiState.value.messages.firstOrNull { it.id == row.id }
+                            ?: ChatMessage(
+                                id = row.id,
+                                role = MessageRole.USER,
+                                content = row.text,
                                 attachments = row.attachments,
-                                wasStreaming = false,
-                                storageSessionId = row.sessionId,
-                                agentSessionId = tracked.owner.agentSessionId,
-                                userMessage = message,
-                                mode = BusySendMode.INTERRUPT,
-                                queued = true,
-                                owner = tracked.owner,
-                                pendingReceipt = row,
-                                outboundAlreadyStarted = true,
                             )
-                        }
+                    dispatchPrompt(
+                        text = row.text,
+                        attachments = row.attachments,
+                        wasStreaming = false,
+                        storageSessionId = row.sessionId,
+                        agentSessionId = tracked.owner.agentSessionId,
+                        userMessage = message,
+                        mode = BusySendMode.INTERRUPT,
+                        queued = true,
+                        owner = tracked.owner,
+                        pendingReceipt = row,
+                        outboundAlreadyStarted = true,
+                    )
+                }
 
-                        status == "not_interrupted" -> {
-                            sendStore.update(messageId) {
-                                it.copy(state = PendingSendState.QUEUED, mode = BusySendMode.QUEUE)
-                            }
-                            publishPendingSends()
-                            drainPendingQueue()
-                        }
-
-                        else -> {
-                            markPendingSend(messageId, PendingSendState.UNKNOWN)
-                            removeUnconfirmedBubble(messageId)
-                        }
+                status == "not_interrupted" -> {
+                    sendStore.update(messageId) {
+                        it.copy(state = PendingSendState.QUEUED, mode = BusySendMode.QUEUE)
                     }
+                    publishPendingSends()
+                    drainPendingQueue()
+                }
+
+                else -> {
+                    markPendingSend(messageId, PendingSendState.UNKNOWN)
+                    removeUnconfirmedBubble(messageId)
                 }
             }
+        }
+    }
 
-            WsMethods.COMMANDS_CATALOG -> {
-                val map = result as? Map<*, *> ?: return
-                val catalog = parseCommandCatalog(map)
-                if (catalog != null) {
-                    _uiState.update { it.copy(commandCatalog = catalog) }
-                }
-            }
-
-            WsMethods.COMMAND_DISPATCH -> {
-                handleDispatchResult(result)
-            }
-
-            WsMethods.APPROVAL_RESPOND -> {
-                approvalsDelegate.handleApprovalRespondResult(result)
-            }
-
-            WsMethods.APPROVAL_PENDING -> {
-                approvalsDelegate.handleApprovalPendingResult(result)
-            }
-
-            WsMethods.CONFIG_SET -> {
-                modelSwitchDelegate.handleConfigSetResult(id, result)
-            }
+    private fun handleCommandsCatalogResult(result: Any?) {
+        val map = result as? Map<*, *> ?: return
+        val catalog = parseCommandCatalog(map)
+        if (catalog != null) {
+            _uiState.update { it.copy(commandCatalog = catalog) }
         }
     }
 

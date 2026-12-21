@@ -44,6 +44,7 @@ internal fun rememberMediaExportActions(
     mediaUri: String,
     mimeType: String?,
     displayName: String,
+    allowLocalFiles: Boolean = true,
 ): MediaExportActions {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -81,6 +82,7 @@ internal fun rememberMediaExportActions(
                                         mimeType?.takeUnless { it == "application/octet-stream" }
                                             ?: io.wutz.apollo.ui.chat
                                                 .mediaMimeForPath(displayName),
+                                    allowLocalFiles = allowLocalFiles,
                                 )
                             withContext(Dispatchers.Main) {
                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
@@ -121,6 +123,7 @@ internal fun rememberMediaExportActions(
                                                 ?: io.wutz.apollo.ui.chat
                                                     .mediaMimeForPath(displayName),
                                         displayName = displayName,
+                                        allowLocalFiles = allowLocalFiles,
                                     )
                                 withContext(Dispatchers.Main) {
                                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
@@ -185,6 +188,7 @@ internal fun rememberMediaExportActions(
                                     ?: io.wutz.apollo.ui.chat
                                         .mediaMimeForPath(displayName),
                             displayName = displayName,
+                            allowLocalFiles = allowLocalFiles,
                         )
                     withContext(Dispatchers.Main) {
                         if (intent != null) {

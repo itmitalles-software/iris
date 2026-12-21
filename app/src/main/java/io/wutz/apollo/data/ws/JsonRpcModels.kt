@@ -1,6 +1,7 @@
 package io.wutz.apollo.data.ws
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -10,6 +11,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.serializer
 
 /**
  * Outgoing JSON-RPC 2.0 request sent over the WebSocket.
@@ -101,6 +103,68 @@ fun Any?.toJsonElement(): JsonElement =
             JsonPrimitive(this.toString())
         }
     }
+
+/**
+ * Recursively normalizes an untyped RPC value (as produced by `JsonElement.toAny()` in [HermesWsClient])
+ * back to a [JsonElement]. Unlike [toJsonElement], numbers are wrapped as-is (no integer coercion) and
+ * any unknown type falls back to its `toString()`.
+ */
+@Suppress("UNCHECKED_CAST")
+internal fun anyToJsonElement(value: Any?): JsonElement =
+    when (value) {
+        null -> {
+            JsonNull
+        }
+
+        is JsonElement -> {
+            value
+        }
+
+        is Map<*, *> -> {
+            JsonObject(
+                (value as Map<String, Any?>).mapValues { (_, v) -> anyToJsonElement(v) },
+            )
+        }
+
+        is List<*> -> {
+            JsonArray(value.map { anyToJsonElement(it) })
+        }
+
+        is String -> {
+            JsonPrimitive(value)
+        }
+
+        is Boolean -> {
+            JsonPrimitive(value)
+        }
+
+        is Number -> {
+            JsonPrimitive(value)
+        }
+
+        else -> {
+            JsonPrimitive(value.toString())
+        }
+    }
+
+/**
+ * Decodes an untyped RPC `result` (a [JsonElement], or the `Map`/`List` produced by `JsonElement.toAny()`)
+ * into [T] using [json]. Returns null for a null result; any other scalar is wrapped via `toString()`.
+ */
+internal inline fun <reified T> decodeRpcResult(
+    result: Any?,
+    json: Json,
+): T? {
+    if (result == null) return null
+    val element: JsonElement =
+        when (result) {
+            is JsonElement -> result
+            is Map<*, *> -> anyToJsonElement(result)
+            is List<*> -> JsonArray(result.map { anyToJsonElement(it) })
+            else -> JsonPrimitive(result.toString())
+        }
+    return json.decodeFromJsonElement(serializer<T>(), element)
+}
 
 // Issue #1163: scalar conversion preserves toAny() type semantics without copying JSON containers.
 internal fun JsonElement?.eventStringOrNull(): String? = (this as? JsonPrimitive)?.toAny() as? String

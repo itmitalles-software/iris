@@ -28,6 +28,7 @@ import androidx.core.content.FileProvider
 import io.wutz.apollo.ExternalActivityLifecycleGuard
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.Attachment
+import io.wutz.apollo.ui.chat.CAMERA_PHOTOS_SUBDIR
 import io.wutz.apollo.ui.chat.CAMERA_PHOTO_PREFIX
 import io.wutz.apollo.ui.chat.SpeechInputHelper
 import io.wutz.apollo.ui.chat.VoiceNoteRecorder
@@ -116,8 +117,19 @@ fun rememberChatMediaLaunchers(
         }
     }
 
-    DisposableEffect(voiceNoteRecorder) {
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(voiceNoteRecorder, lifecycleOwner) {
+        val observer =
+            androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && voiceNoteRecorder.isActive) {
+                    voiceNoteRecorder.cancel()
+                    isRecordingVoice = false
+                    isVoiceNoteLocked = false
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             voiceNoteRecorder.cancel()
         }
     }
@@ -359,8 +371,9 @@ fun rememberChatMediaLaunchers(
         try {
             val timeStamp =
                 SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            val cameraDir = File(context.cacheDir, CAMERA_PHOTOS_SUBDIR).also { it.mkdirs() }
             val photoFile =
-                File.createTempFile("$CAMERA_PHOTO_PREFIX${timeStamp}_", ".jpg", context.cacheDir)
+                File.createTempFile("$CAMERA_PHOTO_PREFIX${timeStamp}_", ".jpg", cameraDir)
             val uri =
                 FileProvider.getUriForFile(
                     context,

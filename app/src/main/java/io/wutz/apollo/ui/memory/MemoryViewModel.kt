@@ -20,6 +20,7 @@ import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.toUiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -111,7 +112,7 @@ class MemoryViewModel :
         forceRefresh: Boolean = false,
     ) {
         if (_uiState.value.isLoading) return
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
         val scopedKey = requestScope?.inMemoryKey("default")
         if (forceRefresh && scopedKey != null) memoryCache.remove(scopedKey)
         val cached = if (!forceRefresh && scopedKey != null) memoryCache.get(scopedKey) else null
@@ -127,7 +128,7 @@ class MemoryViewModel :
                     val graphDeferred = async { safeApiCall { ApiClient.hermesApi.getLearningGraph() } }
 
                     val memoryResult = memoryDeferred.await()
-                    val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                    val currentScope = currentDataScopeOrNull()
                     if (currentScope != requestScope) return@coroutineScope
 
                     when (memoryResult) {

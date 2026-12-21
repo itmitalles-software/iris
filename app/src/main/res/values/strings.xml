@@ -1466,6 +1466,12 @@
 
     <!-- Loading / Startup State (issue #1171) -->
     <string name="auth_init_failed">Failed to initialize app settings</string>
+    <string name="auth_init_reset_hint">If this keeps happening, the saved logins may not be readable on this phone, for example after a transfer from another device.</string>
+    <string name="auth_init_reset_action">Reset Iris data…</string>
+    <string name="auth_init_reset_title">Reset Iris data?</string>
+    <string name="auth_init_reset_message">This removes everything Iris stored on this phone: servers, logins, cookies, drafts and cached chats. Your chats on the server are not affected. Iris closes and starts fresh the next time you open it.</string>
+    <string name="auth_init_reset_confirm">Reset</string>
+    <string name="auth_init_reset_failed">Iris could not reset itself. Open Android Settings, then Apps, Iris, Storage, and clear the storage.</string>
 
     <!-- Providers Screen (issue #534) -->
     <string name="providers_empty_title">No OAuth providers</string>
@@ -1945,6 +1951,10 @@
     <string name="notif_replied">Replied</string>
     <string name="notif_reply_failed">Reply not sent</string>
     <string name="notif_reply_failed_with_text">Reply not sent: %1$s</string>
+    <string name="notif_locked_reply_text">New message — unlock Iris to read</string>
+    <string name="notif_locked_action_text">Action required — unlock Iris</string>
+    <string name="notif_locked_session_complete_text">Session completed — unlock Iris to view</string>
+    <string name="notif_reply_unlock_first">Unlock Iris to reply</string>
     <string name="system_notice_session_created">Session created</string>
     <string name="system_notice_session_branched">Session branched</string>
     <string name="system_notice_session_interrupted">Session interrupted</string>
@@ -3101,5 +3111,7 @@
     <string name="update_msg_no_apk">Release has no APK asset</string>
     <string name="update_msg_download_failed">Download failed — tap to retry</string>
     <string name="update_msg_installer_failed">Couldn\'t open the installer</string>
+    <string name="update_msg_verification_failed">The downloaded update could not be verified and was deleted</string>
+    <string name="update_msg_debug_build">Development builds can\'t install release updates — install the release APK manually</string>
     <string name="server_cleartext_warning">Cleartext HTTP exposes credentials and messages. Use HTTPS unless this is a trusted development network.</string>
 </resources>

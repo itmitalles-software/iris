@@ -195,7 +195,11 @@ and multiple servers. Plain `http://` works for trusted networks only.
   Notifications come from the app's own connection to your server.
 - An optional app lock (Settings > Behavior > App lock, off by default) asks
   for your fingerprint, face or screen lock when Iris opens and after it was
-  in the background for a set time. Notification actions are not covered by it.
+  in the background for a set time. While it is on, notifications hide the
+  message text and offer no reply or approval actions, and Iris is hidden in
+  the recent-apps preview. On Android 8 to 12L (API 26-32) that preview
+  protection uses `FLAG_SECURE`, which also blocks screenshots and screen
+  recording inside Iris while the app lock is on.
 
 ## Development
 

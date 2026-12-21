@@ -65,4 +65,15 @@ class ConnectorUrlValidatorTest {
         assertFalse(ConnectorUrlValidator.isValidHttpsUrl("https://example.com:99999/auth"))
         assertFalse(ConnectorUrlValidator.isValidHttpsUrl("https://invalid_host_chars!/auth"))
     }
+
+    @Test
+    fun `isValidExternalUrl allows https and loopback http only`() {
+        assertTrue(ConnectorUrlValidator.isValidExternalUrl("https://example.com/oauth"))
+        assertTrue(ConnectorUrlValidator.isValidExternalUrl("http://127.0.0.1:8080/callback"))
+        assertTrue(ConnectorUrlValidator.isValidExternalUrl("http://localhost:3000/auth"))
+        assertFalse(ConnectorUrlValidator.isValidExternalUrl("http://example.com/oauth"))
+        assertFalse(ConnectorUrlValidator.isValidExternalUrl("file:///etc/passwd"))
+        assertFalse(ConnectorUrlValidator.isValidExternalUrl("tel:12345"))
+        assertFalse(ConnectorUrlValidator.isValidExternalUrl("intent://scan/#Intent;scheme=zxing;end"))
+    }
 }

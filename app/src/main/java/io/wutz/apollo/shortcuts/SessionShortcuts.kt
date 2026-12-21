@@ -7,14 +7,15 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import io.wutz.apollo.R
+import io.wutz.apollo.applock.AppLock
 import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.model.SessionInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** A session chosen for a dynamic shortcut. */
@@ -51,13 +52,14 @@ object SessionShortcuts {
     fun attach(
         context: Context,
         signedInScopes: Flow<DataScope?>,
+        appLockEnabled: Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false),
     ) {
         appContext = context.applicationContext
         scope.launch {
-            // Null means signed out: every session shortcut goes.
-            signedInScopes
-                .map(AppShortcuts::scopeKey)
-                .distinctUntilChanged()
+            // Null means signed out or AppLock enabled: every session shortcut goes.
+            combine(signedInScopes, appLockEnabled) { signedInScope, locked ->
+                if (locked) null else AppShortcuts.scopeKey(signedInScope)
+            }.distinctUntilChanged()
                 .collect(::prune)
         }
     }
@@ -93,8 +95,13 @@ object SessionShortcuts {
     fun publish(
         dataScope: DataScope?,
         sessions: List<SessionInfo>,
+        appLockEnabled: () -> Boolean = AppLock::isEnabled,
     ) {
         val context = appContext ?: return
+        if (appLockEnabled()) {
+            scope.launch { prune(null) }
+            return
+        }
         val scopeKey = AppShortcuts.scopeKey(dataScope) ?: return
         scope.launch {
             runCatching {

@@ -10,6 +10,7 @@ import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import io.wutz.apollo.applock.AppLock
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.ComposerDraftStore
 import io.wutz.apollo.data.local.SessionListCacheStore
@@ -24,11 +25,13 @@ import io.wutz.apollo.shortcuts.SessionShortcuts
 import io.wutz.apollo.ui.analytics.AnalyticsPreloader
 import io.wutz.apollo.ui.chat.cleanStaleCameraPhotos
 import io.wutz.apollo.ui.chat.cleanStalePastedImages
+import io.wutz.apollo.ui.files.sweepStaleManagedFiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class HermesControlApp :
@@ -43,6 +46,7 @@ class HermesControlApp :
         appScope.launch(Dispatchers.IO) {
             cleanStalePastedImages(cacheDir, startupTimeMs)
             cleanStaleCameraPhotos(cacheDir, startupTimeMs)
+            sweepStaleManagedFiles(cacheDir, startupTimeMs)
         }
         OkHttpProvider.initReleaseMetadataCache(cacheDir)
         ServerTrust.initialize(this)
@@ -65,6 +69,7 @@ class HermesControlApp :
                     combine(AuthManager.dataScopeFlow, AuthManager.contextFlow) { scope, context ->
                         scope.takeIf { AuthManager.isGatedMode() || !context?.token.isNullOrBlank() }
                     },
+                appLockEnabled = AppLock.settings.map { it.enabled },
             )
             // Issue #537 follow-up (A): preload analytics in the background after launch
             // so the tab renders instantly when opened (the usage endpoint is slow on a

@@ -207,7 +207,7 @@ class HermesAccountConnectorRepository(
                         profile = AuthManager.activeProfileId.value,
                     ),
                 )
-            obj(response)["connectors"]!!.jsonArray.map {
+            checkNotNull(obj(response)["connectors"]) { "Missing connectors" }.jsonArray.map {
                 val row = it.jsonObject
                 ConnectorCatalogEntry(row.str("slug"), row.str("name"), row.str("description"), row.str("category"))
             }
@@ -222,7 +222,7 @@ class HermesAccountConnectorRepository(
                         profile = AuthManager.activeProfileId.value,
                     ),
                 )
-            obj(response)["accounts"]!!.jsonArray.map { e ->
+            checkNotNull(obj(response)["accounts"]) { "Missing accounts" }.jsonArray.map { e ->
                 val r = e.jsonObject
                 ConnectorAccount(
                     r.str("connection_id"),
@@ -271,7 +271,7 @@ class HermesAccountConnectorRepository(
                     profile = AuthManager.activeProfileId.value,
                 ),
             )
-        obj(response)["tools"]!!.jsonArray.map { e ->
+        checkNotNull(obj(response)["tools"]) { "Missing tools" }.jsonArray.map { e ->
             val r = e.jsonObject
             ConnectorTool(
                 r.str("slug"),
@@ -297,11 +297,14 @@ class HermesAccountConnectorRepository(
                 )
             val layers = root.array("layers").map { it.jsonObject }
             val member = layers.firstOrNull { it.str("kind") == "member" }
-            parsePolicy(root["effective"]!!.jsonObject).copy(
-                member = member?.let { parsePolicy(it["body"]!!.jsonObject, it.str("revision")) },
+            parsePolicy(checkNotNull(root["effective"]) { "Missing effective policy" }.jsonObject).copy(
+                member =
+                    member?.let {
+                        parsePolicy(checkNotNull(it["body"]) { "Missing policy body" }.jsonObject, it.str("revision"))
+                    },
                 inherited =
                     layers.filter { it.str("kind") != "member" }.map {
-                        parsePolicy(it["body"]!!.jsonObject, it.str("revision"))
+                        parsePolicy(checkNotNull(it["body"]) { "Missing policy body" }.jsonObject, it.str("revision"))
                     },
             )
         }
@@ -353,8 +356,13 @@ class HermesAccountConnectorRepository(
             )
         check(scope == AuthManager.currentDataScope()) { "Account scope changed" }
         when (val refreshed = policy()) {
-            is AccountConnectorResult.Success -> refreshed.value
-            is AccountConnectorResult.Failure -> parsePolicy(result["effective"]!!.jsonObject)
+            is AccountConnectorResult.Success -> {
+                refreshed.value
+            }
+
+            is AccountConnectorResult.Failure -> {
+                parsePolicy(checkNotNull(result["effective"]) { "Missing effective policy" }.jsonObject)
+            }
         }
     }
 

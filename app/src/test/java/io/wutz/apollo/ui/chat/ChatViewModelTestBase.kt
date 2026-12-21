@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Rule
 import java.io.File
 
@@ -119,7 +120,7 @@ abstract class ChatViewModelTestBase {
             } returns
                 retrofit2.Response.error(
                     500,
-                    okhttp3.ResponseBody.create(null, "{\"detail\":\"boom\"}"),
+                    "{\"detail\":\"boom\"}".toResponseBody(),
                 )
         }
     }

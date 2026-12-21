@@ -25,6 +25,7 @@ import io.wutz.apollo.data.ws.PluginSettingField
 import io.wutz.apollo.data.ws.PluginSettingFieldType
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.safeLaunchAction
 import io.wutz.apollo.ui.common.safeLaunchLoad
 import io.wutz.apollo.ui.common.safeLaunchSwrLoad
@@ -345,7 +346,7 @@ class PluginsViewModel(
     fun togglePlugin(plugin: PluginInfo) {
         val originalEnabled = plugin.enabled
         val targetEnabled = !originalEnabled
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
 
         // Optimistically update
         _uiState.update { state ->
@@ -370,7 +371,7 @@ class PluginsViewModel(
                         safeApiCall { ApiClient.hermesApi.disablePlugin(plugin.name) }
                     }
                 }
-            val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+            val currentScope = currentDataScopeOrNull()
             if (requestScope != null && currentScope != requestScope) return@launch
             if (result is NetworkResult.Success) {
                 val updated = _uiState.value.plugins
@@ -430,7 +431,7 @@ class PluginsViewModel(
         }
         _uiState.update { it.copy(removeConfirmPlugin = null) }
         val generation = scopeGeneration
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
         setRowBusy(name)
         viewModelScope.launch {
             try {
@@ -532,7 +533,7 @@ class PluginsViewModel(
         val consent = _uiState.value.updateConsent ?: return
         if (_uiState.value.rowBusy != null) return
         cancelPluginUpdate()
-        if (consent.scope != runCatching { AuthManager.currentDataScope() }.getOrNull()) return
+        if (consent.scope != currentDataScopeOrNull()) return
         performPluginUpdate(consent.name, acceptCapabilities = true)
     }
 
@@ -542,7 +543,7 @@ class PluginsViewModel(
     ) {
         if (_uiState.value.rowBusy != null) return
         val generation = scopeGeneration
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
         val api = ApiClient.hermesApi
         setRowBusy(name)
         _uiState.update { it.copy(toastMessage = null) }
@@ -550,7 +551,7 @@ class PluginsViewModel(
             try {
                 val result = safeApiCall { api.updatePlugin(name, PluginUpdateRequest(acceptCapabilities)) }
                 if (generation != scopeGeneration ||
-                    requestScope != runCatching { AuthManager.currentDataScope() }.getOrNull()
+                    requestScope != currentDataScopeOrNull()
                 ) {
                     return@launch
                 }
