@@ -9,6 +9,13 @@ other change. The entries below keep the names used at the time.
 
 ### New
 
+- Providers: a "Custom endpoints" section lists the OpenAI-compatible endpoints
+  configured on the Hermes server and adds, activates and deletes them
+  (issue #38). An endpoint has to pass the server's check (reachability, API
+  key, model list) before it can be saved. Activating asks first because it
+  replaces the server's default model provider; deleting asks first and
+  removes the stored key. The API key is masked, sent once and never kept in
+  the app. Servers without the routes (older Hermes) do not show the section.
 - Chat composer: typing `@` completes context references. The suggestions come
   from the server (`complete.path`: `@file:`, `@folder:`, `@diff`, `@staged`,
   `@git:`, `@url:`, agent profiles and plugin providers); tapping one replaces
@@ -54,7 +61,6 @@ other change. The entries below keep the names used at the time.
   the field (#151).
 - The time, copy icon and token count on your messages keep a readable contrast
   (at least 4.5:1) in the light theme; on the purple bubble they were 2.6:1.
-
 ## 0.2.0 — 2026-10-14
 
 Improvement round across the whole app (PRs #42–#48 and #54).
