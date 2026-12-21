@@ -386,7 +386,7 @@ of the `ktlint` job.
 
 ## Testing Conventions
 
-The unit-test suite runs about 3,700 JVM tests in two forks that share
+The unit-test suite runs about 3,900 JVM tests in two forks that share
 JVM-global singletons (`AuthManager`, `HermesWsClient`, `ApiClient`,
 `ActiveSessionHolder`, `SwrCache`). Leaks between test classes turn into
 load-dependent flakes, so:
@@ -438,20 +438,24 @@ io.wutz.apollo/
 ├── data/
 │   ├── config/     ServerStore, ConnectionProfile, migrations
 │   ├── local/      AuthManager, Room (ChatMessageEntity/Dao, HermesDatabase), AnalyticsCacheStore
-│   ├── model/      40+ data classes for API responses + requests
+│   ├── model/      70+ data classes for API responses + requests
 │   ├── remote/     ApiClient, Retrofit service, OkHttp provider, cookie management
 │   ├── repository/ KanbanRepository, KanbanDispatcherNudger, VoiceNoteRepository
 │   ├── session/    ActiveSessionHolder, ProfileSwitchCoordinator
 │   ├── update/     AppUpdateChecker, AppUpdateCache, AppUpdateState
 │   ├── voice/      speak-stream / transcribe-stream socket protocol and clients
 │   └── ws/         HermesWsClient, JSON-RPC models, WsEvent, BillingRepository
+│       └── contract/  typed RPC contract (RpcMethods, params and results)
+├── applock/        optional app lock (biometric/PIN prompt and gate)
 ├── assistant/      digital-assistant role (voice interaction service and session)
 ├── notification/   ChatNotificationService, NotificationReplyReceiver
 ├── share/          ShareTargetActivity, ShareInbox (Android share sheet into a chat)
+├── shortcuts/      launcher shortcuts, Quick Settings tile, session shortcuts
 ├── theme/          Color, Theme, Motion, Spacing, Shapes, Type, IrisType, SystemBars, HermesStatusColors
 │   └── presets/    Iris, Default, Monochrome, Gruvbox, Catppuccin, AMOLED, Nord, Garnet
 ├── ui/
 │   ├── common/     HermesScaffold, StateViews, SharedComponents, DetailDialog, DetailRows
+│   ├── chat/       ChatScreen, ChatViewModel and its delegates; components/, fullbleed/, markdown, tool rendering, voice
 │   └── 30 feature packages (achievements, analytics, authlogin, billing, bots,
 │       channels, chat, config, connectors, cron, files, gateway, kanban,
 │       keys, landing, logs, mcp, memory, model, pairing, plugins, profiles,
@@ -461,7 +465,7 @@ io.wutz.apollo/
 ├── HermesControlApp.kt     Application class
 ├── Navigation.kt           Drawer + NavDisplay + entry wiring
 ├── NavigationController.kt Central navigation guard (dedup)
-├── NavigationKeys.kt       @Serializable NavKey data objects (32 screens + 4 detail keys + 7 settings sub-pages)
+├── NavigationKeys.kt       @Serializable NavKey data objects (screens, detail keys and settings sub-pages)
 ├── ScreenRegistry.kt       entry<T> registrations for all NavKeys
 └── MainActivity.kt
 ```
@@ -473,4 +477,5 @@ io.wutz.apollo/
 - [THEMES.md](../app/src/main/java/io/wutz/apollo/theme/THEMES.md) — theme template, dispatcher, and mode fallback implementation
 - [Gateway contract test](../CONTRIBUTING.md#gateway-contract-snapshot) — backend drift check; refresh with `scripts/sync-gateway-contract.sh`
 - [CONTRIBUTING.md](../CONTRIBUTING.md) — contributor workflow, PR checklist, code style
+- [REFACTORING.md](REFACTORING.md) — measured inventory of the code base and the plan for #65
 - [.github/workflows/android.yml](../.github/workflows/android.yml) — CI pipeline source of truth
