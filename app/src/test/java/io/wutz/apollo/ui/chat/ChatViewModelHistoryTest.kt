@@ -1555,7 +1555,7 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
                 api.getSessionMessages("session-456", 150, 150, "latest", any())
             }
             assertTrue(viewModel.uiState.value.isLoadingOlder)
-            pending.complete(retrofit2.Response.error(500, okhttp3.ResponseBody.create(null, "test failure")))
+            pending.complete(retrofit2.Response.error(500, "test failure".toResponseBody()))
             advanceUntilIdle()
             assertFalse(viewModel.uiState.value.isLoadingOlder)
             assertTrue(viewModel.uiState.value.hasOlderMessages)
