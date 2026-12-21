@@ -321,6 +321,7 @@
     <string name="settings_field_token">Auth-Token</string>
     <string name="settings_keep_connected_in_background_title">Im Hintergrund verbunden bleiben</string>
     <string name="settings_keep_connected_in_background_desc">Hält die Verbindung zu Hermes aufrecht, damit du Freigabeanfragen auch im Hintergrund erhältst. Erlaube dafür Benachrichtigungen. Zeigt eine dauerhafte Benachrichtigung und kann mehr Akku verbrauchen.</string>
+    <string name="settings_keep_connected_in_background_hint">Freigabeanfragen brauchen eine bestehende Verbindung. Solange das aus ist, kann Iris im Hintergrund die Verbindung trennen; eine Anfrage erreicht dich dann unter Umständen erst, wenn du Iris wieder öffnest. Der Agent wartet höchstens 5 Minuten auf deine Antwort (Standard des Servers).</string>
     <string name="settings_notify_session_completions_title">Benachrichtigen, wenn eine Sitzung endet</string>
     <string name="settings_notify_session_completions_desc">Benachrichtigt, wenn eine Hermes-Sitzung endet, während die App im Hintergrund ist. Hält Hermes im Hintergrund verbunden (dauerhafte Benachrichtigung, zusätzlicher Akkuverbrauch), damit dich beendete Sitzungen erreichen.</string>
     <string name="settings_sec_behavior">Verhalten</string>
