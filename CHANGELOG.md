@@ -7,6 +7,17 @@ other change. The entries below keep the names used at the time.
 
 ## Unreleased
 
+### New
+
+- History can list the conversations of **all profiles** (#39): an "All profiles"
+  filter (shown when the server has more than one profile; the choice is kept)
+  tags every row with its profile. Opening a row of another profile switches to
+  that profile first, like the Profiles screen; a failed switch stays on the
+  list. Rows of another profile are read-only in this list (no pin, archive,
+  rename, delete, share or select), prune and empty-session cleanup are hidden
+  there, and search still covers the active profile only. A server without
+  `GET /api/profiles/sessions` simply does not offer the filter.
+
 ### Changed
 
 - Apollo is now **Iris**: new app name and launcher label, brand line "IRIS —

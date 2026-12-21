@@ -188,6 +188,41 @@ class SessionsScreenTest(
         assertEquals(1, startChat)
     }
 
+    @Test
+    fun allProfilesListTagsEveryRowAndOpensARowOfAnotherProfile() {
+        var opened: String? = null
+        var toggled = 0
+        val own = SessionInfo(id = "s1", title = "Own chat", message_count = 2, profile = "default")
+        val other = SessionInfo(id = "s2", title = "Work chat", message_count = 4, profile = "work")
+        setScreen(
+            state =
+                SessionsUiState(
+                    sessions = listOf(own, other),
+                    total = 2,
+                    allProfiles = true,
+                    profileCount = 2,
+                    activeProfile = "default",
+                ),
+            actions = SessionsScreenActions(onOpenSession = { opened = it }, onToggleAllProfiles = { toggled++ }),
+        )
+
+        composeTestRule.onNodeWithTag("history_all_profiles_chip").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("session_profile_s1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("session_profile_s2").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("session_card_s2").performClick()
+
+        assertEquals(1, toggled)
+        assertEquals("s2", opened)
+    }
+
+    @Test
+    fun allProfilesFilterIsHiddenWithOneProfileAndRowsCarryNoProfileBadge() {
+        setScreen(state = SessionsUiState(sessions = listOf(alpha), total = 1, profileCount = 1))
+
+        composeTestRule.onNodeWithTag("history_all_profiles_chip").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("session_profile_s1").assertDoesNotExist()
+    }
+
     companion object {
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")

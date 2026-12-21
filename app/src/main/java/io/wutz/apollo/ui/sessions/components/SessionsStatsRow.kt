@@ -40,6 +40,8 @@ fun SessionsStatsRow(
     spacing: Spacing,
     statusColors: HermesStatusColors,
     onPruneClick: () -> Unit,
+    // Prune reaches the active profile only, so the unified list does not offer it.
+    showPrune: Boolean = true,
 ) {
     Row(
         modifier =
@@ -61,7 +63,7 @@ fun SessionsStatsRow(
             icon = Icons.Filled.Email,
             modifier = Modifier.weight(1f).fillMaxHeight(),
         )
-        if (section == HistorySection.CONVERSATIONS) {
+        if (section == HistorySection.CONVERSATIONS && showPrune) {
             Card(
                 modifier = Modifier.fillMaxHeight(),
                 colors =

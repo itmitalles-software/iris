@@ -104,6 +104,8 @@ data class SessionInfo(
     // Soft-archive flag (issue #1496): archived rows are excluded from the default list.
     @Serializable(with = LenientNullableBooleanSerializer::class)
     val archived: Boolean? = null,
+    // Owning profile; only the unified `/api/profiles/sessions` list tags its rows with it.
+    val profile: String? = null,
 )
 
 @Serializable
