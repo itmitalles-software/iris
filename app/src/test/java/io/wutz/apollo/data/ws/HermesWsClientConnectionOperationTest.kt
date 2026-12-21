@@ -45,6 +45,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class HermesWsClientConnectionOperationTest {
+    private lateinit var ws: TestWsConnection
+    private val client: HermesWsConnection get() = ws.client
+    private var usedSingleton = false
+
     private lateinit var mockWebServer: MockWebServer
 
     @Before
@@ -74,33 +78,48 @@ class HermesWsClientConnectionOperationTest {
         coEvery { DashboardSessionTokenRefresher.refreshAsync() } returns null
         every { DashboardSessionTokenRefresher.refresh() } returns null
 
-        HermesWsClient.disconnect(clearPendingMessages = true)
-        HermesWsClient.releaseExternalActivityConnectionLease()
-        HermesWsClient.releaseBackgroundConnectionLease()
-        HermesWsClient.setAppForeground(true)
+        ws = TestWsConnection()
+        client.disconnect(clearPendingMessages = true)
+        client.releaseExternalActivityConnectionLease()
+        client.releaseBackgroundConnectionLease()
+        client.setAppForeground(true)
         AuthManager.resetAuthStateForTest()
     }
 
     @After
     fun tearDown() {
         AuthManager.resetAuthStateForTest()
-        HermesWsClient.releaseExternalActivityConnectionLease()
-        HermesWsClient.releaseBackgroundConnectionLease()
-        HermesWsClient.disconnect(clearPendingMessages = true)
-        awaitWsHandshakeForTest()
+        client.releaseExternalActivityConnectionLease()
+        client.releaseBackgroundConnectionLease()
+        ws.close()
+        if (usedSingleton) {
+            HermesWsClient.disconnect(clearPendingMessages = true)
+            awaitSingletonWsHandshakeForTest()
+        }
         runBlocking {
             withTimeoutOrNull(5000) {
-                HermesWsClient.connectionStatus.first { it == ConnectionStatus.DISCONNECTED }
+                client.connectionStatus.first { it == ConnectionStatus.DISCONNECTED }
             }
         }
         runCatching { mockWebServer.shutdown() }
         unmockkAll()
     }
 
-    private fun connectClient() {
+    /** `HermesRpcCaller` is bound to the production singleton, so its delegation test connects that one. */
+    private fun connectSingleton() {
+        usedSingleton = true
+        HermesWsClient.disconnect(clearPendingMessages = true)
+        HermesWsClient.setAppForeground(true)
         HermesWsClient.connect()
         runBlocking {
             withTimeout(5000) { HermesWsClient.connectionStatus.first { it == ConnectionStatus.CONNECTED } }
+        }
+    }
+
+    private fun connectClient() {
+        client.connect()
+        runBlocking {
+            withTimeout(5000) { client.connectionStatus.first { it == ConnectionStatus.CONNECTED } }
         }
     }
 
@@ -148,7 +167,7 @@ class HermesWsClientConnectionOperationTest {
 
         val result: JsonElement =
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     RpcMethods.CONNECTION_RESPOND,
                     ConnectionRespondParams(
                         owner = ConnectorOwner.account(),
@@ -260,7 +279,7 @@ class HermesWsClientConnectionOperationTest {
 
         val result: JsonElement =
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     RpcMethods.CONNECTION_RESPOND,
                     ConnectionRespondParams(
                         owner = ConnectorOwner.session("sess-skip-456"),
@@ -366,7 +385,7 @@ class HermesWsClientConnectionOperationTest {
 
         val result: JsonElement =
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     RpcMethods.CONNECTION_RESPOND,
                     ConnectionRespondParams(
                         owner = ConnectorOwner.session("sess-continue-789"),
@@ -454,7 +473,7 @@ class HermesWsClientConnectionOperationTest {
 
         val result: JsonElement =
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     RpcMethods.CONNECTORS_OPERATION_WAKE,
                     ConnectorsOperationStatusParams(
                         owner = ConnectorOwner.session("sess-wake-99"),
@@ -526,7 +545,7 @@ class HermesWsClientConnectionOperationTest {
             ),
         )
 
-        connectClient()
+        connectSingleton()
         assertTrue(opened.await(5, TimeUnit.SECONDS))
 
         val result: JsonElement =

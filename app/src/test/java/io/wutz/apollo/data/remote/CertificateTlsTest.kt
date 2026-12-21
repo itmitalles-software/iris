@@ -11,6 +11,7 @@ import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.config.ServerStore
 import io.wutz.apollo.data.config.ServerStoreState
 import io.wutz.apollo.data.local.AuthManager
+import io.wutz.apollo.data.ws.AuthManagerWsAuthSource
 import io.wutz.apollo.data.ws.ConnectionStatus
 import io.wutz.apollo.data.ws.ReconnectPolicy
 import io.wutz.apollo.data.ws.WsTransport
@@ -335,6 +336,8 @@ class CertificateTlsTest {
                     val transport =
                         WsTransport(
                             scope = scope,
+                            auth = AuthManagerWsAuthSource(),
+                            json = OkHttpProvider.json,
                             outboundLock = Any(),
                             reconnectPolicy = ReconnectPolicy(),
                             connectionHealth = mockk(relaxed = true),

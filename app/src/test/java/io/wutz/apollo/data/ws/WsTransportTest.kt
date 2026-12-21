@@ -7,7 +7,6 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
-import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.remote.NetworkMonitor
 import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.ws.contract.SessionEventsSinceResult
@@ -53,6 +52,7 @@ class WsTransportTest {
         val rawMessages = mutableListOf<String>()
         val replayEmittedEvents = mutableListOf<WsEvent>()
         val reconnectPolicy = ReconnectPolicy()
+        val auth = FakeWsAuthSource()
 
         val rpcSentFrames = mutableListOf<String>()
         val rpcRemovedQueueIds = mutableListOf<String>()
@@ -104,6 +104,8 @@ class WsTransportTest {
         val transport =
             WsTransport(
                 scope = scope,
+                auth = auth,
+                json = json,
                 outboundLock = outboundLock,
                 reconnectPolicy = reconnectPolicy,
                 connectionHealth = connectionHealth,
@@ -123,9 +125,6 @@ class WsTransportTest {
         every { Log.e(any<String>(), any<String>(), any()) } returns 0
 
         ActiveSessionHolder.clear()
-
-        mockkObject(AuthManager)
-        every { AuthManager.isAutoReconnect() } returns false
 
         mockkObject(NetworkMonitor)
         every { NetworkMonitor.isConnected } returns MutableStateFlow(true)
@@ -343,9 +342,8 @@ class WsTransportTest {
     @Test
     fun reconnectForNetworkChangeRejectsPendingCallsAndExecutesReplacementCallbackOnce() =
         runTest {
-            every { AuthManager.isAutoReconnect() } returns true
-
             val fixture = Fixture(this, testJson)
+            fixture.auth.autoReconnect = true
             val socket = mockk<WebSocket>(relaxed = true)
             every { socket.send(any<String>()) } returns true
 
@@ -497,8 +495,8 @@ class WsTransportTest {
     @Test
     fun handshakeFailureWithAuthDigitsInTheMessageIsNotTreatedAsAuthExpiry() =
         runTest {
-            every { AuthManager.isAutoReconnect() } returns true
             val fixture = Fixture(this, testJson)
+            fixture.auth.autoReconnect = true
             val socket = mockk<WebSocket>(relaxed = true)
             fixture.transport.connectedForTest.set(true)
             fixture.transport.intentionalCloseForTest.set(false)

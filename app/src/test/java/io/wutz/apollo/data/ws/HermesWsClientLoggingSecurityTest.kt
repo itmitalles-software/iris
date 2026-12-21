@@ -33,6 +33,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class HermesWsClientLoggingSecurityTest {
+    private lateinit var ws: TestWsConnection
+    private val client: HermesWsConnection get() = ws.client
+
     private val capturedDebugLogs = Collections.synchronizedList(mutableListOf<String>())
     private val capturedInfoLogs = Collections.synchronizedList(mutableListOf<String>())
     private val capturedWarnLogs = Collections.synchronizedList(mutableListOf<String>())
@@ -83,34 +86,35 @@ class HermesWsClientLoggingSecurityTest {
 
         CookieManager.setJarForTest(buildFakePersistentCookieJar())
 
-        HermesWsClient.connectedForTest.set(false)
-        HermesWsClient.intentionalCloseForTest.set(false)
-        HermesWsClient.connectionGenerationForTest.set(1)
+        ws = TestWsConnection()
+        client.transport.connectedForTest.set(false)
+        client.transport.intentionalCloseForTest.set(false)
+        client.transport.connectionGenerationForTest.set(1)
 
-        HermesWsClient.rejectAllPending()
-        HermesWsClient.disconnect(clearPendingMessages = true)
-        HermesWsClient.releaseExternalActivityConnectionLease()
-        HermesWsClient.setAppForeground(true)
+        client.rejectAllPending()
+        client.disconnect(clearPendingMessages = true)
+        client.releaseExternalActivityConnectionLease()
+        client.setAppForeground(true)
     }
 
     @After
     fun tearDown() {
-        HermesWsClient.rejectAllPending()
-        HermesWsClient.releaseExternalActivityConnectionLease()
-        HermesWsClient.disconnect(clearPendingMessages = true)
+        client.rejectAllPending()
+        client.releaseExternalActivityConnectionLease()
+        ws.close()
         unmockkAll()
     }
 
     private fun createWsListener(generation: Int? = null): WebSocketListener =
-        HermesWsClient.createListenerForTest(generation ?: HermesWsClient.connectionGenerationForTest.get())
+        client.transport.createListenerForTest(generation ?: client.transport.connectionGenerationForTest.get())
 
     private fun attachMockSocket(): WebSocket {
         val socket = mockk<WebSocket>(relaxed = true)
         every { socket.send(any<String>()) } returns true
 
-        HermesWsClient.webSocketForTest = socket
-        HermesWsClient.connectedForTest.set(true)
-        HermesWsClient.intentionalCloseForTest.set(false)
+        client.transport.webSocketForTest = socket
+        client.transport.connectedForTest.set(true)
+        client.transport.intentionalCloseForTest.set(false)
 
         return socket
     }
@@ -121,7 +125,7 @@ class HermesWsClientLoggingSecurityTest {
     fun `formatSafeOutgoingFrameLog does not leak payload parameters or urls`() {
         val sensitiveUrl = "https://example.com/oauth/authorize?token=secret123"
         val log =
-            HermesWsClient.formatSafeOutgoingFrameLog(
+            client.transport.formatSafeOutgoingFrameLog(
                 id = "req-42",
                 method = WsMethods.CONNECTORS_CONNECT,
                 paramsKeys = listOf("session_id", "connectors", "reconnect"),
@@ -156,7 +160,7 @@ class HermesWsClientLoggingSecurityTest {
                 )
             }.toString()
 
-        val log = HermesWsClient.formatSafeQueuedFrameLog(rawJson)
+        val log = client.transport.formatSafeQueuedFrameLog(rawJson)
 
         assertFalse("Queued frame log must not leak sensitive url", log.contains(sensitiveUrl))
         assertFalse("Queued frame log must not contain 'supersecret'", log.contains("supersecret"))
@@ -186,7 +190,7 @@ class HermesWsClientLoggingSecurityTest {
             }
             """.trimIndent()
 
-        val log = HermesWsClient.formatSafeIncomingFrameLog(responseJson)
+        val log = client.transport.formatSafeIncomingFrameLog(responseJson)
 
         assertFalse("Incoming frame log must not leak sensitive auth url", log.contains(sensitiveAuthUrl))
         assertFalse("Incoming frame log must not leak secret token", log.contains("abc_secret_token"))
@@ -197,10 +201,10 @@ class HermesWsClientLoggingSecurityTest {
 
     @Test
     fun `formatSafeIncomingFrameLog handles malformed or non-object json safely`() {
-        val log1 = HermesWsClient.formatSafeIncomingFrameLog("plain string not json")
+        val log1 = client.transport.formatSafeIncomingFrameLog("plain string not json")
         assertTrue(log1.startsWith("← frame bytes="))
 
-        val log2 = HermesWsClient.formatSafeIncomingFrameLog("[1, 2, 3]")
+        val log2 = client.transport.formatSafeIncomingFrameLog("[1, 2, 3]")
         assertTrue(log2.startsWith("← non-object frame bytes="))
     }
 
@@ -211,8 +215,8 @@ class HermesWsClientLoggingSecurityTest {
         val socket = attachMockSocket()
         val listener = createWsListener()
 
-        val deferred = HermesWsClient.request("connectors.connect", mapOf("connector" to "synthetic_provider"))
-        val reqId = HermesWsClient.pendingCallIdsForTest().firstOrNull()
+        val deferred = client.request("connectors.connect", mapOf("connector" to "synthetic_provider"))
+        val reqId = client.rpcChannel.pendingCallIdsForTest().firstOrNull()
         assertNotNull("Pending call ID must exist", reqId)
 
         val sensitiveAuthUrl =
@@ -274,7 +278,7 @@ class HermesWsClientLoggingSecurityTest {
 
         val collectJob =
             CoroutineScope(Dispatchers.IO).launch {
-                HermesWsClient.events
+                client.events
                     .onSubscription { subscribedLatch.countDown() }
                     .collect {
                         capturedEvents.add(it)
@@ -287,8 +291,8 @@ class HermesWsClientLoggingSecurityTest {
 
         assertTrue("Event collector must subscribe", subscribedLatch.await(3, TimeUnit.SECONDS))
 
-        val deferred = HermesWsClient.request("session.steer", mapOf("session_id" to "sess-ownership-4001"))
-        val reqId = HermesWsClient.pendingCallIdsForTest().firstOrNull()
+        val deferred = client.request("session.steer", mapOf("session_id" to "sess-ownership-4001"))
+        val reqId = client.rpcChannel.pendingCallIdsForTest().firstOrNull()
         assertNotNull("Pending call ID must exist", reqId)
 
         val errorJson =
@@ -347,7 +351,7 @@ class HermesWsClientLoggingSecurityTest {
 
         val collectJob =
             CoroutineScope(Dispatchers.IO).launch {
-                HermesWsClient.events
+                client.events
                     .onSubscription { subscribedLatch.countDown() }
                     .collect {
                         if (it is WsEvent.Unknown) {
@@ -388,10 +392,10 @@ class HermesWsClientLoggingSecurityTest {
     @Test
     fun `cancelling pending deferred cleans pending requests and cancels timeout job`() {
         attachMockSocket()
-        val deferred = HermesWsClient.request("test.cancellation.method", mapOf("synthetic" to "fixture"))
-        val reqId = HermesWsClient.pendingCallIdsForTest().firstOrNull()
+        val deferred = client.request("test.cancellation.method", mapOf("synthetic" to "fixture"))
+        val reqId = client.rpcChannel.pendingCallIdsForTest().firstOrNull()
         assertNotNull("Pending call must be registered in pendingCalls map", reqId)
-        val timeoutJob = HermesWsClient.pendingCallTimeoutForTest(reqId!!)
+        val timeoutJob = client.rpcChannel.pendingCallTimeoutForTest(reqId!!)
         assertNotNull("Timeout job must be initialized", timeoutJob)
         assertTrue("Timeout job must be active while request is pending", timeoutJob!!.isActive)
 
@@ -400,7 +404,7 @@ class HermesWsClientLoggingSecurityTest {
         assertTrue("Deferred must be cancelled", deferred.isCancelled)
         assertFalse(
             "Pending call must be removed from pendingCalls map on cancellation",
-            HermesWsClient.pendingCallIdsForTest().contains(reqId),
+            client.rpcChannel.pendingCallIdsForTest().contains(reqId),
         )
         assertTrue("Timeout job must be cancelled on deferred cancellation", timeoutJob.isCancelled)
     }

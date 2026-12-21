@@ -3,12 +3,8 @@ package io.wutz.apollo.data.ws
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import io.wutz.apollo.BuildConfig
-import io.wutz.apollo.data.local.AuthManager
-import io.wutz.apollo.data.remote.CookieManager
-import io.wutz.apollo.data.remote.DashboardSessionTokenRefresher
 import io.wutz.apollo.data.remote.NetworkMonitor
 import io.wutz.apollo.data.remote.OkHttpProvider
-import io.wutz.apollo.data.remote.PasswordLoginClient
 import io.wutz.apollo.data.remote.WsTicketResult
 import io.wutz.apollo.data.remote.await
 import io.wutz.apollo.data.session.ActiveSessionHolder
@@ -24,8 +20,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Request
@@ -47,10 +43,12 @@ internal data class WsCredentialResult(
 /**
  * Socket lifecycle, authentication, outbound queueing, and network transport management.
  *
- * Extracted from [HermesWsClient] (issue #1376).
+ * Extracted from [HermesWsClient] (issue #1376); one per [HermesWsConnection].
  */
 internal class WsTransport(
     private val scope: CoroutineScope,
+    private val auth: WsAuthSource,
+    private val json: Json,
     private val outboundLock: Any,
     private val reconnectPolicy: ReconnectPolicy,
     private val connectionHealth: ConnectionHealth,
@@ -73,7 +71,6 @@ internal class WsTransport(
     private val externalActivityConnectionLease = AtomicBoolean(false)
     private val backgroundConnectionLease = AtomicBoolean(false)
     private val messageQueue = ConcurrentLinkedQueue<String>()
-    private val passwordLoginClient = PasswordLoginClient()
     private val queuedMessagesById = ConcurrentHashMap<String, String>()
 
     @Volatile
@@ -224,7 +221,7 @@ internal class WsTransport(
             closingSocket = null
             connected.set(false)
             connectionHealth.stop()
-            shouldOpen = networkAvailable && AuthManager.isAutoReconnect()
+            shouldOpen = networkAvailable && auth.isAutoReconnect()
             _connectionStatus.value =
                 when {
                     !networkAvailable -> ConnectionStatus.NO_NETWORK
@@ -240,7 +237,7 @@ internal class WsTransport(
     suspend fun refreshWsTicketIfNeeded(generation: Int): Boolean {
         val isGated =
             try {
-                AuthManager.serverStore.getLatestState().wsAuthParam == "ticket"
+                auth.isTicketGated()
             } catch (_: IllegalStateException) {
                 // serverStore not initialized yet (transient early call); treat
                 // as loopback so a stale-token refresh still runs. Log so a real
@@ -254,7 +251,7 @@ internal class WsTransport(
             // reconnect does not get stuck in AUTH_EXPIRED with a stale token.
             val token =
                 try {
-                    DashboardSessionTokenRefresher.refreshAsync()
+                    auth.refreshDashboardToken()
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -262,7 +259,7 @@ internal class WsTransport(
                 }
             synchronized(outboundLock) {
                 if (isCurrentGeneration(generation) && token != null) {
-                    runCatching { AuthManager.setToken(token) }
+                    runCatching { auth.setToken(token) }
                 }
             }
             return true
@@ -272,7 +269,7 @@ internal class WsTransport(
         if (!ticketResult.ticket.isNullOrBlank()) {
             synchronized(outboundLock) {
                 if (!isCurrentGeneration(generation)) return false
-                AuthManager.setToken(ticketResult.ticket)
+                auth.setToken(ticketResult.ticket)
             }
             if (BuildConfig.DEBUG) Log.d(TAG, "WS ticket refreshed")
             return true
@@ -296,13 +293,13 @@ internal class WsTransport(
     suspend fun mintWsCredential(): WsCredentialResult {
         val isGated =
             try {
-                AuthManager.serverStore.getLatestState().wsAuthParam == "ticket"
+                auth.isTicketGated()
             } catch (_: IllegalStateException) {
                 false
             }
         if (!isGated) {
-            DashboardSessionTokenRefresher.refreshAsync()
-            return WsCredentialResult(AuthManager.getToken(), retryable = false)
+            auth.refreshDashboardToken()
+            return WsCredentialResult(auth.getToken(), retryable = false)
         }
         val result = requestWsTicket()
         return WsCredentialResult(result.ticket, retryable = result.isTransient)
@@ -320,13 +317,7 @@ internal class WsTransport(
 
     private suspend fun requestWsTicket(): TicketRequestResult {
         try {
-            val endpoint = AuthManager.endpointForBuild()
-            if (CookieManager.isInitialized()) {
-                withContext(Dispatchers.IO) {
-                    CookieManager.useStore(CookieManager.cookieJar.currentServer())
-                }
-            }
-            return when (val result = passwordLoginClient.mintTicket(endpoint)) {
+            return when (val result = auth.mintTicket()) {
                 is WsTicketResult.Success -> {
                     TicketRequestResult(result.ticket, null)
                 }
@@ -597,7 +588,7 @@ internal class WsTransport(
                     return@launch
                 }
                 if (!isCurrentGeneration(generation)) return@launch
-                val url = AuthManager.wsUrl()
+                val url = auth.wsUrl()
                 val safeUrl =
                     io.wutz.apollo.data.config.ServerEndpoint
                         .redactWebSocketUrlForLog(url)
@@ -635,7 +626,7 @@ internal class WsTransport(
             ) {
                 return
             }
-            if (!AuthManager.isAutoReconnect()) {
+            if (!auth.isAutoReconnect()) {
                 if (BuildConfig.DEBUG) Log.d(TAG, "Auto-reconnect disabled")
                 _connectionStatus.value = ConnectionStatus.DISCONNECTED
                 return
@@ -843,10 +834,6 @@ internal class WsTransport(
         get() = acceptQueuedMessages
 
     @VisibleForTesting
-    internal val connectionStatusForTest: MutableStateFlow<ConnectionStatus>
-        get() = _connectionStatus
-
-    @VisibleForTesting
     internal var webSocketForTest: WebSocket?
         get() = webSocket
         set(value) {
@@ -912,7 +899,7 @@ internal class WsTransport(
     @VisibleForTesting
     internal fun formatSafeQueuedFrameLog(msg: String): String =
         try {
-            val req = OkHttpProvider.json.decodeFromString<JsonRpcRequest>(msg)
+            val req = json.decodeFromString<JsonRpcRequest>(msg)
             formatSafeOutgoingFrameLog(req.id, req.method, req.params.keys, msg.length, queued = true)
         } catch (_: Throwable) {
             "→ (queued) frame bytes=${msg.length}"
@@ -921,7 +908,7 @@ internal class WsTransport(
     @VisibleForTesting
     internal fun formatSafeIncomingFrameLog(text: String): String =
         try {
-            val element = OkHttpProvider.json.parseToJsonElement(text)
+            val element = json.parseToJsonElement(text)
             if (element is JsonObject) {
                 val id = (element["id"] as? JsonPrimitive)?.content
                 val method = (element["method"] as? JsonPrimitive)?.content

@@ -148,8 +148,13 @@ socket when the count drops to zero.
 
 ### WebSocket Lifecycle
 
-`HermesWsClient` is a singleton that outlives individual screens. It must be
-explicitly disconnected on logout and reconnected after login:
+`HermesWsClient` is a singleton that outlives individual screens. It is the app's one
+instance of `HermesWsConnection` (`data/ws/HermesWsConnection.kt`), which owns the scope,
+transport, RPC channel, replay tracker, connection health and the event collectors; its
+endpoint and credentials come from a `WsAuthSource` (production: `AuthManagerWsAuthSource`).
+App code keeps calling `HermesWsClient`; tests build their own `HermesWsConnection` (see
+Testing Conventions). The singleton must be explicitly disconnected on logout and
+reconnected after login:
 
 | Event         | Action                                                 |
 | ------------- | ------------------------------------------------------ |
@@ -395,8 +400,9 @@ load-dependent flakes, so:
 - **Virtual time, no sleeps.** Use `runTest` with a `StandardTestDispatcher`
   installed as Main (`test:testutil/MainDispatcherRule.kt`; new tests use the rule,
   about 55 older files still call `Dispatchers.setMain`/`resetMain` by hand), and advance with `advanceUntilIdle()`/`advanceTimeBy()`.
-  Replace `Thread.sleep` with virtual time or a latch (known debt: 13 calls remain in
-  `HermesWsClientTest` and `VoiceSocketSessionTest`).
+  Replace `Thread.sleep` with virtual time or a latch (known debt: 7 calls remain, in
+  `VoiceSocketSessionTest`, `MicCaptureTeardownTest` and two bounded condition polls in
+  `HermesWsClientTest`).
 - **ChatViewModel tests use `ChatViewModelHarness`** (`test:ui/chat/`), a JUnit rule
   that stubs the singletons and creates view models on the test scheduler. The
   per-feature classes (`ChatViewModelSendTest`, `...HistoryTest`, `...SlashTest`, ...)
@@ -409,6 +415,15 @@ load-dependent flakes, so:
   active stay bound to a dispatcher nobody advances. Inject an `ioDispatcher`
   constructor parameter (default `Dispatchers.IO`) instead; `safeLaunchLoad`
   (`ui/common/ViewModelExt.kt`) deliberately has no IO hop.
+- **WebSocket tests use an isolated connection, not the singleton.** Build a
+  `TestWsConnection` (`test:data/ws/WsClientTestSupport.kt`) in `setUp` and call `close()`
+  in teardown: it disconnects and cancels and joins every coroutine of that instance, so
+  no handshake, timer or collector outlives the test. Pass a `FakeWsAuthSource` when the
+  test should not read `AuthManager`. Inspect internals through `client.transport`,
+  `client.rpcChannel`, `client.replayTracker` and `client.connectionHealth`; the facade has
+  no `*ForTest` hooks. Code that takes the connection as a parameter types it as
+  `HermesWsConnection`, so a test can pass `mockk<HermesWsConnection>()` instead of
+  `mockkObject(HermesWsClient)`.
 - **Subscribe before you trigger.** `HermesWsClient.events` has no replay. Start
   collectors with `async(start = CoroutineStart.UNDISPATCHED)` or wait on an
   `onSubscription` latch before `connect()` or before the server sends.
@@ -492,7 +507,7 @@ io.wutz.apollo/
 │   ├── session/    ActiveSessionHolder, ProfileSwitchCoordinator
 │   ├── update/     AppUpdateChecker, AppUpdateCache, AppUpdateState
 │   ├── voice/      speak-stream / transcribe-stream socket protocol and clients
-│   └── ws/         HermesWsClient, JSON-RPC models, WsEvent, BillingRepository
+│   └── ws/         HermesWsClient (the app's HermesWsConnection), WsTransport, JSON-RPC models, WsEvent, BillingRepository
 │       └── contract/  typed RPC contract (RpcMethods, params and results)
 ├── applock/        optional app lock (biometric/PIN prompt and gate)
 ├── assistant/      digital-assistant role (voice interaction service and session)

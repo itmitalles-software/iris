@@ -225,6 +225,21 @@ Method: for each `object X`, count lines mentioning `X` outside its file excludi
 
 ViewModels do take an `ioDispatcher` (22 of 38) but resolve everything else through the singletons; 32/38 touch `ApiClient`, 24/38 `AuthManager`, 8/38 `HermesWsClient`. Tests compensate with `mockkObject` (section 6), which is why shared-JVM leaks are a documented risk.
 
+**#32 status (stage 1 done, branch `refactor/ws-connection-instance`):** `HermesWsClient` is now `object HermesWsClient : HermesWsConnection()`.
+`HermesWsConnection` (`data/ws/HermesWsConnection.kt`) owns the scope, transport, RPC channel, replay tracker, connection health and the
+init-time collectors per instance; its constructor takes `scope`, `nowMs`, `json` and a `WsAuthSource` (`data/ws/WsAuthSource.kt`, production:
+`AuthManagerWsAuthSource`). No caller changed. The 62 `*ForTest`/`@VisibleForTesting` lines on the facade are gone; tests build a
+`TestWsConnection` and reach the components (`client.transport`, `client.rpcChannel`, …) directly, so lines matching `ForTest` in
+`app/src/main` went from 151 to 92 (`*ForTest` members without the annotation: 75 to 45; `@VisibleForTesting` lines: 76 to 47, including the
+four new `otherwise = PRIVATE` markers on the component properties). The component hooks in `WsTransport`, `ReplayTracker`, `ConnectionHealth`,
+`RpcChannel` and `ReconnectPolicy` remain, used by their own unit tests and the migrated client tests. `ChatClarifyDelegate` takes a
+`HermesWsConnection`, so `ChatPromptProtocolTest` uses a plain mock; `mockkObject(HermesWsClient)` went from 13 test classes to 12.
+Still global inside a connection (stage 2 candidates): `NetworkMonitor`, `OkHttpProvider.websocket`, `ActiveSessionHolder`, `ChangeEventHub`,
+`WsProfileParams` (reads `AuthManager.activeProfileId`) and `android.util.Log`. The remaining `mockkObject(HermesWsClient)` users are code that
+hard-wires the singleton (`BotsViewModel`, `GroupChatViewModel`, `SettingsViewModel`, `ProfilesViewModel`, `ProfileSwitchCoordinator`,
+`BackgroundConnectionController`, `NotificationReplyReceiver`, `SubagentRepository`, `KanbanEventsClient`, `ChatViewModel` via
+`ChatViewModelHarness`) or tests the production delegation itself (`AccountConnectorRpcCaller`, `HermesRpcCaller` cancellation).
+
 ---
 
 ## 8. Docs: what was stale

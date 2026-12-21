@@ -1,9 +1,8 @@
 package io.wutz.apollo.ui.chat
 
 import io.mockk.every
-import io.mockk.mockkObject
-import io.mockk.unmockkAll
-import io.wutz.apollo.data.ws.HermesWsClient
+import io.mockk.mockk
+import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.WsMethods
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -79,30 +78,28 @@ class ChatPromptProtocolTest {
                 ),
             )
         val sent = mutableListOf<Map<String, Any>>()
-        mockkObject(HermesWsClient)
-        try {
-            every { HermesWsClient.send(WsMethods.CLARIFY_RESPOND, any(), any()) } answers {
-                sent += arg<Map<String, Any>>(1)
-                "req-1"
-            }
-            var persistedSession: String? = null
-            val delegate =
-                ChatClarifyDelegate(
-                    uiState = uiState,
-                    scope = scope,
-                    ioDispatcher = dispatcher,
-                    persistMessage = { _, sessionId -> persistedSession = sessionId },
-                    runtimeSessionId = { "runtime-session" },
-                )
-
-            delegate.respondToClarify("a")
-            dispatcher.scheduler.advanceUntilIdle()
-
-            assertEquals("runtime-session", sent.single()["session_id"])
-            assertEquals("stored-session", persistedSession)
-        } finally {
-            unmockkAll()
+        // A plain mock of the connection type: no real singleton, socket or timer behind it (#32).
+        val wsClient = mockk<HermesWsConnection>()
+        every { wsClient.send(WsMethods.CLARIFY_RESPOND, any(), any()) } answers {
+            sent += arg<Map<String, Any>>(1)
+            "req-1"
         }
+        var persistedSession: String? = null
+        val delegate =
+            ChatClarifyDelegate(
+                uiState = uiState,
+                scope = scope,
+                ioDispatcher = dispatcher,
+                persistMessage = { _, sessionId -> persistedSession = sessionId },
+                wsClient = wsClient,
+                runtimeSessionId = { "runtime-session" },
+            )
+
+        delegate.respondToClarify("a")
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("runtime-session", sent.single()["session_id"])
+        assertEquals("stored-session", persistedSession)
     }
 
     @Test

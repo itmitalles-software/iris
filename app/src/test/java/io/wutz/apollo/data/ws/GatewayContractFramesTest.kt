@@ -36,6 +36,9 @@ import java.util.concurrent.atomic.AtomicReference
  * exact frame on the wire against the vendored gateway contract (#1374).
  */
 class GatewayContractFramesTest {
+    private lateinit var ws: TestWsConnection
+    private val client: HermesWsConnection get() = ws.client
+
     private lateinit var mockWebServer: MockWebServer
 
     @Before
@@ -67,21 +70,21 @@ class GatewayContractFramesTest {
         coEvery { DashboardSessionTokenRefresher.refreshAsync() } returns null
         every { DashboardSessionTokenRefresher.refresh() } returns null
 
-        HermesWsClient.disconnect(clearPendingMessages = true)
-        HermesWsClient.releaseExternalActivityConnectionLease()
-        HermesWsClient.releaseBackgroundConnectionLease()
-        HermesWsClient.setAppForeground(true)
+        ws = TestWsConnection()
+        client.disconnect(clearPendingMessages = true)
+        client.releaseExternalActivityConnectionLease()
+        client.releaseBackgroundConnectionLease()
+        client.setAppForeground(true)
     }
 
     @After
     fun tearDown() {
         try {
-            HermesWsClient.releaseExternalActivityConnectionLease()
-            HermesWsClient.releaseBackgroundConnectionLease()
-            HermesWsClient.disconnect(clearPendingMessages = true)
-            awaitWsHandshakeForTest()
+            client.releaseExternalActivityConnectionLease()
+            client.releaseBackgroundConnectionLease()
+            ws.close()
             runBlocking {
-                withTimeout(5000) { HermesWsClient.connectionStatus.first { it == ConnectionStatus.DISCONNECTED } }
+                withTimeout(5000) { client.connectionStatus.first { it == ConnectionStatus.DISCONNECTED } }
             }
         } finally {
             try {
@@ -124,9 +127,9 @@ class GatewayContractFramesTest {
             ),
         )
         beforeConnect()
-        HermesWsClient.connect()
+        client.connect()
         runBlocking {
-            withTimeout(5000) { HermesWsClient.connectionStatus.first { it == ConnectionStatus.CONNECTED } }
+            withTimeout(5000) { client.connectionStatus.first { it == ConnectionStatus.CONNECTED } }
         }
         assertTrue(opened.await(5, TimeUnit.SECONDS))
         trigger()
@@ -144,14 +147,17 @@ class GatewayContractFramesTest {
     @Test
     fun promptSubmitFrameMatchesContract() {
         assertMatchesContract(
-            captureFrame(WsMethods.PROMPT_SUBMIT) { HermesWsClient.sendMessage("s1", "hello", queued = true) },
+            captureFrame(WsMethods.PROMPT_SUBMIT) { client.sendMessage("s1", "hello", queued = true) },
         )
     }
 
     @Test
     fun eventsSinceReplayFrameMatchesContract() {
         assertMatchesContract(
-            captureFrame(WsMethods.SESSION_EVENTS_SINCE, beforeConnect = { HermesWsClient.setSeqWatermark("s1", 5) }),
+            captureFrame(
+                WsMethods.SESSION_EVENTS_SINCE,
+                beforeConnect = { client.replayTracker.setSeqWatermark("s1", 5) },
+            ),
         )
     }
 }

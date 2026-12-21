@@ -49,6 +49,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class HermesWsClientTypedCallTest {
+    private lateinit var ws: TestWsConnection
+    private val client: HermesWsConnection get() = ws.client
+
     private lateinit var mockWebServer: MockWebServer
 
     @Serializable
@@ -96,10 +99,11 @@ class HermesWsClientTypedCallTest {
         coEvery { DashboardSessionTokenRefresher.refreshAsync() } returns null
         every { DashboardSessionTokenRefresher.refresh() } returns null
 
-        HermesWsClient.disconnect(clearPendingMessages = true)
-        HermesWsClient.releaseExternalActivityConnectionLease()
-        HermesWsClient.releaseBackgroundConnectionLease()
-        HermesWsClient.setAppForeground(true)
+        ws = TestWsConnection()
+        client.disconnect(clearPendingMessages = true)
+        client.releaseExternalActivityConnectionLease()
+        client.releaseBackgroundConnectionLease()
+        client.setAppForeground(true)
         AuthManager.resetAuthStateForTest()
     }
 
@@ -107,12 +111,11 @@ class HermesWsClientTypedCallTest {
     fun tearDown() {
         try {
             AuthManager.resetAuthStateForTest()
-            HermesWsClient.releaseExternalActivityConnectionLease()
-            HermesWsClient.releaseBackgroundConnectionLease()
-            HermesWsClient.disconnect(clearPendingMessages = true)
-            awaitWsHandshakeForTest()
+            client.releaseExternalActivityConnectionLease()
+            client.releaseBackgroundConnectionLease()
+            ws.close()
             runBlocking {
-                withTimeout(5000) { HermesWsClient.connectionStatus.first { it == ConnectionStatus.DISCONNECTED } }
+                withTimeout(5000) { client.connectionStatus.first { it == ConnectionStatus.DISCONNECTED } }
             }
         } finally {
             try {
@@ -124,9 +127,9 @@ class HermesWsClientTypedCallTest {
     }
 
     private fun connectClient() {
-        HermesWsClient.connect()
+        client.connect()
         runBlocking {
-            withTimeout(5000) { HermesWsClient.connectionStatus.first { it == ConnectionStatus.CONNECTED } }
+            withTimeout(5000) { client.connectionStatus.first { it == ConnectionStatus.CONNECTED } }
         }
     }
 
@@ -167,7 +170,7 @@ class HermesWsClientTypedCallTest {
         assertTrue(opened.await(5, TimeUnit.SECONDS))
 
         runBlocking {
-            HermesWsClient.call(
+            client.call(
                 RpcMethods.SESSION_EVENTS_SINCE,
                 SessionEventsSinceParams(sessionId = "s1", lastSeen = 7),
             )
@@ -225,7 +228,7 @@ class HermesWsClientTypedCallTest {
 
         val result =
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     RpcMethods.SESSION_EVENTS_SINCE,
                     SessionEventsSinceParams(sessionId = "s1", lastSeen = 5),
                 )
@@ -268,7 +271,7 @@ class HermesWsClientTypedCallTest {
 
         try {
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     RpcMethods.SESSION_EVENTS_SINCE,
                     SessionEventsSinceParams(sessionId = "s1", lastSeen = 1),
                 )
@@ -319,7 +322,7 @@ class HermesWsClientTypedCallTest {
         assertTrue(opened.await(5, TimeUnit.SECONDS))
 
         runBlocking {
-            HermesWsClient.call(
+            client.call(
                 sessionListMethod,
                 ScopedDummyParams(query = "active"),
             )
@@ -370,7 +373,7 @@ class HermesWsClientTypedCallTest {
         assertTrue(opened.await(5, TimeUnit.SECONDS))
 
         runBlocking {
-            HermesWsClient.call(
+            client.call(
                 sessionListMethod,
                 ScopedDummyParams(query = "active", profile = "explicit-override"),
             )
@@ -419,7 +422,7 @@ class HermesWsClientTypedCallTest {
         assertTrue(opened.await(5, TimeUnit.SECONDS))
 
         runBlocking {
-            HermesWsClient.call(
+            client.call(
                 sessionListMethod,
                 ScopedDummyParams(query = "active"),
             )
@@ -461,7 +464,7 @@ class HermesWsClientTypedCallTest {
         val thrown =
             runCatching {
                 runBlocking {
-                    HermesWsClient.call(
+                    client.call(
                         RpcMethods.SESSION_EVENTS_SINCE,
                         SessionEventsSinceParams(sessionId = "s1", lastSeen = 1),
                         timeoutMs = 50L,
@@ -512,7 +515,7 @@ class HermesWsClientTypedCallTest {
         runBlocking {
             val callJob =
                 async(Dispatchers.IO) {
-                    HermesWsClient.call(
+                    client.call(
                         RpcMethods.SESSION_EVENTS_SINCE,
                         SessionEventsSinceParams(sessionId = "s1", lastSeen = 1),
                         timeoutMs = 10_000L,
@@ -522,30 +525,30 @@ class HermesWsClientTypedCallTest {
             assertTrue("Server should receive request", requestReceived.await(5, TimeUnit.SECONDS))
             // Wire receipt can precede the client's post-send pending-call registration.
             withTimeout(2000) {
-                while (requestId.get() !in HermesWsClient.pendingCallIdsForTest()) {
+                while (requestId.get() !in client.rpcChannel.pendingCallIdsForTest()) {
                     kotlinx.coroutines.delay(20)
                 }
             }
-            assertEquals(setOf(requestId.get()), HermesWsClient.pendingCallIdsForTest())
+            assertEquals(setOf(requestId.get()), client.rpcChannel.pendingCallIdsForTest())
 
             assertEquals(
                 "Should have exactly 1 pending call while awaiting",
                 1,
-                HermesWsClient.pendingCallIdsForTest().size,
+                client.rpcChannel.pendingCallIdsForTest().size,
             )
 
             callJob.cancelAndJoin()
 
             // Wait briefly for cancellation cleanup to execute
             withTimeout(2000) {
-                while (HermesWsClient.pendingCallIdsForTest().isNotEmpty()) {
+                while (client.rpcChannel.pendingCallIdsForTest().isNotEmpty()) {
                     kotlinx.coroutines.delay(20)
                 }
             }
 
             assertTrue(
                 "Pending calls should be empty after caller coroutine is cancelled",
-                HermesWsClient.pendingCallIdsForTest().isEmpty(),
+                client.rpcChannel.pendingCallIdsForTest().isEmpty(),
             )
         }
     }

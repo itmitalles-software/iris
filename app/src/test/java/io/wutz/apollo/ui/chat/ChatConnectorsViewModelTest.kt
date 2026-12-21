@@ -26,13 +26,13 @@ class ChatConnectorsViewModelTest {
     @Before
     fun setup() {
         ActiveSessionHolder.clear()
-        HermesWsClient.setConnectionStatusForTest(ConnectionStatus.DISCONNECTED)
+        HermesWsClient.transport.setConnectionStatusForTest(ConnectionStatus.DISCONNECTED)
     }
 
     @After
     fun tearDown() {
         ActiveSessionHolder.clear()
-        HermesWsClient.setConnectionStatusForTest(ConnectionStatus.DISCONNECTED)
+        HermesWsClient.transport.setConnectionStatusForTest(ConnectionStatus.DISCONNECTED)
         AuthManager.resetAuthStateForTest()
     }
 
@@ -90,7 +90,7 @@ class ChatConnectorsViewModelTest {
         ChatConnectorsViewModel(delegate = mockDelegate)
         testDispatcher.scheduler.advanceUntilIdle()
 
-        HermesWsClient.setConnectionStatusForTest(ConnectionStatus.CONNECTED)
+        HermesWsClient.transport.setConnectionStatusForTest(ConnectionStatus.CONNECTED)
         testDispatcher.scheduler.advanceUntilIdle()
 
         verify { mockDelegate.onTransportReconnected() }

@@ -1,6 +1,7 @@
 package io.wutz.apollo.ui.chat
 
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.data.ws.WsMethods
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -31,7 +32,7 @@ class ChatClarifyDelegate(
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher,
     private val persistMessage: suspend (ChatMessage, String) -> Unit,
-    private val wsClient: HermesWsClient = HermesWsClient,
+    private val wsClient: HermesWsConnection = HermesWsClient,
     private val trackRequest: (String, String) -> Unit = { _, _ -> },
     private val respondToServerRequest: ((String, JsonElement) -> Unit)? = null,
     /** Gateway runtime session (differs from the stored id after session.resume). */
