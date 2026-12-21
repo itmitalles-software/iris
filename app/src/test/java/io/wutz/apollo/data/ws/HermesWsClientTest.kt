@@ -40,8 +40,10 @@ import kotlinx.serialization.json.put
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1315,33 +1317,35 @@ class HermesWsClientTest {
 
     @Test
     fun testStatusTransitionOnConnect() {
-        val serverLatch = CountDownLatch(1)
-        mockWebServer.enqueue(
-            MockResponse().withClosingWebSocketUpgrade(
-                object : WebSocketListener() {
-                    override fun onOpen(
-                        ws: WebSocket,
-                        response: okhttp3.Response,
-                    ) {
-                        serverLatch.countDown()
-                    }
-                },
-            ),
-        )
+        // CONNECTING lasts only milliseconds against a local server, so polling for it raced the
+        // handshake and failed now and then. The server holds the 101 upgrade until the test has
+        // seen CONNECTING.
+        val upgradeGate = CountDownLatch(1)
+        mockWebServer.dispatcher =
+            object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    upgradeGate.await(5, TimeUnit.SECONDS)
+                    return MockResponse().withClosingWebSocketUpgrade(object : WebSocketListener() {})
+                }
+            }
 
         assertEquals(ConnectionStatus.DISCONNECTED, HermesWsClient.connectionStatus.value)
 
         HermesWsClient.connect()
 
-        // After connect(), status should be CONNECTING
-        var status: ConnectionStatus
-        val deadline = System.currentTimeMillis() + 2000
-        do {
-            status = HermesWsClient.connectionStatus.value
-            if (status == ConnectionStatus.CONNECTING) break
-            Thread.sleep(10)
-        } while (System.currentTimeMillis() < deadline)
-        assertEquals(ConnectionStatus.CONNECTING, status)
+        try {
+            // After connect(), status stays CONNECTING until the server answers the upgrade
+            var status: ConnectionStatus
+            val deadline = System.currentTimeMillis() + 2000
+            do {
+                status = HermesWsClient.connectionStatus.value
+                if (status == ConnectionStatus.CONNECTING) break
+                Thread.sleep(10)
+            } while (System.currentTimeMillis() < deadline)
+            assertEquals(ConnectionStatus.CONNECTING, status)
+        } finally {
+            upgradeGate.countDown()
+        }
 
         // Wait for actual connection
         runBlocking { withTimeout(5000) { HermesWsClient.connectionStatus.first { it == ConnectionStatus.CONNECTED } } }
