@@ -136,6 +136,45 @@ object CookieManager {
         endpoint: ServerEndpoint,
     ) {
         val j = jar ?: return
+        j.replaceCookies(endpoint.baseUrl, nativeSessionCookies(tokens, endpoint), SESSION_FAMILY_COOKIE_NAMES)
+    }
+
+    /**
+     * Like [installNativeSession], but into a not yet committed [attempt]: the active scope (and its
+     * existing session cookies) stays untouched until [commitLoginAttempt].
+     */
+    fun installNativeSession(
+        tokens: NativeTokens,
+        endpoint: ServerEndpoint,
+        attempt: LoginCookieAttempt,
+    ) {
+        attempt.replace(nativeSessionCookies(tokens, endpoint), SESSION_FAMILY_COOKIE_NAMES)
+    }
+
+    /** Start an isolated sign-in attempt against [endpoint]; see [LoginCookieAttempt]. */
+    fun beginLoginAttempt(endpoint: ServerEndpoint): LoginCookieAttempt = LoginCookieAttempt(endpoint.baseUrl)
+
+    /**
+     * Move the cookies of a successful [attempt] into the active server scope, replacing every old
+     * session-family cookie so a stale `__Host-` variant cannot shadow the new session.
+     *
+     * Call this after the attempt's endpoint was saved as the base URL: the shared jar only accepts
+     * cookies for the active server. Returns false (and changes nothing) when the attempt is empty or
+     * its origin is not the active server.
+     */
+    fun commitLoginAttempt(attempt: LoginCookieAttempt): Boolean {
+        val j = jar ?: return false
+        val cookies = attempt.snapshot()
+        if (cookies.isEmpty()) return false
+        if (!j.acceptsCookiesFrom(attempt.origin)) return false
+        j.replaceCookies(attempt.origin, cookies, SESSION_FAMILY_COOKIE_NAMES)
+        return true
+    }
+
+    private fun nativeSessionCookies(
+        tokens: NativeTokens,
+        endpoint: ServerEndpoint,
+    ): List<Cookie> {
         val url = endpoint.baseUrl
         val now = System.currentTimeMillis()
 
@@ -155,18 +194,16 @@ object CookieManager {
                 .apply { if (url.isHttps) secure() }
                 .build()
 
-        val cookies =
-            buildList {
-                // Lifetime of the access token is owned server-side, as for password login.
-                add(cookie(SESSION_COOKIE_NAME, tokens.accessToken, SESSION_COOKIE_LIFETIME_MS))
-                if (tokens.refreshToken.isNotBlank()) {
-                    add(cookie(SESSION_RT_COOKIE_NAME, tokens.refreshToken, REFRESH_COOKIE_LIFETIME_MS))
-                }
-                if (tokens.provider.isNotBlank()) {
-                    add(cookie(SESSION_PROVIDER_COOKIE_NAME, tokens.provider, REFRESH_COOKIE_LIFETIME_MS))
-                }
+        return buildList {
+            // Lifetime of the access token is owned server-side, as for password login.
+            add(cookie(SESSION_COOKIE_NAME, tokens.accessToken, SESSION_COOKIE_LIFETIME_MS))
+            if (tokens.refreshToken.isNotBlank()) {
+                add(cookie(SESSION_RT_COOKIE_NAME, tokens.refreshToken, REFRESH_COOKIE_LIFETIME_MS))
             }
-        j.replaceCookies(url, cookies, SESSION_FAMILY_COOKIE_NAMES)
+            if (tokens.provider.isNotBlank()) {
+                add(cookie(SESSION_PROVIDER_COOKIE_NAME, tokens.provider, REFRESH_COOKIE_LIFETIME_MS))
+            }
+        }
     }
 
     private const val SESSION_COOKIE_LIFETIME_MS = 10L * 365 * 24 * 60 * 60 * 1000

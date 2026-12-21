@@ -104,12 +104,15 @@ class PersistentCookieJar(
      */
     fun getSessionCookieValue(): String? = SESSION_COOKIE_NAMES.firstNotNullOfOrNull { name -> getCookie(name)?.value }
 
+    /** True when cookies set by [url] would be stored (always, unless [activeServerOnly] limits it). */
+    fun acceptsCookiesFrom(url: HttpUrl): Boolean = !activeServerOnly || isServerUrl(url)
+
     override fun saveFromResponse(
         url: HttpUrl,
         cookies: List<Cookie>,
     ) {
         if (cookies.isEmpty()) return
-        if (activeServerOnly && !isServerUrl(url)) return
+        if (!acceptsCookiesFrom(url)) return
         val serverId = currentServerId.get()
         val hostKey = url.host
         val bucket =
