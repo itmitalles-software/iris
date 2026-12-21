@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -41,7 +42,7 @@ class KanbanDependenciesCardTest {
     ) {
         composeTestRule.setContent {
             val base = LocalContext.current
-            val configuration = Configuration(base.resources.configuration)
+            val configuration = Configuration(LocalConfiguration.current)
             configuration.setLocale(Locale.forLanguageTag(language))
             configuration.fontScale = fontScale
             val localized = base.createConfigurationContext(configuration)
