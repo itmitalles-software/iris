@@ -29,8 +29,9 @@ the deferred improvement items #29-#41).
 
 ## Releases
 
-- Latest: v0.1.6 (versionCode 106), released 2026-10-14 from the full code
-  review (v0.1.5 = security hotfix S1-S3, PR #21; PRs #22-#27 the rest).
+- Latest: v0.2.0 (versionCode 200), released 2026-10-14 from the improvement
+  round (see below). v0.1.6 (versionCode 106) was the full code review
+  (v0.1.5 = security hotfix S1-S3, PR #21; PRs #22-#27 the rest).
 - Release APKs are signed with the owner's offline release key; signer SHA-256
   `f6ff6e51356e8aa37eb23a518dee62691fad0a1eebb9c68298a0d0bc9880fb3e`
   (`CN=Apollo, O=wutz.io, C=DE`), verified on the downloaded v0.1.4 and v0.1.6

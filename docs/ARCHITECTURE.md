@@ -392,9 +392,10 @@ JVM-global singletons (`AuthManager`, `HermesWsClient`, `ApiClient`,
 load-dependent flakes, so:
 
 - **Virtual time, no sleeps.** Use `runTest` with a `StandardTestDispatcher`
-  installed as Main (`test:testutil/MainDispatcherRule.kt`, or `Dispatchers.setMain`/
-  `resetMain` by hand), and advance with `advanceUntilIdle()`/`advanceTimeBy()`.
-  Replace `Thread.sleep` with virtual time or a latch.
+  installed as Main (`test:testutil/MainDispatcherRule.kt`; new tests use the rule,
+  about 55 older files still call `Dispatchers.setMain`/`resetMain` by hand), and advance with `advanceUntilIdle()`/`advanceTimeBy()`.
+  Replace `Thread.sleep` with virtual time or a latch (known debt: 13 calls remain in
+  `HermesWsClientTest` and `VoiceSocketSessionTest`).
 - **ChatViewModel tests use `ChatViewModelHarness`** (`test:ui/chat/`), a JUnit rule
   that stubs the singletons and creates view models on the test scheduler. The
   per-feature classes (`ChatViewModelSendTest`, `...HistoryTest`, `...SlashTest`, ...)
@@ -431,6 +432,51 @@ load-dependent flakes, so:
 - After changing a signature used by `app/src/androidTest`, the gate's
   `compileDebugAndroidTestKotlin` must pass.
 
+## Layers and dependency rules
+
+Iris is one Gradle module; the layers are package trees under `io.wutz.apollo`. The rules below
+come from a measured import analysis of `origin/main` (see [REFACTORING.md](REFACTORING.md),
+section 1, for the method and the numbers). No lint rule or test enforces them yet, so
+check new imports by hand.
+
+| Layer | Packages | May depend on |
+|---|---|---|
+| Wiring | root (`MainActivity`, `Navigation*`, `ScreenRegistry`, `HermesControlApp`) | everything |
+| Presentation | `ui/<feature>`, `ui/common` | `data`, `theme`, `util`, `notification`, `applock`, `share`, `shortcuts`, root navigation types |
+| Platform services | `notification`, `applock`, `assistant`, `share`, `shortcuts` | `data`, `theme`, `util` |
+| Data | `data/{config,local,model,remote,repository,session,update,voice,ws}` | `data` (see below), `theme` (theme enums only), `util` |
+| Foundation | `theme`, `util` | nothing in `ui` or `data` |
+
+- **Direction is `ui -> data` and never back.** `ui` reaches `data` directly (there is no general
+  repository layer; `data/repository` only has the Kanban and voice repositories). Do not add new
+  `data -> ui`, `util -> ui` or `theme -> ui` imports. Shared value types that both sides need
+  belong in `data/model` or `util`, not in `ui`.
+- **Features depend on `ui/common`, not on each other.** Existing cross-feature edges are
+  `bots -> chat`, `connectors -> chat`, `memory -> plugins`; do not add more. Shared composables
+  or helpers move to `ui/common`.
+- **Inside `data`:** `model` is the leaf (DTOs, no behavior), `remote` and `ws` sit on top of it,
+  `local`, `config`, `session`, `update`, `voice` and `repository` roughly on top of those. The
+  tracked exceptions below are known debt, not a pattern to copy.
+- **Navigation:** screens navigate through `NavigationController` and the keys in
+  `NavigationKeys.kt` (see Navigation above), not through each other.
+
+Tracked exceptions (each is a candidate for a step in REFACTORING.md; do not extend them):
+
+| Reverse edge | Where |
+|---|---|
+| `data -> ui` (13 imports, 8 files) | `ui.chat` types in `data/ws/{WsEvent,EventParser}`, `data/local/{ChatMessageMapper,ChatMessageEntity,ChatMessageDao}` and `data/model/Attachment`; `ui.common.UiText` in `data/update/{AppUpdateState,UpdateNoticeManager}` |
+| `data -> notification`, `data -> root` | `data/remote/ClientCertificates` uses `NotificationHelper` and `ExternalActivityLifecycleGuard` |
+| `util -> ui`, `notification -> ui`, `applock -> ui` | `CronExpressionFormatter` -> `UiText`; `ChatNotificationService`, `TurnRowResolver` -> `ui.chat`; `AppLockGate` -> `IrisBrandLockup` |
+
+Known cycles between sub-packages (tracked, do not widen):
+
+- `data.local <-> data.remote`: `AuthManager` imports `CookieManager`, `CleartextPolicy`,
+  `ServerEndpoint`, `ServerHeaders`, and seven `remote` classes import `AuthManager`.
+- `data.model`/`data.remote` <-> `data.ws`: two DTO files import `toAny`, `ClientCertificates` and
+  `PasswordLoginClient` import `ws` types, while `data.ws` imports `data.remote` (20 imports).
+- `ui.chat <-> ui.settings`: `ChatScreen` and `ChatAppUpdateSection` use settings ViewModels,
+  `AppearanceSection` uses `ui.chat.label`.
+
 ## Project Layout
 
 ```
@@ -438,7 +484,7 @@ io.wutz.apollo/
 ├── data/
 │   ├── config/     ServerStore, ConnectionProfile, migrations
 │   ├── local/      AuthManager, Room (ChatMessageEntity/Dao, HermesDatabase), AnalyticsCacheStore
-│   ├── model/      70+ data classes for API responses + requests
+│   ├── model/      about 75 files of DTOs for API responses + requests
 │   ├── remote/     ApiClient, Retrofit service, OkHttp provider, cookie management
 │   ├── repository/ KanbanRepository, KanbanDispatcherNudger, VoiceNoteRepository
 │   ├── session/    ActiveSessionHolder, ProfileSwitchCoordinator
