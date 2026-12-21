@@ -43,6 +43,10 @@ other change. The entries below keep the names used at the time.
 
 ### Changed
 
+- Settings → Behavior: under "Stay connected in background" a hint explains that
+  approval requests (Approve / Deny) need a live connection and that the agent
+  waits at most 5 minutes for the answer (server default). It shows only while
+  neither this switch nor "Notify when a session completes" keeps Iris connected (#58).
 - Long replies render faster while streaming: only the still-open end of a reply
   is parsed again on each update, and the replies around the viewport of an
   opened chat are prepared in the background, so the first scroll does not parse

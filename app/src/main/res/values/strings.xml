@@ -320,6 +320,7 @@
     <string name="settings_field_token">Auth Token</string>
     <string name="settings_keep_connected_in_background_title">Stay connected in background</string>
     <string name="settings_keep_connected_in_background_desc">Keep Hermes connected to receive approval requests in the background. Allow notifications to see the alerts. This shows an ongoing notification and may use more battery.</string>
+    <string name="settings_keep_connected_in_background_hint">Approval requests need a live connection. While this is off, Iris can disconnect in the background, so a request may only reach you after you reopen Iris. The agent waits at most 5 minutes for your answer (server default).</string>
     <string name="settings_notify_session_completions_title">Notify when a session completes</string>
     <string name="settings_notify_session_completions_desc">Alert when any Hermes session finishes while the app is in the background. Keeps Hermes connected in the background (ongoing notification, extra battery use) so finished sessions can alert you.</string>
     <string name="settings_sec_behavior">Behavior</string>
