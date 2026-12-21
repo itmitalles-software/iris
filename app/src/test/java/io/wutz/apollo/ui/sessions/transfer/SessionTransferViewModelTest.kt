@@ -12,14 +12,11 @@ import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.SessionImportResponse
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
@@ -34,6 +31,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
 import java.io.ByteArrayInputStream
@@ -41,7 +39,9 @@ import java.io.ByteArrayOutputStream
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionTransferViewModelTest {
-    private val dispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val dispatcher = mainDispatcherRule.dispatcher
     private lateinit var api: HermesApiService
     private val labels = TranscriptLabels("Untitled", "You", "Assistant", "image", "Shortened.")
     private val exportJson =
@@ -49,7 +49,6 @@ class SessionTransferViewModelTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(dispatcher)
         mockkObject(ApiClient, AuthManager)
         api = mockk(relaxed = true)
         every { ApiClient.hermesApi } returns api
@@ -59,7 +58,6 @@ class SessionTransferViewModelTest {
     @After
     fun tearDown() {
         unmockkAll()
-        Dispatchers.resetMain()
     }
 
     private fun exportResponse() = Response.success(exportJson.toResponseBody("application/json".toMediaType()))
