@@ -16,29 +16,29 @@ import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.contract.ConnectionAnswer
 import io.wutz.apollo.data.ws.contract.ConnectionRespondParams
 import io.wutz.apollo.data.ws.contract.ConnectorOwner
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountConnectorsViewModelTest {
-    private val dispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val dispatcher = mainDispatcherRule.dispatcher
     private val repo = mockk<AccountConnectorRepository>()
     private val scopes = MutableStateFlow<DataScope?>(DataScope("server", "http://host", "work", 1))
     private val events = MutableSharedFlow<WsEvent>()
@@ -46,7 +46,6 @@ class AccountConnectorsViewModelTest {
     private val policy = ConnectorPolicy("effective", "unrestricted", emptyList(), emptyList(), emptyMap())
 
     @Before fun setup() {
-        Dispatchers.setMain(dispatcher)
         coEvery { repo.listConnectors() } returns ConnectorListResult.Success(true, emptyList())
         coEvery { repo.catalog() } returns
             AccountConnectorResult.Success(listOf(ConnectorCatalogEntry("drive", "Google Drive", "Files", "storage")))
@@ -59,7 +58,6 @@ class AccountConnectorsViewModelTest {
 
     @After fun teardown() {
         vm.viewModelScope.cancel()
-        Dispatchers.resetMain()
     }
 
     @Test fun `unavailable connectors are not a generic error or an actionable catalog`() =
