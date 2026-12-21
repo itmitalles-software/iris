@@ -2,7 +2,10 @@ package io.wutz.apollo.ui.kanban
 
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import io.mockk.verify
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.AttachmentListResponse
@@ -20,6 +23,7 @@ import io.wutz.apollo.data.model.TaskLinkResponse
 import io.wutz.apollo.data.model.TerminateRunResponse
 import io.wutz.apollo.data.model.UpdateTaskResponse
 import io.wutz.apollo.data.model.WorkerLog
+import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.NetworkError
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.repository.KanbanRepository
@@ -50,12 +54,31 @@ class KanbanTaskViewModelTest {
     private val mockRepository = mockk<KanbanRepository>(relaxed = true)
     private val mockEventsClient = mockk<KanbanEventsClient>(relaxed = true)
 
+    // A view model that outlives its test keeps background work, so every model made here is stopped in tearDown.
+    private val created = mutableListOf<KanbanTaskViewModel>()
+
     private fun createViewModel(enableFallbackPolling: Boolean = false): KanbanTaskViewModel =
         KanbanTaskViewModel(
             repository = mockRepository,
             eventsClientProvider = { mockEventsClient },
             enableFallbackPolling = enableFallbackPolling,
-        )
+        ).also { created += it }
+
+    @Before
+    fun setUp() {
+        // loadTask also reads the model list through the shared API. Unmocked, that is a real request whose failure
+        // callback runs on an OkHttp thread and resumes on Dispatchers.Main, possibly while the next test resets it
+        // ("Dispatchers.Main is used concurrently with setting it"). Keep it off the network and off other threads.
+        mockkObject(ApiClient)
+        every { ApiClient.hermesApi } returns mockk(relaxed = true)
+    }
+
+    @After
+    fun tearDown() {
+        created.forEach { it.onCleared() }
+        created.clear()
+        unmockkObject(ApiClient)
+    }
 
     @Test
     fun testLoadTaskSuccess() =
