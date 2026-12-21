@@ -7,6 +7,16 @@ other change. The entries below keep the names used at the time.
 
 ## Unreleased
 
+### Added
+
+- Providers: a "Custom endpoints" section lists the OpenAI-compatible endpoints
+  configured on the Hermes server and adds, activates and deletes them
+  (issue #38). An endpoint has to pass the server's check (reachability, API
+  key, model list) before it can be saved. Activating asks first because it
+  replaces the server's default model provider; deleting asks first and
+  removes the stored key. The API key is masked, sent once and never kept in
+  the app. Servers without the routes (older Hermes) do not show the section.
+
 ### Changed
 
 - Apollo is now **Iris**: new app name and launcher label, brand line "IRIS —

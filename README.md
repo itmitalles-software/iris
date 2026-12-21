@@ -39,7 +39,8 @@ Your agent keeps running on your own computer. Iris is the remote control in you
   from any app** through the Android share sheet. Browse and download files
   on the host, and open agent-generated files.
 - **Automation:** cron jobs, Kanban boards and tasks, webhooks.
-- **Agent management:** models and providers, profiles, skills, MCP servers,
+- **Agent management:** models and providers (including custom
+  OpenAI-compatible endpoints), profiles, skills, MCP servers,
   plugins, toolsets, environment keys, config, live logs, processes, gateway
   and channel status, usage and token analytics.
 - **Android integration:** notifications for finished tasks and pending
