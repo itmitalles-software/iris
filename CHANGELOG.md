@@ -32,6 +32,10 @@ other change. The entries below keep the names used at the time.
 - Kept for compatibility: the package and application ID `io.wutz.apollo`, the
   `ThemePreset.APOLLO` setting value, stored preference and database names, and
   notification channel IDs, so settings, drafts and installs carry over.
+- Light mode: cards that were white on the white page (settings sections, stat
+  tiles, the History list, the System screen, memory, licenses, cron, files, tool settings and
+  others) now have a fine neutral border so they stay visible. Dark mode, the
+  other themes and Material You are unchanged.
 
 ### Fixed
 

@@ -76,6 +76,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.ProcessInfo
 import io.wutz.apollo.data.model.TodoItem
 import io.wutz.apollo.theme.LocalHermesStatusColors
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.chat.SubagentIndicator
 import io.wutz.apollo.ui.chat.SubagentTranscriptUiState
 import io.wutz.apollo.ui.common.asString
@@ -328,6 +329,7 @@ private fun ProcessInspectionCard(
         modifier = Modifier.fillMaxWidth().testTag("process_row_${process.sessionId}"),
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -532,6 +534,8 @@ private fun TodoInspectionCard(
             } else {
                 MaterialTheme.colorScheme.surfaceContainerHigh
             },
+        // Both tiers are the page white in light Iris.
+        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -693,6 +697,7 @@ private fun InspectionItemCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             // Header Row: Status Icon, Goal, and Status Badge
@@ -953,6 +958,7 @@ private fun SubagentTranscriptView(
         modifier = modifier.fillMaxWidth().testTag("subagent_transcript_container"),
         shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainerLowest),
     ) {
         Column(
             modifier = Modifier.padding(8.dp),

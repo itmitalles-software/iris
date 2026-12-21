@@ -63,6 +63,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.ToolsetConfigResponse
 import io.wutz.apollo.data.model.ToolsetEnvVar
 import io.wutz.apollo.data.model.ToolsetProvider
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
@@ -419,6 +420,7 @@ private fun ToolsetEnvVarRow(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
+        border = flatCardBorder(MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -601,6 +603,7 @@ private fun PostSetupRunner(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
+        border = flatCardBorder(MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

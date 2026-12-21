@@ -29,6 +29,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.theme.Spacing
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.SectionHeader
 import io.wutz.apollo.ui.system.SystemUiState
 import io.wutz.apollo.ui.system.SystemViewModel
@@ -64,6 +65,7 @@ fun LazyListScope.credentialsSection(
                 CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ),
+            border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
         ) {
             Column(modifier = Modifier.padding(spacing.md)) {
                 // Add credential form

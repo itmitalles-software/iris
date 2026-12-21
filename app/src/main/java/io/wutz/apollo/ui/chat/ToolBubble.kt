@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,9 +70,9 @@ import coil3.compose.AsyncImage
 import io.wutz.apollo.R
 import io.wutz.apollo.theme.HermesStatusColors
 import io.wutz.apollo.theme.LocalHermesStatusColors
-import io.wutz.apollo.theme.LocalIrisAccent
 import io.wutz.apollo.theme.LocalThemePreset
 import io.wutz.apollo.theme.ThemePreset
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.chat.components.DiffViewCard
 import io.wutz.apollo.ui.chat.components.FileViewCard
 import io.wutz.apollo.ui.chat.tool.ToolView
@@ -142,7 +141,6 @@ internal fun ToolBubble(
     val contentColor = MaterialTheme.colorScheme.onSurfaceVariant
     val statusColors = LocalHermesStatusColors.current
     val irisAccent = LocalThemePreset.current == ThemePreset.APOLLO
-    val irisLightHairline = LocalIrisAccent.current?.dark == false
     val accentColor = MaterialTheme.colorScheme.primary
 
     val toolText = rememberToolText()
@@ -177,7 +175,7 @@ internal fun ToolBubble(
             colors = CardDefaults.cardColors(containerColor = chipColor),
             shape = RoundedCornerShape(8.dp),
             // Iris light mode is white on every panel tier: a neutral hairline keeps the row's shape.
-            border = if (irisLightHairline) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+            border = flatCardBorder(chipColor),
         ) {
             Column(
                 modifier =

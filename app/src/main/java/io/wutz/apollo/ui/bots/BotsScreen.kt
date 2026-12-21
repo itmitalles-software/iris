@@ -71,6 +71,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.NavigationController
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.ProfileInfo
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.BotAvatar
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
@@ -578,6 +579,7 @@ private fun BotCard(
                         MaterialTheme.colorScheme.surface
                     },
             ),
+        border = if (isActiveProfile) null else flatCardBorder(MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier =
             modifier
@@ -683,6 +685,7 @@ private fun GroupCard(
             CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface,
             ),
+        border = flatCardBorder(MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier =
             modifier

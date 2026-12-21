@@ -46,6 +46,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.MemoryProviderConfigResponse
 import io.wutz.apollo.data.model.MemoryProviderField
 import io.wutz.apollo.data.model.MemoryProviderSetupResult
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.ExposedDropdownField
@@ -150,6 +151,7 @@ private fun MemoryProviderConfigContent(
                     CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ),
+                border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -232,6 +234,7 @@ private fun MemoryProviderConfigContent(
                     CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ),
+                border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(

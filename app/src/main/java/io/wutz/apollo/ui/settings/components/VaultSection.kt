@@ -53,6 +53,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.VaultItem
 import io.wutz.apollo.data.model.VaultSource
 import io.wutz.apollo.theme.LocalHermesStatusColors
+import io.wutz.apollo.theme.flatCardBorder
 
 @Composable
 fun VaultSourcesSection(
@@ -71,6 +72,7 @@ fun VaultSourcesSection(
             CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ),
+        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -257,6 +259,7 @@ fun VaultItemsSection(
             CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ),
+        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
