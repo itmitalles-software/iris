@@ -13,12 +13,6 @@ import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.VaultLockParams
 import io.wutz.apollo.data.ws.contract.VaultSourceSetParams
 import io.wutz.apollo.data.ws.contract.VaultUnlockParams
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.serializer
 
 /**
  * Repository for Credential Vault RPC operations over WebSocket (issue #1090).
@@ -26,31 +20,7 @@ import kotlinx.serialization.serializer
 object VaultRepository {
     private val json get() = OkHttpProvider.json
 
-    @Suppress("UNCHECKED_CAST")
-    private inline fun <reified T> decode(result: Any?): T? {
-        if (result == null) return null
-        val element: JsonElement =
-            when (result) {
-                is JsonElement -> result
-                is Map<*, *> -> anyToJsonElement(result)
-                is List<*> -> JsonArray(result.map { anyToJsonElement(it) })
-                else -> JsonPrimitive(result.toString())
-            }
-        return json.decodeFromJsonElement(serializer<T>(), element)
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    private fun anyToJsonElement(value: Any?): JsonElement =
-        when (value) {
-            null -> JsonNull
-            is JsonElement -> value
-            is Map<*, *> -> JsonObject((value as Map<String, Any?>).mapValues { (_, v) -> anyToJsonElement(v) })
-            is List<*> -> JsonArray(value.map { anyToJsonElement(it) })
-            is String -> JsonPrimitive(value)
-            is Boolean -> JsonPrimitive(value)
-            is Number -> JsonPrimitive(value)
-            else -> JsonPrimitive(value.toString())
-        }
+    private inline fun <reified T> decode(result: Any?): T? = decodeRpcResult(result, json)
 
     suspend fun getSources(): List<VaultSource> {
         val result = HermesWsClient.call(RpcMethods.VAULT_SOURCES, EmptyParams)
