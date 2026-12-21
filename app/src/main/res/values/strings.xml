@@ -973,6 +973,10 @@
     <string name="chat_project_picker_title">Start in project</string>
     <string name="sessions_project_new_chat">New chat in %1$s</string>
     <string name="sessions_group_by_project">Group by project</string>
+    <string name="sessions_filter_all_profiles">All profiles</string>
+    <string name="sessions_all_profiles_search_hint">Search covers the active profile only.</string>
+    <string name="sessions_profile_badge_desc">Profile %1$s</string>
+    <string name="sessions_open_in_profile">Switch to profile %1$s and open</string>
     <string name="sessions_project_group_collapse">Collapse %1$s</string>
     <string name="sessions_project_group_expand">Expand %1$s</string>
     <string name="sessions_fork_indicator">Forked session</string>
@@ -3047,6 +3051,7 @@
     <string name="sessions_msg_pinned">Session pinned</string>
     <string name="sessions_msg_unpinned">Session unpinned</string>
     <string name="sessions_msg_pin_failed">Pin failed: %1$s</string>
+    <string name="sessions_msg_profile_switch_failed">Could not switch profile: %1$s</string>
     <string name="sessions_msg_archived">Session archived</string>
     <string name="sessions_msg_unarchived">Session unarchived</string>
     <string name="sessions_msg_archive_failed">Archive failed: %1$s</string>

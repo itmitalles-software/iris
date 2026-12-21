@@ -104,6 +104,8 @@ data class SessionInfo(
     // Soft-archive flag (issue #1496): archived rows are excluded from the default list.
     @Serializable(with = LenientNullableBooleanSerializer::class)
     val archived: Boolean? = null,
+    // Owning profile, set by the unified `/api/profiles/sessions` list (Hermes 0.21.6 tags the plain list too).
+    val profile: String? = null,
 )
 
 @Serializable

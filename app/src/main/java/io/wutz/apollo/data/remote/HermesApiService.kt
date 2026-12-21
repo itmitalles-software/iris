@@ -199,6 +199,22 @@ interface HermesApiService : KanbanApiService {
         @Query("archived") archived: String? = null,
     ): Response<SessionListResponse>
 
+    /**
+     * Unified, read-only list across every profile (`GET /api/profiles/sessions`); each row carries
+     * its owning `profile`. This path is deliberately not in [ProfileScopeInterceptor]'s prefixes:
+     * the profile is part of the contract (`all` or one name), not the active scope.
+     */
+    @GET("api/profiles/sessions")
+    suspend fun getProfilesSessions(
+        @Query("limit") limit: Int = 20,
+        @Query("offset") offset: Int = 0,
+        @Query("order") order: String = "recent",
+        @Query("source") source: String? = null,
+        @Query("exclude_sources") excludeSources: String? = null,
+        @Query("archived") archived: String? = null,
+        @Query("profile") profile: String = "all",
+    ): Response<SessionListResponse>
+
     @GET("api/sessions/search")
     suspend fun searchSessions(
         @Query("q") q: String,

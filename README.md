@@ -59,7 +59,8 @@ Your agent keeps running on your own computer. Iris is the remote control in you
 - **Approvals and questions:** tool approvals, clarify questions, sudo,
   secret and vault prompts, answered in the chat or from a notification.
 - **Sessions and projects:** browse, search, pin, resume and manage sessions.
-  Group sessions by project and start new chats inside a project. After a
+  Group sessions by project and start new chats inside a project. List the
+  history of all profiles together and open a row in its own profile. After a
   dropped connection Iris replays missed events and parked approvals; it
   never closes server sessions, so other clients keep their runs.
 - **Files:** attach images, PDFs and other files, or **share them into Iris

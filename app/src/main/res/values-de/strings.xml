@@ -963,6 +963,10 @@
     <string name="chat_project_picker_title">In Projekt starten</string>
     <string name="sessions_project_new_chat">Neuer Chat in %1$s</string>
     <string name="sessions_group_by_project">Nach Projekt gruppieren</string>
+    <string name="sessions_filter_all_profiles">Alle Profile</string>
+    <string name="sessions_all_profiles_search_hint">Die Suche umfasst nur das aktive Profil.</string>
+    <string name="sessions_profile_badge_desc">Profil %1$s</string>
+    <string name="sessions_open_in_profile">Zu Profil %1$s wechseln und öffnen</string>
     <string name="sessions_project_group_collapse">%1$s einklappen</string>
     <string name="sessions_project_group_expand">%1$s ausklappen</string>
     <string name="sessions_fork_indicator">Abgezweigte Sitzung</string>
@@ -3048,6 +3052,7 @@
     <string name="sessions_msg_pinned">Sitzung angeheftet</string>
     <string name="sessions_msg_unpinned">Sitzung losgelöst</string>
     <string name="sessions_msg_pin_failed">Anheften fehlgeschlagen: %1$s</string>
+    <string name="sessions_msg_profile_switch_failed">Profilwechsel fehlgeschlagen: %1$s</string>
     <string name="sessions_msg_archived">Sitzung archiviert</string>
     <string name="sessions_msg_unarchived">Sitzung wiederhergestellt</string>
     <string name="sessions_msg_archive_failed">Archivieren fehlgeschlagen: %1$s</string>
