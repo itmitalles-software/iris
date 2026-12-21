@@ -61,9 +61,10 @@ there is no Gradle plugin fallback.
 | `instrumented-tests` | Compose UI tests on Android emulator (API 34 ATD)                                                                                  |
 | `ci-summary`         | Pure aggregator (`if: always()`, read-only token): the one result to check; merge only when it is green. The release workflow requires it on the tagged commit |
 
-Also: `pr-template.yml` labels PRs by path and comments on incomplete PR
-descriptions (not for the owner), `codeql.yml` runs CodeQL, and `website.yml`
-(manual only) publishes `website/`.
+Also: `pr-template.yml` ("PR Automation", `pull_request` trigger) labels PRs by
+path and comments on incomplete PR descriptions (not for the owner; PRs from forks
+and by Dependabot get neither, their token is read-only), `codeql.yml` runs
+CodeQL, and `website.yml` (manual only) publishes `website/`.
 
 Every Gradle job validates `gradle-wrapper.jar` and uses the GitHub Actions
 Gradle cache of `gradle/actions/setup-gradle` (no remote build cache). A new
