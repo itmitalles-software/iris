@@ -58,6 +58,8 @@ fun HermesControlTheme(
     useDynamicColors: Boolean = false,
     themePreset: ThemePreset = ThemePreset.APOLLO,
     chatFontScale: Float = LocalChatFontScale.current,
+    accentMode: AccentMode = DEFAULT_ACCENT_MODE,
+    accentHue: Int = DEFAULT_ACCENT_HUE,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = themePreference.resolvesToDark()
@@ -65,6 +67,13 @@ fun HermesControlTheme(
     val context = LocalContext.current
     val dynamicAvailable =
         useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    // Iris derives its accent from a hue (IrisAccents.kt); Material You and other presets do not.
+    val irisAccent =
+        if (themePreset == ThemePreset.APOLLO && !dynamicAvailable) {
+            IrisAccentState(accentMode, normalizeHue(accentHue), darkTheme)
+        } else {
+            null
+        }
     val colorScheme =
         if (dynamicAvailable) {
             if (darkTheme) {
@@ -72,6 +81,11 @@ fun HermesControlTheme(
             } else {
                 dynamicLightColorScheme(context)
             }
+        } else if (irisAccent != null) {
+            // Rainbow and colorful share the purple base (also everything outside an AccentScope,
+            // e.g. the IRIS wordmark); only a custom accent replaces it.
+            val baseHue = if (accentMode == AccentMode.CUSTOM) irisAccent.hue else DEFAULT_ACCENT_HUE
+            irisScheme(baseHue, darkTheme)
         } else {
             resolveColorScheme(themePreset, darkTheme)
         }
@@ -82,6 +96,7 @@ fun HermesControlTheme(
         LocalThemePreference provides themePreference,
         LocalThemePreset provides themePreset,
         LocalChatFontScale provides chatFontScale,
+        LocalIrisAccent provides irisAccent,
         LocalHermesStatusColors provides statusColors,
         LocalSpacing provides SpacingDefaults,
         LocalMotion provides MotionDefaults,

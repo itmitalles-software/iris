@@ -150,6 +150,11 @@ internal fun SettingsAppearancePage(
                 onUseDynamicColorsChange = viewModel::onUseDynamicColorsChange,
                 themePreset = state.themePreset,
                 onThemePresetChange = viewModel::onThemePresetChange,
+                accentMode = state.accentMode,
+                accentHue = state.accentHue,
+                onRainbowAccentSelected = viewModel::onRainbowAccentSelected,
+                onColorfulAccentSelected = viewModel::onColorfulAccentSelected,
+                onAccentHueChange = viewModel::onAccentHueChange,
             )
         }
     }
