@@ -172,7 +172,6 @@
     <string name="content_desc_scroll_to_bottom">滚动到底部</string>
     <string name="content_desc_copy">复制</string>
     <string name="content_desc_copied">已复制</string>
-    <string name="content_desc_edit">编辑</string>
     <string name="chat_msg_tokens">%1$s tok</string>
     <string name="chat_msg_tps">%1$s t/s</string>
     <string name="chat_attach_remove_desc">移除附件</string>
@@ -1059,7 +1058,6 @@
     <string name="keys_restart_title">需要重启网关</string>
     <string name="keys_restart_desc">环境更改在网关重启后生效。</string>
     <string name="keys_restart_action">重启网关</string>
-    <string name="content_desc_delete_key">删除密钥</string>
     <string name="content_desc_add_key">添加新环境密钥</string>
     <string name="keys_dialog_delete_title">删除密钥？</string>
     <string name="keys_dialog_delete_message">确定要删除环境密钥\"%1$s\"吗？更改在重启网关后生效。</string>

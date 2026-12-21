@@ -31,18 +31,20 @@ import java.util.concurrent.atomic.AtomicInteger
  * The System screen's action log polling must not run forever when the
  * status endpoint keeps failing (the activity-scoped ViewModel outlives the screen).
  *
- * The poll delay runs on the virtual main dispatcher; the API call hops to the real
- * Dispatchers.IO, so the test drives the scheduler until a bounded deadline.
+ * Every dispatcher of the ViewModel (main, migration, IO) is the same virtual one, so the
+ * test advances virtual time in bounded steps. No coroutine can outlive the test on a real
+ * thread and fail the next `runTest` after `Dispatchers.resetMain()` (#60).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SystemViewModelActionPollingTest {
     private val scheduler = TestCoroutineScheduler()
+    private val dispatcher = StandardTestDispatcher(scheduler)
     private val mockApp = mockk<Application>(relaxed = true)
     private val mockApi = mockk<HermesApiService>(relaxed = true)
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(StandardTestDispatcher(scheduler))
+        Dispatchers.setMain(dispatcher)
         mockkObject(ApiClient)
         every { ApiClient.hermesApi } returns mockApi
         coEvery { mockApi.runSecurityAudit() } returns Response.success(ActionResponse(name = "security-audit"))
@@ -54,21 +56,22 @@ class SystemViewModelActionPollingTest {
         unmockkAll()
     }
 
+    private fun newViewModel() = SystemViewModel(mockApp, migrationDispatcher = dispatcher, ioDispatcher = dispatcher)
+
+    /** Advances virtual time one poll interval at a time until [condition] holds (bounded). */
     private fun driveUntil(condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (!condition()) {
-            check(System.currentTimeMillis() < deadline) { "condition not reached" }
-            scheduler.advanceUntilIdle()
-            Thread.sleep(5)
+        repeat(MAX_DRIVE_STEPS) {
+            scheduler.runCurrent()
+            if (condition()) return
+            scheduler.advanceTimeBy(SystemViewModel.ACTION_POLL_INTERVAL_MS)
         }
+        check(condition()) { "condition not reached" }
     }
 
-    /** Lets in-flight IO results land and advances well past several poll intervals. */
+    /** Advances well past several poll intervals so a loop that should have stopped would show. */
     private fun settle() {
-        repeat(20) {
-            scheduler.advanceUntilIdle()
-            Thread.sleep(5)
-        }
+        scheduler.advanceTimeBy(SystemViewModel.ACTION_POLL_INTERVAL_MS * SETTLE_INTERVALS)
+        scheduler.runCurrent()
     }
 
     @Test
@@ -78,7 +81,7 @@ class SystemViewModelActionPollingTest {
             calls.incrementAndGet()
             Response.error(404, "not found".toResponseBody())
         }
-        val vm = SystemViewModel(mockApp)
+        val vm = newViewModel()
 
         vm.runSecurityAudit()
         driveUntil {
@@ -101,7 +104,7 @@ class SystemViewModelActionPollingTest {
                 else -> Response.success(ActionStatusResponse(name = "security-audit", running = false))
             }
         }
-        val vm = SystemViewModel(mockApp)
+        val vm = newViewModel()
 
         vm.runSecurityAudit()
         driveUntil { isFinished(vm) }
@@ -115,5 +118,10 @@ class SystemViewModelActionPollingTest {
     private fun isFinished(vm: SystemViewModel): Boolean {
         val log = vm.uiState.value.actionLog ?: return false
         return log.running == false
+    }
+
+    private companion object {
+        const val MAX_DRIVE_STEPS = 200
+        const val SETTLE_INTERVALS = 20L
     }
 }

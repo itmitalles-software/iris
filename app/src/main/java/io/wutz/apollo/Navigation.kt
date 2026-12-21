@@ -4,6 +4,7 @@ import android.app.Activity
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -304,6 +305,12 @@ fun MainNavigation(sessionId: String? = null) {
         NavigationController.goBack()
     }
 
+    // Registered last so it wins: back closes an open modal drawer before it reaches the
+    // double-back-to-exit handler above.
+    BackHandler(enabled = drawerState.isOpen) {
+        scope.launch { drawerState.close() }
+    }
+
     val drawerItems: @Composable ColumnScope.() -> Unit = {
         val connectionStatus by HermesWsClient.connectionStatus.collectAsState()
         val statusColor =
@@ -323,10 +330,9 @@ fun MainNavigation(sessionId: String? = null) {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 2.dp),
         ) {
-            Icon(
+            Image(
                 painter = painterResource(R.drawable.ic_iris_mark),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(28.dp),
             )
             Spacer(modifier = Modifier.width(10.dp))

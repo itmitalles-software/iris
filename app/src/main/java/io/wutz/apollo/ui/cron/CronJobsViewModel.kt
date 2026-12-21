@@ -6,17 +6,12 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.local.SwrCache
-import io.wutz.apollo.data.model.CreateCronJobRequest
-import io.wutz.apollo.data.model.CronBlueprint
 import io.wutz.apollo.data.model.CronJob
-import io.wutz.apollo.data.model.DeliveryTarget
 import io.wutz.apollo.data.model.InstantiateBlueprintRequest
-import io.wutz.apollo.data.model.UpdateCronJobRequest
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.data.ws.ChangeEvents
-import io.wutz.apollo.data.ws.toJsonElement
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.refreshOnChange
@@ -32,8 +27,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 data class CronJobsUiState(
     val isLoading: Boolean = false,
@@ -45,56 +38,6 @@ data class CronJobsUiState(
     // Editor state
     val editorState: CronJobEditorState = CronJobEditorState(),
 )
-
-data class CronJobEditorState(
-    val isOpen: Boolean = false,
-    val isNew: Boolean = false,
-    val jobId: String? = null,
-    val isLoading: Boolean = false,
-    val isSaving: Boolean = false,
-    val toastMessage: UiText? = null,
-    // Form fields
-    val name: String = "",
-    val schedule: String = "",
-    val prompt: String = "",
-    val deliver: String = "local",
-    val skills: String = "",
-    val model: String = "",
-    val provider: String = "",
-    val base_url: String = "",
-    val script: String = "",
-    val workdir: String = "",
-    val enabled: Boolean = true,
-    val no_agent: Boolean = false,
-    // Run continuity: when true, the job's own previous output is injected
-    // into each subsequent run via context_from=["self"] (backend cron
-    // self-continuity). Only meaningful for recurring jobs.
-    val runContinuity: Boolean = false,
-    // Monitor mode: one of monitor_script / monitor_url set at a time
-    // (mutually exclusive on the backend; incompatible with no_agent).
-    val monitorMode: String = "off", // "off" | "script" | "url"
-    val monitor_script: String = "",
-    val monitor_url: String = "",
-    // Blueprint start-from state (new jobs only)
-    val blueprints: List<CronBlueprint> = emptyList(),
-    val deliveryTargets: List<DeliveryTarget> = emptyList(),
-    val selectedBlueprintKey: String? = null,
-    val blueprintValues: Map<String, String> = emptyMap(),
-) {
-    val selectedBlueprint: CronBlueprint?
-        get() = blueprints.firstOrNull { it.key == selectedBlueprintKey }
-
-    /** Delivery ids offered by the picker: origin, then local + connected platforms. */
-    val deliveryOptions: List<String>
-        get() =
-            buildList {
-                add("origin")
-                addAll(deliveryTargets.map { it.id })
-                if (deliveryTargets.none { it.id == "local" }) {
-                    add("local")
-                }
-            }
-}
 
 class CronJobsViewModel :
     ViewModel(),
@@ -378,35 +321,12 @@ class CronJobsViewModel :
                     if (!editor.isOpen || editor.isNew || editor.jobId != id || !editor.isLoading) return@update it
                     when (result) {
                         is NetworkResult.Success -> {
-                            val job = result.data
                             it.copy(
                                 editorState =
-                                    CronJobEditorState(
-                                        isOpen = true,
-                                        isNew = false,
-                                        jobId = id,
+                                    CronJobEditorState.fromJob(
+                                        job = result.data,
+                                        requestedJobId = id,
                                         deliveryTargets = editor.deliveryTargets,
-                                        name = job.name,
-                                        schedule = extractScheduleString(job),
-                                        prompt = job.prompt.orEmpty(),
-                                        deliver = job.deliver ?: "local",
-                                        skills = (job.skills ?: emptyList()).joinToString("\n"),
-                                        model = job.model.orEmpty(),
-                                        provider = job.provider.orEmpty(),
-                                        base_url = job.base_url.orEmpty(),
-                                        script = job.script.orEmpty(),
-                                        workdir = job.workdir.orEmpty(),
-                                        enabled = job.enabled ?: true,
-                                        no_agent = job.no_agent ?: false,
-                                        runContinuity = job.context_from?.contains("self") ?: false,
-                                        monitorMode =
-                                            when {
-                                                !job.monitor_script.isNullOrBlank() -> "script"
-                                                !job.monitor_url.isNullOrBlank() -> "url"
-                                                else -> "off"
-                                            },
-                                        monitor_script = job.monitor_script.orEmpty(),
-                                        monitor_url = job.monitor_url.orEmpty(),
                                     ),
                             )
                         }
@@ -435,19 +355,7 @@ class CronJobsViewModel :
 
     /** Pick a start-from blueprint (null = blank job); seeds its slot defaults. */
     fun selectBlueprint(key: String?) {
-        _uiState.update { state ->
-            val editor = state.editorState
-            val blueprint = key?.let { k -> editor.blueprints.firstOrNull { it.key == k } }
-            val values = blueprint?.fields?.associate { it.name to it.defaultText }.orEmpty()
-            state.copy(
-                editorState =
-                    editor.copy(
-                        selectedBlueprintKey = key,
-                        blueprintValues = values,
-                        toastMessage = null,
-                    ),
-            )
-        }
+        _uiState.update { it.copy(editorState = it.editorState.selectBlueprint(key)) }
     }
 
     fun updateBlueprintValue(
@@ -508,28 +416,11 @@ class CronJobsViewModel :
                     } else if (editor.isNew) {
                         createNewJobWithMonitor(editor)
                     } else {
-                        val updates = mutableMapOf<String, Any?>()
-                        if (editor.name.isNotEmpty()) updates["name"] = editor.name
-                        updates["schedule"] = editor.schedule
-                        updates["prompt"] = editor.prompt
-                        updates["deliver"] = editor.deliver
-                        updates["skills"] = parseLines(editor.skills)
-                        updates["model"] = editor.model.ifBlank { null }
-                        updates["provider"] = editor.provider.ifBlank { null }
-                        updates["base_url"] = editor.base_url.ifBlank { null }
-                        updates["script"] = editor.script.ifBlank { null }
-                        updates["workdir"] = editor.workdir.ifBlank { null }
-                        updates["no_agent"] = editor.no_agent
-                        // Run continuity: send ["self"] when on, null (clears) when off.
-                        updates["context_from"] = if (editor.runContinuity) listOf("self") else null
-                        // Blank clears the monitor source on the backend (empty
-                        // string or null both mean "clear the field").
-                        updates["monitor_script"] = editor.monitor_script.ifBlank { null }
-                        updates["monitor_url"] = editor.monitor_url.ifBlank { null }
+                        val request = editor.toUpdateRequest()
                         safeApiCall {
                             ApiClient.hermesApi.updateCronJob(
                                 editor.jobId ?: "",
-                                UpdateCronJobRequest(updates = updates.mapValues { it.value.toJsonElement() }),
+                                request,
                             )
                         }
                     }
@@ -576,34 +467,17 @@ class CronJobsViewModel :
     private suspend fun createNewJobWithMonitor(editor: CronJobEditorState): NetworkResult<CronJob> {
         val createdResult =
             safeApiCall {
-                ApiClient.hermesApi.createCronJob(
-                    CreateCronJobRequest(
-                        name = editor.name,
-                        schedule = editor.schedule,
-                        prompt = editor.prompt,
-                        deliver = editor.deliver,
-                        skills = parseLines(editor.skills),
-                        model = editor.model.ifBlank { null },
-                        provider = editor.provider.ifBlank { null },
-                        base_url = editor.base_url.ifBlank { null },
-                        script = editor.script.ifBlank { null },
-                        workdir = editor.workdir.ifBlank { null },
-                        no_agent = editor.no_agent,
-                        context_from = if (editor.runContinuity) listOf("self") else null,
-                        monitor_script = editor.monitor_script.ifBlank { null },
-                        monitor_url = editor.monitor_url.ifBlank { null },
-                    ),
-                )
+                ApiClient.hermesApi.createCronJob(editor.toCreateRequest())
             }
-        val monitorUpdates = editorMonitorUpdates(editor)
-        if (createdResult !is NetworkResult.Success || monitorUpdates.isEmpty()) {
+        val monitorUpdates = editor.toMonitorUpdateRequest()
+        if (createdResult !is NetworkResult.Success || monitorUpdates.updates.isEmpty()) {
             return createdResult
         }
         val applyResult =
             safeApiCall {
                 ApiClient.hermesApi.updateCronJob(
                     createdResult.data.id,
-                    UpdateCronJobRequest(updates = monitorUpdates.mapValues { it.value.toJsonElement() }),
+                    monitorUpdates,
                 )
             }
         if (applyResult is NetworkResult.Success) {
@@ -625,56 +499,6 @@ class CronJobsViewModel :
         _uiState.update { it.copy(jobs = originalJobs, toastMessage = errorMsg) }
     }
 
-    private fun extractScheduleString(job: CronJob): String {
-        val s = job.schedule
-        return when (s) {
-            is JsonPrimitive -> s.content
-            is JsonObject -> (s["value"] as? JsonPrimitive)?.content ?: job.scheduleText
-            else -> job.scheduleText
-        }
-    }
-
-    private fun parseLines(skills: String): List<String> =
-        skills
-            .lines()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-
-    private fun CronJobEditorState.applyFieldChange(
-        name: String,
-        value: String,
-    ): CronJobEditorState =
-        when (name) {
-            "name" -> copy(name = value)
-
-            "schedule" -> copy(schedule = value)
-
-            "prompt" -> copy(prompt = value)
-
-            "deliver" -> copy(deliver = value)
-
-            "skills" -> copy(skills = value)
-
-            "model" -> copy(model = value)
-
-            "provider" -> copy(provider = value)
-
-            "base_url" -> copy(base_url = value)
-
-            "script" -> copy(script = value)
-
-            "workdir" -> copy(workdir = value)
-
-            "run_continuity" -> copy(runContinuity = value.toBooleanStrictOrNull() ?: false)
-
-            // Monitor fields are mutually exclusive: entering one clears the other.
-            "monitor_script" -> copy(monitor_script = value, monitor_url = if (value.isNotBlank()) "" else monitor_url)
-
-            "monitor_url" -> copy(monitor_url = value, monitor_script = if (value.isNotBlank()) "" else monitor_script)
-
-            else -> this
-        }
-
     fun toggleRunContinuity() {
         _uiState.update {
             it.copy(
@@ -688,21 +512,7 @@ class CronJobsViewModel :
     }
 
     fun toggleNoAgent() {
-        _uiState.update {
-            it.copy(
-                editorState =
-                    it.editorState.copy(
-                        no_agent = !it.editorState.no_agent,
-                        // Monitor mode is incompatible with no_agent on the backend
-                        // (cron/jobs.py _validate_job_mode_invariants) — clear it so
-                        // a stale value can't 400 the save. Clear when turning
-                        // no_agent ON (old value false).
-                        monitorMode = if (!it.editorState.no_agent) "off" else it.editorState.monitorMode,
-                        monitor_script = if (!it.editorState.no_agent) "" else it.editorState.monitor_script,
-                        monitor_url = if (!it.editorState.no_agent) "" else it.editorState.monitor_url,
-                    ),
-            )
-        }
+        _uiState.update { it.copy(editorState = it.editorState.toggleNoAgent()) }
     }
 
     /**
@@ -711,27 +521,6 @@ class CronJobsViewModel :
      * selecting "off" clears both.
      */
     fun setMonitorMode(mode: String) {
-        _uiState.update { state ->
-            val editor = state.editorState
-            state.copy(
-                editorState =
-                    editor.copy(
-                        monitorMode = mode,
-                        monitor_script = if (mode != "script") "" else editor.monitor_script,
-                        monitor_url = if (mode != "url") "" else editor.monitor_url,
-                    ),
-            )
-        }
+        _uiState.update { it.copy(editorState = it.editorState.setMonitorMode(mode)) }
     }
-
-    /** Monitor fields configured in the editor (at most one is non-blank). */
-    private fun editorMonitorUpdates(editor: CronJobEditorState): Map<String, String> =
-        buildMap {
-            if (editor.monitor_script.isNotBlank()) {
-                put("monitor_script", editor.monitor_script.trim())
-            }
-            if (editor.monitor_url.isNotBlank()) {
-                put("monitor_url", editor.monitor_url.trim())
-            }
-        }
 }

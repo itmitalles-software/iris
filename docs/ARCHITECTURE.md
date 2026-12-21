@@ -194,8 +194,15 @@ results match the stored ID and generation (plus receipt scope when present);
 sends require an exact stored ID, runtime ID, scope and generation. The request
 tracker adds request-ID bookkeeping and resume-attempt sequencing to that
 shared context. Session cleanup, job cancellation and their ordering stay in
-the ViewModel; history paging and send-pipeline extraction remain follow-ups
-under #31, within the larger #65 refactoring pass.
+the ViewModel.
+
+`ChatHistoryPager` tracks one session's server paging protocol and raw row
+cursor (#31). Latest-order pages count back from the newest message, while
+legacy pages count from the start. A full sync page missing the previous
+newest server row reopens older history at that page's boundary. Overlapping
+syncs keep the progress already made. The ViewModel owns the independent Room
+cursor, validates requests and commits paging progress after persistence.
+Send-pipeline extraction remains a follow-up under #31 and #65.
 
 ### Voice conversation
 
@@ -215,6 +222,19 @@ Reply events carry no turn id. Transcripts are therefore sent as plain text
 `QUEUE`, never steered/redirected into a running turn. When a turn was still
 running at send time, the machine (`ReplyTurn.BEHIND_RUNNING_TURN`) ignores
 that turn's `message.complete` and adopts only the next `message.start`.
+
+### Scheduled-job editor
+
+`CronJobEditorState` owns the scheduled-job form values, blueprint defaults,
+monitor-mode transitions, job-to-form mapping and request construction. Create
+and update requests share field normalization; updates retain explicit nulls
+to clear stored values and omit only an empty name. The follow-up monitor
+request keeps its separate trimming rule.
+
+`CronJobsViewModel` owns loading, request cancellation, stale-editor guards,
+cache updates and save routing. Creating a monitored job still runs create,
+monitor update and, on update failure, rollback in that order. Public ViewModel
+methods remain the screen's entry points; the form model performs no I/O.
 
 ### Shared Components
 
@@ -366,7 +386,7 @@ of the `ktlint` job.
 
 ## Testing Conventions
 
-The unit-test suite runs about 3,700 JVM tests in two forks that share
+The unit-test suite runs about 3,900 JVM tests in two forks that share
 JVM-global singletons (`AuthManager`, `HermesWsClient`, `ApiClient`,
 `ActiveSessionHolder`, `SwrCache`). Leaks between test classes turn into
 load-dependent flakes, so:
@@ -418,20 +438,24 @@ io.wutz.apollo/
 ├── data/
 │   ├── config/     ServerStore, ConnectionProfile, migrations
 │   ├── local/      AuthManager, Room (ChatMessageEntity/Dao, HermesDatabase), AnalyticsCacheStore
-│   ├── model/      40+ data classes for API responses + requests
+│   ├── model/      70+ data classes for API responses + requests
 │   ├── remote/     ApiClient, Retrofit service, OkHttp provider, cookie management
 │   ├── repository/ KanbanRepository, KanbanDispatcherNudger, VoiceNoteRepository
 │   ├── session/    ActiveSessionHolder, ProfileSwitchCoordinator
 │   ├── update/     AppUpdateChecker, AppUpdateCache, AppUpdateState
 │   ├── voice/      speak-stream / transcribe-stream socket protocol and clients
 │   └── ws/         HermesWsClient, JSON-RPC models, WsEvent, BillingRepository
+│       └── contract/  typed RPC contract (RpcMethods, params and results)
+├── applock/        optional app lock (biometric/PIN prompt and gate)
 ├── assistant/      digital-assistant role (voice interaction service and session)
 ├── notification/   ChatNotificationService, NotificationReplyReceiver
 ├── share/          ShareTargetActivity, ShareInbox (Android share sheet into a chat)
+├── shortcuts/      launcher shortcuts, Quick Settings tile, session shortcuts
 ├── theme/          Color, Theme, Motion, Spacing, Shapes, Type, IrisType, SystemBars, HermesStatusColors
 │   └── presets/    Iris, Default, Monochrome, Gruvbox, Catppuccin, AMOLED, Nord, Garnet
 ├── ui/
 │   ├── common/     HermesScaffold, StateViews, SharedComponents, DetailDialog, DetailRows
+│   ├── chat/       ChatScreen, ChatViewModel and its delegates; components/, fullbleed/, markdown, tool rendering, voice
 │   └── 30 feature packages (achievements, analytics, authlogin, billing, bots,
 │       channels, chat, config, connectors, cron, files, gateway, kanban,
 │       keys, landing, logs, mcp, memory, model, pairing, plugins, profiles,
@@ -441,7 +465,7 @@ io.wutz.apollo/
 ├── HermesControlApp.kt     Application class
 ├── Navigation.kt           Drawer + NavDisplay + entry wiring
 ├── NavigationController.kt Central navigation guard (dedup)
-├── NavigationKeys.kt       @Serializable NavKey data objects (32 screens + 4 detail keys + 7 settings sub-pages)
+├── NavigationKeys.kt       @Serializable NavKey data objects (screens, detail keys and settings sub-pages)
 ├── ScreenRegistry.kt       entry<T> registrations for all NavKeys
 └── MainActivity.kt
 ```
@@ -453,4 +477,5 @@ io.wutz.apollo/
 - [THEMES.md](../app/src/main/java/io/wutz/apollo/theme/THEMES.md) — theme template, dispatcher, and mode fallback implementation
 - [Gateway contract test](../CONTRIBUTING.md#gateway-contract-snapshot) — backend drift check; refresh with `scripts/sync-gateway-contract.sh`
 - [CONTRIBUTING.md](../CONTRIBUTING.md) — contributor workflow, PR checklist, code style
+- [REFACTORING.md](REFACTORING.md) — measured inventory of the code base and the plan for #65
 - [.github/workflows/android.yml](../.github/workflows/android.yml) — CI pipeline source of truth
