@@ -31,8 +31,12 @@ import androidx.compose.material.icons.filled.Workspaces
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation3.runtime.NavKey
+import io.wutz.apollo.theme.BASE_ACCENT_SLOT
+import io.wutz.apollo.theme.ColorfulAccentHues
+import io.wutz.apollo.theme.NEUTRAL_ACCENT_SLOT
 import io.wutz.apollo.ui.common.NeurologyIcon
 import io.wutz.apollo.ui.settings.ConnectionsPage
+import kotlin.reflect.KClass
 import io.wutz.apollo.ui.achievements.AchievementsScreen as AchievementsScreenContent
 import io.wutz.apollo.ui.analytics.AnalyticsScreen as AnalyticsScreenContent
 import io.wutz.apollo.ui.billing.BillingScreen as BillingScreenContent
@@ -257,4 +261,42 @@ object ScreenRegistry {
                 )
             },
         )
+
+    /** Drawer destinations in the order the drawer shows them (sections in enum order). */
+    val DRAWER_SCREENS: List<ScreenDefinition> by lazy {
+        DrawerSection.entries.flatMap { section -> ALL_SCREENS.filter { it.drawerSection == section } }
+    }
+
+    /** Drill-down pages share the accent of the destination they belong to. */
+    private val ACCENT_OWNERS: Map<KClass<out NavKey>, NavKey> =
+        mapOf(
+            SettingsConnection::class to SettingsScreen,
+            SettingsAppearance::class to SettingsScreen,
+            SettingsLanguage::class to SettingsScreen,
+            SettingsChat::class to SettingsScreen,
+            SettingsBehavior::class to SettingsScreen,
+            SettingsVault::class to SettingsScreen,
+            SettingsAbout::class to SettingsScreen,
+            OpenSourceLicensesScreen::class to SettingsScreen,
+            ClientCertificatesScreen::class to SettingsScreen,
+            AccountConnectorsScreen::class to SettingsScreen,
+            ToolsetDetailKey::class to ToolsetsScreen,
+            MemoryProviderDetailKey::class to MemoryScreen,
+            GroupChatKey::class to BotsScreen,
+            KanbanTaskDetailKey::class to KanbanScreen,
+        )
+
+    /**
+     * Colorful Iris accent slot of a screen: Chat is grey ([NEUTRAL_ACCENT_SLOT]); the other drawer
+     * destinations take the accents round-robin in drawer order (Chat still counts, so History is
+     * yellow and Cron cyan), so every accent is used equally often (+-1). Drill-downs use their
+     * owner's slot; landing, login and other screens outside the drawer keep the base accent
+     * ([BASE_ACCENT_SLOT]).
+     */
+    fun accentSlotFor(key: NavKey): Int {
+        val owner = ACCENT_OWNERS[key::class] ?: key
+        if (owner == ChatScreen) return NEUTRAL_ACCENT_SLOT
+        val index = DRAWER_SCREENS.indexOfFirst { it.key == owner }
+        return if (index < 0) BASE_ACCENT_SLOT else index % ColorfulAccentHues.size
+    }
 }

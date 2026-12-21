@@ -2,7 +2,6 @@ package io.wutz.apollo.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import io.wutz.apollo.theme.presets.AmoledTheme
 import io.wutz.apollo.theme.presets.DefaultTheme
 import io.wutz.apollo.ui.common.StatusBadgeType
@@ -32,41 +31,7 @@ class ThemePaletteTest {
         ThemeRegistry.forEach { (preset, _) ->
             listOf(true, false).forEach { dark ->
                 val c = resolveColorScheme(preset, dark)
-                val pairs =
-                    listOf(
-                        "onPrimary/primary" to (c.onPrimary to c.primary),
-                        "onPrimaryContainer/primaryContainer" to (c.onPrimaryContainer to c.primaryContainer),
-                        "onSecondary/secondary" to (c.onSecondary to c.secondary),
-                        "onSecondaryContainer/secondaryContainer" to (c.onSecondaryContainer to c.secondaryContainer),
-                        "onTertiary/tertiary" to (c.onTertiary to c.tertiary),
-                        "onTertiaryContainer/tertiaryContainer" to (c.onTertiaryContainer to c.tertiaryContainer),
-                        "onBackground/background" to (c.onBackground to c.background),
-                        "onSurface/surface" to (c.onSurface to c.surface),
-                        "onSurfaceVariant/surfaceVariant" to (c.onSurfaceVariant to c.surfaceVariant),
-                        "onSurface/surfaceDim" to (c.onSurface to c.surfaceDim),
-                        "onSurface/surfaceBright" to (c.onSurface to c.surfaceBright),
-                        "onSurface/surfaceContainerLowest" to (c.onSurface to c.surfaceContainerLowest),
-                        "onSurface/surfaceContainerLow" to (c.onSurface to c.surfaceContainerLow),
-                        "onSurface/surfaceContainer" to (c.onSurface to c.surfaceContainer),
-                        "onSurface/surfaceContainerHigh" to (c.onSurface to c.surfaceContainerHigh),
-                        "onSurface/surfaceContainerHighest" to (c.onSurface to c.surfaceContainerHighest),
-                        "inverseOnSurface/inverseSurface" to (c.inverseOnSurface to c.inverseSurface),
-                        "onError/error" to (c.onError to c.error),
-                        "onErrorContainer/errorContainer" to (c.onErrorContainer to c.errorContainer),
-                        "onPrimaryFixed/primaryFixed" to (c.onPrimaryFixed to c.primaryFixed),
-                        "onPrimaryFixedVariant/primaryFixed" to (c.onPrimaryFixedVariant to c.primaryFixed),
-                        "onPrimaryFixed/primaryFixedDim" to (c.onPrimaryFixed to c.primaryFixedDim),
-                        "onPrimaryFixedVariant/primaryFixedDim" to (c.onPrimaryFixedVariant to c.primaryFixedDim),
-                        "onSecondaryFixed/secondaryFixed" to (c.onSecondaryFixed to c.secondaryFixed),
-                        "onSecondaryFixedVariant/secondaryFixed" to (c.onSecondaryFixedVariant to c.secondaryFixed),
-                        "onSecondaryFixed/secondaryFixedDim" to (c.onSecondaryFixed to c.secondaryFixedDim),
-                        "onSecondaryFixedVariant/secondaryFixedDim" to
-                            (c.onSecondaryFixedVariant to c.secondaryFixedDim),
-                        "onTertiaryFixed/tertiaryFixed" to (c.onTertiaryFixed to c.tertiaryFixed),
-                        "onTertiaryFixedVariant/tertiaryFixed" to (c.onTertiaryFixedVariant to c.tertiaryFixed),
-                        "onTertiaryFixed/tertiaryFixedDim" to (c.onTertiaryFixed to c.tertiaryFixedDim),
-                        "onTertiaryFixedVariant/tertiaryFixedDim" to (c.onTertiaryFixedVariant to c.tertiaryFixedDim),
-                    )
+                val pairs = textContrastPairs(c)
                 pairs.forEach { (name, colors) ->
                     val ratio = contrast(colors.first, colors.second)
                     assertTrue("$preset dark=$dark $name contrast $ratio must be >= 4.5:1", ratio >= 4.5f)
@@ -258,11 +223,7 @@ class ThemePaletteTest {
     private fun contrast(
         a: Color,
         b: Color,
-    ): Float {
-        val lighter = maxOf(a.luminance(), b.luminance())
-        val darker = minOf(a.luminance(), b.luminance())
-        return (lighter + 0.05f) / (darker + 0.05f)
-    }
+    ): Float = contrastRatio(a, b)
 
     private fun dummyColors(): PaletteColors =
         PaletteColors(

@@ -71,6 +71,7 @@ import coil3.compose.AsyncImage
 import io.wutz.apollo.R
 import io.wutz.apollo.theme.HermesStatusColors
 import io.wutz.apollo.theme.LocalHermesStatusColors
+import io.wutz.apollo.theme.LocalIrisAccent
 import io.wutz.apollo.theme.LocalThemePreset
 import io.wutz.apollo.theme.ThemePreset
 import io.wutz.apollo.ui.chat.components.DiffViewCard
@@ -141,6 +142,7 @@ internal fun ToolBubble(
     val contentColor = MaterialTheme.colorScheme.onSurfaceVariant
     val statusColors = LocalHermesStatusColors.current
     val irisAccent = LocalThemePreset.current == ThemePreset.APOLLO
+    val irisLightHairline = LocalIrisAccent.current?.dark == false
     val accentColor = MaterialTheme.colorScheme.primary
 
     val toolText = rememberToolText()
@@ -174,12 +176,14 @@ internal fun ToolBubble(
             modifier = Modifier.expandToggleSemantics(expandToggleLabels(expanded)),
             colors = CardDefaults.cardColors(containerColor = chipColor),
             shape = RoundedCornerShape(8.dp),
+            // Iris light mode is white on every panel tier: a neutral hairline keeps the row's shape.
+            border = if (irisLightHairline) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
         ) {
             Column(
                 modifier =
                     Modifier
                         .then(
-                            // Iris: a thin gold edge marks agent actions; brighter while running.
+                            // Iris: a thin accent edge marks agent actions; brighter while running.
                             if (irisAccent) {
                                 Modifier.drawBehind {
                                     drawRect(

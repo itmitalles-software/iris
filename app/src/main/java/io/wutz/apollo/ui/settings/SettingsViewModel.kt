@@ -16,6 +16,9 @@ import io.wutz.apollo.data.remote.ServerEndpoint
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.theme.AccentMode
+import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
+import io.wutz.apollo.theme.DEFAULT_ACCENT_MODE
 import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.theme.ThemePreset
 import io.wutz.apollo.ui.common.UiText
@@ -44,6 +47,8 @@ data class SettingsUiState(
     val themePreference: ThemePreference = ThemePreference.DARK,
     val useDynamicColors: Boolean = false,
     val themePreset: ThemePreset = ThemePreset.APOLLO,
+    val accentMode: AccentMode = DEFAULT_ACCENT_MODE,
+    val accentHue: Int = DEFAULT_ACCENT_HUE,
     val isTesting: Boolean = false,
     val testResult: UiText? = null,
     val isSaved: Boolean = false,
@@ -102,6 +107,8 @@ class SettingsViewModel(
         val themePreference = AuthManager.getThemePreference()
         val useDynamicColors = AuthManager.isUseDynamicColors()
         val themePreset = AuthManager.getThemePreset()
+        val accentMode = AuthManager.getAccentMode()
+        val accentHue = AuthManager.getAccentHue()
         val typingEffectEnabled = AuthManager.isTypingEffectEnabled()
         val busySendMode = AuthManager.getBusySendMode()
         val typingEffectDelayMs = AuthManager.getTypingEffectDelayMs()
@@ -131,6 +138,8 @@ class SettingsViewModel(
                 themePreference = themePreference,
                 useDynamicColors = useDynamicColors,
                 themePreset = themePreset,
+                accentMode = accentMode,
+                accentHue = accentHue,
                 typingEffectEnabled = typingEffectEnabled,
                 busySendMode = busySendMode,
                 typingEffectDelayMs = typingEffectDelayMs,
@@ -385,6 +394,25 @@ class SettingsViewModel(
         AuthManager.setThemePreset(preset)
     }
 
+    /** The rainbow default; the stored custom hue stays for the next slider move. */
+    fun onRainbowAccentSelected() {
+        _uiState.update { it.copy(accentMode = AccentMode.RAINBOW, isSaved = false) }
+        AuthManager.setAccent(AccentMode.RAINBOW, _uiState.value.accentHue)
+    }
+
+    /** One accent per screen; the stored custom hue stays for the next slider move. */
+    fun onColorfulAccentSelected() {
+        _uiState.update { it.copy(accentMode = AccentMode.COLORFUL, isSaved = false) }
+        AuthManager.setAccent(AccentMode.COLORFUL, _uiState.value.accentHue)
+    }
+
+    /** A hue from the rainbow slider: switches to the custom accent. */
+    fun onAccentHueChange(hue: Int) {
+        val normalized = hue.mod(360)
+        _uiState.update { it.copy(accentMode = AccentMode.CUSTOM, accentHue = normalized, isSaved = false) }
+        AuthManager.setAccent(AccentMode.CUSTOM, normalized)
+    }
+
     fun onAppLanguageChange(code: String) {
         _uiState.update { it.copy(appLanguage = code, isSaved = false) }
         AuthManager.setAppLanguage(code)
@@ -494,6 +522,7 @@ class SettingsViewModel(
         AuthManager.setThemePreference(state.themePreference)
         AuthManager.setUseDynamicColors(state.useDynamicColors)
         AuthManager.setThemePreset(state.themePreset)
+        AuthManager.setAccent(state.accentMode, state.accentHue)
         AuthManager.setTypingEffectEnabled(state.typingEffectEnabled)
         AuthManager.setTypingEffectDelayMs(state.typingEffectDelayMs)
         AuthManager.setMessageStatsEnabled(state.messageStatsEnabled)
