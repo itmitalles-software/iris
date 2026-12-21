@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -144,7 +145,7 @@ object AuthManager {
     val authGenerationFlow: StateFlow<Long> = _authGenerationFlow.asStateFlow()
 
     fun invalidateAuthGeneration() {
-        _authGenerationFlow.value = _authGenerationFlow.value + 1
+        _authGenerationFlow.update { it + 1 }
     }
 
     /**
@@ -183,6 +184,14 @@ object AuthManager {
 
     private val _initializationState = MutableStateFlow(InitializationState.Loading)
     val initializationState: StateFlow<InitializationState> = _initializationState.asStateFlow()
+
+    private val _initializationFailure = MutableStateFlow<InitializationFailure?>(null)
+
+    /** Why the last start failed, for the error screen; null while loading or ready. */
+    val initializationFailure: StateFlow<InitializationFailure?> = _initializationFailure.asStateFlow()
+
+    @Volatile
+    private var consecutiveInitFailures = 0
 
     @Volatile
     private var initialization: Deferred<Unit>? = null
@@ -270,12 +279,17 @@ object AuthManager {
                                 syncCookieStoreForProfile(latest.selectedProfileId)
                             }
                         }
+                        consecutiveInitFailures = 0
+                        _initializationFailure.value = null
                         _initializationState.value = InitializationState.Ready
                     } catch (e: CancellationException) {
                         prefs.cancel(e)
                         throw e
                     } catch (e: Exception) {
                         prefs.completeExceptionally(e)
+                        consecutiveInitFailures++
+                        _initializationFailure.value =
+                            InitializationFailure(e.credentialFailureKind(), consecutiveInitFailures)
                         _initializationState.value = InitializationState.Failed
                         throw e
                     }
@@ -493,7 +507,9 @@ object AuthManager {
     ) {
         requirePrefs().edit().putString("token_$profileId", token).apply()
         if (getSelectedProfileId() == profileId || profileId == DEFAULT_PROFILE_ID) {
-            if (token == null) ActiveSessionHolder.clear()
+            if (token == null && profileId == (getSelectedProfileId() ?: DEFAULT_PROFILE_ID)) {
+                ActiveSessionHolder.clear()
+            }
             // B7 (Jul 08 2026, kanban t_470): sync in-memory cachedToken
             // to prevent stale tokens during ticket refresh
             synchronized(this) {
@@ -611,6 +627,8 @@ object AuthManager {
             cachedDatabasePassword?.fill(0)
             cachedDatabasePassword = null
             _initializationState.value = InitializationState.Loading
+            consecutiveInitFailures = 0
+            _initializationFailure.value = null
             _tokenFlow.value = null
             _selectedProfileFlow.value = null
             appScope?.let {

@@ -104,7 +104,7 @@ class ProfileSwitchCoordinatorTest {
             // foreign traffic.
             verify(ordering = Ordering.ORDERED) {
                 AuthManager.setActiveProfileId("meow")
-                HermesWsClient.disconnect()
+                HermesWsClient.disconnect(clearPendingMessages = true)
                 HermesWsClient.connect()
             }
         }
@@ -139,7 +139,7 @@ class ProfileSwitchCoordinatorTest {
             assertTrue(result is NetworkResult.Failure)
             verify(exactly = 0) { AuthManager.setSelectedProfileId(any()) }
             verify(exactly = 0) { AuthManager.setActiveProfileId(any()) }
-            verify(exactly = 0) { HermesWsClient.disconnect() }
+            verify(exactly = 0) { HermesWsClient.disconnect(any()) }
             verify(exactly = 0) { HermesWsClient.connect() }
         }
 

@@ -20,6 +20,7 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Request
@@ -65,7 +66,7 @@ object StringOrLongSerializer : KSerializer<String?> {
     override fun deserialize(decoder: Decoder): String? {
         val jsonDecoder = decoder as? JsonDecoder ?: return decoder.decodeString()
         val element = jsonDecoder.decodeJsonElement()
-        if (element is JsonPrimitive) {
+        if (element is JsonPrimitive && element !is JsonNull) {
             return element.content
         }
         return null
@@ -212,7 +213,9 @@ class KanbanEventsClient {
                     credential = credential,
                     extraParams = mapOf("since" to cursor.toString(), "board" to board),
                 )
-            val safeUrl = url.replace(Regex("(token|ticket)=[^&]+"), "$1=REDACTED")
+            val safeUrl =
+                io.wutz.apollo.data.remote.ServerEndpoint
+                    .redactWebSocketUrlForLog(url)
             if (BuildConfig.DEBUG) Log.d(TAG, "Connecting to $safeUrl")
 
             val request = Request.Builder().url(url).build()

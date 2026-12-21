@@ -1,5 +1,6 @@
 package io.wutz.apollo.notification
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
@@ -8,6 +9,7 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import io.wutz.apollo.R
+import io.wutz.apollo.applock.AppLock
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.ws.HermesWsClient
@@ -72,6 +74,50 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
                 },
             ).build()
 
+    /** Fail-closed OS lock-screen check; overridable in unit tests. */
+    internal open fun isDeviceLocked(context: Context): Boolean =
+        context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked ?: true
+
+    /** AppLock enforcement check; overridable in unit tests. */
+    internal open fun isAppLockEnforced(): Boolean = AppLock.isEnforced()
+
+    /** Replaces the inline-reply spinner when authentication is required; never exposes reply text or actions. */
+    internal open fun buildUnlockRequiredNotification(
+        context: Context,
+        sessionId: String?,
+    ): Notification {
+        val text = context.getString(R.string.notif_reply_unlock_first)
+        return NotificationCompat
+            .Builder(context, ChatNotificationService.CHAT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.notif_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setAutoCancel(true)
+            .setContentIntent(ChatNotificationService.buildContentIntent(context, sessionId))
+            .addExtras(
+                android.os.Bundle().apply {
+                    putString(ReplyNotificationTracker.EXTRA_NOTIF_KIND, ReplyNotificationTracker.KIND_ACTION)
+                },
+            ).build()
+    }
+
+    private fun postUnlockRequired(
+        context: Context,
+        sessionId: String?,
+    ) {
+        try {
+            ReplyNotificationTracker.postActionNotification(
+                context,
+                buildUnlockRequiredNotification(context, sessionId),
+            )
+        } catch (e: Exception) {
+            android.util.Log.e("NotificationReply", "Failed to post unlock-required notification", e)
+        }
+    }
+
     /**
      * Replaces the inline-reply spinner when a reply was NOT sent: shows the
      * typed text so it is not lost and offers the reply action again (the
@@ -82,11 +128,12 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
         replyText: String?,
         sessionId: String?,
     ): Notification {
+        val appLockActive = isAppLockEnforced()
         val text =
-            if (replyText.isNullOrBlank()) {
-                context.getString(R.string.notif_reply_failed)
-            } else {
-                context.getString(R.string.notif_reply_failed_with_text, replyText)
+            when {
+                appLockActive -> context.getString(R.string.notif_reply_unlock_first)
+                replyText.isNullOrBlank() -> context.getString(R.string.notif_reply_failed)
+                else -> context.getString(R.string.notif_reply_failed_with_text, replyText)
             }
         val builder =
             NotificationCompat
@@ -104,7 +151,7 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
                         putString(ReplyNotificationTracker.EXTRA_NOTIF_KIND, ReplyNotificationTracker.KIND_ACTION)
                     },
                 )
-        if (!sessionId.isNullOrBlank()) {
+        if (!appLockActive && !sessionId.isNullOrBlank()) {
             builder.addAction(ChatNotificationService.buildInlineReplyAction(context, sessionId))
         }
         return builder.build()
@@ -137,6 +184,11 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
             // The system keeps showing the reply spinner until the notification
             // is re-posted, so even an unusable reply must replace it.
             postReplyFailed(context, replyText, sessionId)
+            return
+        }
+        if (isDeviceLocked(context) || isAppLockEnforced()) {
+            android.util.Log.w("NotificationReply", "Refusing inline reply while device or AppLock is locked")
+            postUnlockRequired(context, sessionId)
             return
         }
         val pendingResult = goAsyncCompat()

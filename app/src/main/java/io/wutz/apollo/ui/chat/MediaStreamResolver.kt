@@ -68,6 +68,7 @@ object MediaStreamResolver {
         context: Context,
         uriString: String,
         fallbackMime: String = "application/octet-stream",
+        allowLocalFiles: Boolean = true,
         consumer: suspend (InputStream, StreamInfo) -> T,
     ): T =
         withContext(Dispatchers.IO) {
@@ -78,14 +79,23 @@ object MediaStreamResolver {
                     }
 
                     uriString.startsWith("content://", ignoreCase = true) -> {
+                        if (!allowLocalFiles) {
+                            throw IOException("Local content URI access is not permitted for remote media")
+                        }
                         openContentStream(context, uriString, fallbackMime, consumer)
                     }
 
                     uriString.startsWith("file:", ignoreCase = true) -> {
+                        if (!allowLocalFiles) {
+                            throw IOException("Local file access is not permitted for remote media")
+                        }
                         openFileUriStream(uriString, fallbackMime, consumer)
                     }
 
                     uriString.startsWith("/") -> {
+                        if (!allowLocalFiles) {
+                            throw IOException("Local file access is not permitted for remote media")
+                        }
                         openLocalFileStream(uriString, fallbackMime, consumer)
                     }
 

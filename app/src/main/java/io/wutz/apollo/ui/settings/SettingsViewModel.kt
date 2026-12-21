@@ -23,10 +23,13 @@ import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.theme.ThemePreset
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.toUiText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -77,6 +80,9 @@ data class SettingsUiState(
     val profileToDeleteName: String = "",
     val navigateToLogin: Boolean = false,
 )
+
+/** Outlives the settings pages, so closing them right after a logout does not cancel the cache wipe. */
+private val logoutScope = CoroutineScope(SupervisorJob())
 
 class SettingsViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -473,8 +479,11 @@ class SettingsViewModel(
         _uiState.update { it.copy(keepConnectedInBackground = enabled) }
     }
 
-    /** Clear all auth credentials — logs out and returns to landing screen. */
-    fun logout() {
+    /**
+     * Clear all auth credentials — logs out and returns to landing screen. [clearCachedUserData]
+     * then removes the cached transcripts and analytics (see `clearCachedUserDataOnLogout`).
+     */
+    fun logout(clearCachedUserData: suspend () -> Unit) {
         clearConnectionTest()
         HermesWsClient.disconnect(clearPendingMessages = true)
         AuthManager.setToken(null)
@@ -483,6 +492,16 @@ class SettingsViewModel(
         AuthManager.clearLastOpenedSessionId()
         SessionListCacheStore.clear()
         ComposerDraftStore.clear()
+        // Not viewModelScope: the page closes right after a logout, which must not cancel the wipe.
+        logoutScope.launch(ioDispatcher) {
+            try {
+                clearCachedUserData()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best effort: the credentials are gone either way.
+            }
+        }
         // Don't rebuild ApiClient here — let the navigation complete first
     }
 

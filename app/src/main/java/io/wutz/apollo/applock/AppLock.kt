@@ -23,7 +23,7 @@ object AppLock {
     /** Choices offered in Settings, in seconds. */
     val TIMEOUT_CHOICES_SECONDS = listOf(30, 60, 300, 900)
 
-    private val policy = AppLockPolicy(SystemClock::elapsedRealtime)
+    private var policy = AppLockPolicy(SystemClock::elapsedRealtime)
 
     private val _locked = MutableStateFlow(false)
     val locked: StateFlow<Boolean> = _locked.asStateFlow()
@@ -39,6 +39,23 @@ object AppLock {
         policy.initialize(state.appLockEnabled, state.appLockTimeoutSeconds * 1_000L)
         _settings.value = AppLockSettings(state.appLockEnabled, state.appLockTimeoutSeconds)
         publish()
+    }
+
+    /** True when AppLock is enabled in settings (safe to call before full UI init). */
+    @Synchronized
+    fun isEnabled(): Boolean {
+        if (policy.initialized) return _settings.value.enabled
+        return runCatching { AuthManager.serverStore.getLatestState().appLockEnabled }.getOrDefault(false)
+    }
+
+    /** True when AppLock must block background/notification actions and redact previews. */
+    fun isEnforced(): Boolean = locked.value || isEnabled()
+
+    @Synchronized
+    internal fun resetForTest(clock: () -> Long = SystemClock::elapsedRealtime) {
+        policy = AppLockPolicy(clock)
+        _locked.value = false
+        _settings.value = AppLockSettings()
     }
 
     @Synchronized

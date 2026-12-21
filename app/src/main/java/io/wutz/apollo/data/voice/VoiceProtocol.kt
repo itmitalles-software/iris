@@ -1,8 +1,8 @@
 package io.wutz.apollo.data.voice
 
 import io.wutz.apollo.data.remote.ServerEndpoint
+import io.wutz.apollo.util.SharedJson
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -40,7 +40,7 @@ const val TRANSCRIBE_STREAM_PATH = "api/audio/transcribe-stream"
 /** Server-accepted sample-rate range of `/api/audio/transcribe-stream`. */
 val TRANSCRIBE_STREAM_SAMPLE_RATES = 8_000..48_000
 
-private val protocolJson = Json { ignoreUnknownKeys = true }
+private val protocolJson = SharedJson.ignoreUnknownKeys
 
 /** A text frame sent by the speak-stream server. Binary frames are PCM and never parsed. */
 sealed interface SpeakStreamServerFrame {

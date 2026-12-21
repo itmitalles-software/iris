@@ -1,5 +1,6 @@
 package io.wutz.apollo.data.model
 
+import io.wutz.apollo.util.SharedJson
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -34,13 +35,7 @@ data class ProfileInfo(
     val last_session: ProfileSessionSummary? = null,
     val worker_session: ProfileWorkerSummary? = null,
 ) {
-    fun botMeta(
-        json: Json =
-            Json {
-                ignoreUnknownKeys = true
-                isLenient = true
-            },
-    ): BotRosterMeta? {
+    fun botMeta(json: Json = SharedJson.lenient): BotRosterMeta? {
         val element = ui_meta?.get("hermes-bots") ?: return null
         return try {
             json.decodeFromJsonElement<BotRosterMeta>(element)
@@ -49,13 +44,7 @@ data class ProfileInfo(
         }
     }
 
-    fun groupChatSyncSnapshot(
-        json: Json =
-            Json {
-                ignoreUnknownKeys = true
-                isLenient = true
-            },
-    ): GroupChatSyncSnapshot? {
+    fun groupChatSyncSnapshot(json: Json = SharedJson.lenient): GroupChatSyncSnapshot? {
         val element = ui_meta?.get("hermes-bots-groups") ?: return null
         return try {
             json.decodeFromJsonElement<GroupChatSyncSnapshot>(element)

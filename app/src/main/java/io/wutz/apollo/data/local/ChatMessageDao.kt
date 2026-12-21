@@ -128,7 +128,11 @@ interface ChatMessageDao {
             existing.mapNotNull {
                 it.id.takeIf { id -> canonicalMessageOrder(id, sessionId) != null }
             }
-        if (canonicalIds.isNotEmpty()) deleteCanonicalIds(sessionId, canonicalIds)
+        if (canonicalIds.isNotEmpty()) {
+            canonicalIds.chunked(500).forEach { chunk ->
+                deleteCanonicalIds(sessionId, chunk)
+            }
+        }
         upsertAll(replacements)
         val tail = replacements.mapNotNull { canonicalMessageOrder(it.id, sessionId) }.maxOrNull() ?: -1L
         retained.forEach { row ->
@@ -160,4 +164,7 @@ interface ChatMessageDao {
 
     @Query("DELETE FROM chat_messages WHERE id = :id AND rest_id IS NULL")
     suspend fun deleteUnconfirmedMessage(id: String)
+
+    @Query("DELETE FROM chat_messages")
+    suspend fun deleteAll()
 }

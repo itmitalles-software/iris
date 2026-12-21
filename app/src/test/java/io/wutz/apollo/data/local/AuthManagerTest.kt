@@ -158,6 +158,57 @@ class AuthManagerTest {
         }
 
     @Test
+    @Suppress("DEPRECATION") // Mocks the deprecated security-crypto API.
+    fun undecryptableCredentialsOfferTheResetOnTheFirstFailure() =
+        kotlinx.coroutines.runBlocking {
+            AuthManager.resetAndAwaitForTest()
+            every { MasterKeys.getOrCreate(any()) } throws
+                java.security.GeneralSecurityException("decryption failed", javax.crypto.AEADBadTagException())
+            AuthManager.init(testContext)
+            runCatching { AuthManager.awaitInitialization() }
+
+            val failure = AuthManager.initializationFailure.value
+            assertEquals(AuthManager.InitializationState.Failed, AuthManager.initializationState.value)
+            assertEquals(CredentialFailureKind.TAG_MISMATCH, failure?.kind)
+            org.junit.Assert.assertTrue(failure?.offersReset == true)
+        }
+
+    @Test
+    @Suppress("DEPRECATION") // Mocks the deprecated security-crypto API.
+    fun aTransientKeystoreErrorOffersTheResetOnlyAfterTheRetryFailedToo() =
+        kotlinx.coroutines.runBlocking {
+            AuthManager.resetAndAwaitForTest()
+            every { MasterKeys.getOrCreate(any()) } throws java.security.KeyStoreException("keystore not ready")
+
+            AuthManager.init(testContext)
+            runCatching { AuthManager.awaitInitialization() }
+            assertEquals(1, AuthManager.initializationFailure.value?.attempts)
+            org.junit.Assert.assertFalse(AuthManager.initializationFailure.value?.offersReset == true)
+
+            AuthManager.init(testContext)
+            runCatching { AuthManager.awaitInitialization() }
+            assertEquals(2, AuthManager.initializationFailure.value?.attempts)
+            org.junit.Assert.assertTrue(AuthManager.initializationFailure.value?.offersReset == true)
+        }
+
+    @Test
+    @Suppress("DEPRECATION") // Mocks the deprecated security-crypto API.
+    fun aSuccessfulStartClearsTheFailure() =
+        kotlinx.coroutines.runBlocking {
+            AuthManager.resetAndAwaitForTest()
+            every { MasterKeys.getOrCreate(any()) } throws java.security.KeyStoreException("keystore not ready")
+            AuthManager.init(testContext)
+            runCatching { AuthManager.awaitInitialization() }
+            org.junit.Assert.assertNotNull(AuthManager.initializationFailure.value)
+
+            every { MasterKeys.getOrCreate(any()) } returns "mockMasterKey"
+            AuthManager.init(testContext)
+            AuthManager.awaitInitialization()
+            org.junit.Assert.assertNull(AuthManager.initializationFailure.value)
+            assertEquals(AuthManager.InitializationState.Ready, AuthManager.initializationState.value)
+        }
+
+    @Test
     fun databaseKeyIsCreatedOnceAndCacheReturnsDefensiveCopies() =
         kotlinx.coroutines.runBlocking {
             every { mockPrefs.getString("db_password", null) } returns null

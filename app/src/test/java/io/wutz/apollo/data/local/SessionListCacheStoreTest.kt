@@ -11,6 +11,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.Executors
@@ -49,6 +50,7 @@ class SessionListCacheStoreTest {
             mockEditor
         }
         every { mockEditor.apply() } returns Unit
+        every { mockPrefs.all } answers { prefStorage.toMap() }
 
         SessionListCacheStore.resetForTesting(mockPrefs)
     }
@@ -151,9 +153,46 @@ class SessionListCacheStoreTest {
 
             assertNull(SessionListCacheStore.get("k1"))
             assertNotNull(SessionListCacheStore.get("k2"))
-            assertEquals(listOf("cache-writer-test", "cache-writer-test"), writeThreads)
+            // Every write (pages and their order index) ran on the writer thread.
+            assertTrue(writeThreads.isNotEmpty())
+            assertEquals(setOf("cache-writer-test"), writeThreads.toSet())
         } finally {
             writer.shutdownNow()
         }
+    }
+
+    @Test
+    fun evictionKeepsTheMostRecentlyWrittenPages() {
+        val sample = SessionListResponse(sessions = emptyList(), total = 0)
+        for (i in 0 until 20) SessionListCacheStore.put("k$i", sample)
+
+        // Rewriting k0 makes it the newest page; the next page written evicts k1 instead.
+        SessionListCacheStore.put("k0", sample)
+        SessionListCacheStore.put("k20", sample)
+
+        assertNotNull(SessionListCacheStore.get("k0"))
+        assertNull(SessionListCacheStore.get("k1"))
+        for (i in 2..20) assertNotNull("k$i", SessionListCacheStore.get("k$i"))
+        assertEquals(20, prefStorage.keys.count { it.startsWith("sessions_page_") })
+    }
+
+    @Test
+    fun pagesWithoutOrderEntryAreEvictedFirstAndRemoveDropsTheOrderEntry() {
+        val sample = SessionListResponse(sessions = emptyList(), total = 0)
+        // Pages cached before the order index existed.
+        prefStorage["sessions_page_legacy"] = "{}"
+        for (i in 0 until 19) SessionListCacheStore.put("k$i", sample)
+
+        SessionListCacheStore.put("current", sample)
+
+        assertNull(prefStorage["sessions_page_legacy"])
+        assertNotNull(SessionListCacheStore.get("current"))
+        assertNotNull(SessionListCacheStore.get("k0"))
+
+        SessionListCacheStore.remove("k0")
+        SessionListCacheStore.put("next", sample)
+        // k0 was removed, so nothing else had to make room for "next".
+        assertNotNull(SessionListCacheStore.get("k1"))
+        assertEquals(20, prefStorage.keys.count { it.startsWith("sessions_page_") })
     }
 }

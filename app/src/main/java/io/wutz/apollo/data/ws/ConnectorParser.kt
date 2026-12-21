@@ -8,7 +8,7 @@ import io.wutz.apollo.data.model.ConnectorError
 import io.wutz.apollo.data.model.ConnectorItem
 import io.wutz.apollo.data.model.ConnectorListResult
 import io.wutz.apollo.data.model.ConnectorStatus
-import kotlinx.serialization.json.Json
+import io.wutz.apollo.util.SharedJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -22,11 +22,7 @@ import kotlinx.serialization.json.intOrNull
  * resilient type coercion, legacy alias normalization, and safe error mapping.
  */
 object ConnectorParser {
-    private val json =
-        Json {
-            ignoreUnknownKeys = true
-            isLenient = true
-        }
+    private val json = SharedJson.lenient
 
     /**
      * Parse raw result from `connectors.list` RPC.

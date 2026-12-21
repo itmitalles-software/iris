@@ -17,7 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -101,8 +101,11 @@ class ComposerImagePasteTest {
         compose.runOnIdle { input.edit { selection = TextRange(1, 3) } }
     }
 
+    /** The scoped FileProvider only serves its configured cache subdirectories; `shared_media/` is one of them. */
+    private fun fixtureDir(): File = File(context.cacheDir, "shared_media").also { it.mkdirs() }
+
     private fun imageUri(): Uri {
-        val file = File(context.cacheDir, "clipboard-test-${UUID.randomUUID()}.png")
+        val file = File(fixtureDir(), "clipboard-test-${UUID.randomUUID()}.png")
         ownedFiles.add(file)
         val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
         try {
@@ -114,7 +117,7 @@ class ComposerImagePasteTest {
     }
 
     private fun pdfUri(): Uri {
-        val file = File(context.cacheDir, "clipboard-test-${UUID.randomUUID()}.pdf")
+        val file = File(fixtureDir(), "clipboard-test-${UUID.randomUUID()}.pdf")
         ownedFiles.add(file)
         file.writeText("%PDF-1.4\nfixture\n")
         return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)

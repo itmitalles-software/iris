@@ -23,6 +23,7 @@ import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SessionActiveListParams
 import io.wutz.apollo.ui.chat.replyFailureFromPayload
+import io.wutz.apollo.util.SharedJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +33,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.serializer
 import java.util.concurrent.atomic.AtomicBoolean
@@ -125,7 +125,7 @@ internal fun parseActiveSessionLookup(
     return null
 }
 
-private val lookupJson = Json { ignoreUnknownKeys = true }
+private val lookupJson = SharedJson.ignoreUnknownKeys
 
 internal fun messageCompleteNotificationPlan(
     event: WsEvent.MessageComplete,
@@ -281,6 +281,8 @@ class ChatNotificationService : Service() {
                     context.getString(R.string.action_reply),
                     replyPendingIntent,
                 ).addRemoteInput(remoteInput)
+                // Android 12+: the lock screen cannot submit prompts; the user unlocks first.
+                .setAuthenticationRequired(true)
                 .build()
         }
     }
@@ -539,13 +541,24 @@ class ChatNotificationService : Service() {
         serverRequestId: String? = null,
         approval: ApprovalNotificationTarget? = null,
     ) {
+        val appLockActive =
+            io.wutz.apollo.applock.AppLock
+                .isEnforced()
+        val visibleText =
+            if (appLockActive) {
+                getString(
+                    if (isReplyMessage) R.string.notif_locked_reply_text else R.string.notif_locked_action_text,
+                )
+            } else {
+                text
+            }
         val builder =
             NotificationCompat
                 .Builder(this, CHAT_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(getString(R.string.notif_title))
-                .setContentText(text)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentText(visibleText)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(visibleText))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
@@ -585,11 +598,13 @@ class ChatNotificationService : Service() {
                 },
             )
         }
-        // Approve once / Deny right from the notification; the actions require an unlocked device.
-        approval?.let { ApprovalActionReceiver.approvalActions(this, it).forEach(builder::addAction) }
+        // Approve once / Deny and inline reply are omitted while AppLock is enforced.
+        if (!appLockActive) {
+            approval?.let { ApprovalActionReceiver.approvalActions(this, it).forEach(builder::addAction) }
 
-        if (allowInlineReply && !sessionId.isNullOrBlank()) {
-            builder.addAction(buildInlineReplyAction(this, sessionId))
+            if (allowInlineReply && !sessionId.isNullOrBlank()) {
+                builder.addAction(buildInlineReplyAction(this, sessionId))
+            }
         }
 
         val notification = builder.build()
@@ -636,13 +651,26 @@ class ChatNotificationService : Service() {
         ref: CompletedSessionRef,
         body: String,
     ) {
+        val appLockActive =
+            io.wutz.apollo.applock.AppLock
+                .isEnforced()
+        val visibleTitle =
+            if (appLockActive) {
+                getString(R.string.notif_title)
+            } else {
+                (
+                    ref.title
+                        ?: getString(R.string.notif_title)
+                )
+            }
+        val visibleBody = if (appLockActive) getString(R.string.notif_locked_session_complete_text) else body
         val notification =
             NotificationCompat
                 .Builder(this, CHAT_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(ref.title ?: getString(R.string.notif_title))
-                .setContentText(body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setContentTitle(visibleTitle)
+                .setContentText(visibleBody)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(visibleBody))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)

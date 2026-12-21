@@ -37,25 +37,31 @@ internal fun cleanStalePastedImages(
     }
 }
 
-/** File name prefix of camera captures written directly into the cache root. */
+/** Subdirectory inside [android.content.Context.getCacheDir] for camera captures. */
+internal const val CAMERA_PHOTOS_SUBDIR = "camera"
+
+/** File name prefix of camera captures written into [CAMERA_PHOTOS_SUBDIR] (legacy: cache root). */
 internal const val CAMERA_PHOTO_PREFIX = "camera_"
 
 /**
  * Startup-only sweep for camera captures. A taken photo stays referenced by the
  * transcript preview and retries after sending, so only files older than the
  * pasted-image retention are removed; cancelled captures are deleted right away.
+ * Also sweeps legacy root-level captures created before FileProvider scoping.
  */
 internal fun cleanStaleCameraPhotos(
     cacheDir: File,
     nowMs: Long = System.currentTimeMillis(),
 ) {
-    val files =
-        runCatching {
-            cacheDir.listFiles { file -> file.isFile && file.name.startsWith(CAMERA_PHOTO_PREFIX) }
-        }.getOrNull() ?: return
     val cutoff = nowMs - PASTED_IMAGE_MAX_AGE_MS
-    for (file in files) {
-        runCatching { if (file.name.endsWith(".jpg") && file.lastModified() < cutoff) file.delete() }
+    for (dir in listOf(File(cacheDir, CAMERA_PHOTOS_SUBDIR), cacheDir)) {
+        val files =
+            runCatching {
+                dir.listFiles { file -> file.isFile && file.name.startsWith(CAMERA_PHOTO_PREFIX) }
+            }.getOrNull() ?: continue
+        for (file in files) {
+            runCatching { if (file.name.endsWith(".jpg") && file.lastModified() < cutoff) file.delete() }
+        }
     }
 }
 

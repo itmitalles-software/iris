@@ -90,13 +90,14 @@ fun MediaViewerDialog(
     onDismissRequest: () -> Unit,
     title: String? = null,
     mimeType: String? = null,
+    allowLocalFiles: Boolean = true,
 ) {
     key(mediaUri, mimeType) {
         val kind = remember { classifyMedia(mimeType = mimeType, name = title, uri = mediaUri) }
         if (kind == MediaKind.IMAGE) {
-            ImageViewerContent(mediaUri, onDismissRequest, title, mimeType)
+            ImageViewerContent(mediaUri, onDismissRequest, title, mimeType, allowLocalFiles)
         } else {
-            MediaViewerContent(mediaUri, onDismissRequest, title, mimeType)
+            MediaViewerContent(mediaUri, onDismissRequest, title, mimeType, allowLocalFiles)
         }
     }
 }
@@ -108,6 +109,7 @@ private fun MediaViewerContent(
     onDismissRequest: () -> Unit,
     title: String?,
     mimeType: String?,
+    allowLocalFiles: Boolean = true,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -244,7 +246,7 @@ private fun MediaViewerContent(
         }
     }
 
-    val exportActions = rememberMediaExportActions(mediaUri, mimeType, displayName)
+    val exportActions = rememberMediaExportActions(mediaUri, mimeType, displayName, allowLocalFiles)
     val isBusy = exportActions.isBusy
     val onSave = exportActions.onSave
     val onShare = exportActions.onShare

@@ -1,6 +1,6 @@
 package io.wutz.apollo.ui.sessions.transfer
 
-import kotlinx.serialization.json.Json
+import io.wutz.apollo.util.SharedJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -42,7 +42,7 @@ object SessionTransferFormat {
     /** The server refuses larger import bodies (`_SESSION_IMPORT_MAX_BYTES`). */
     const val MAX_IMPORT_BYTES = 25L * 1024 * 1024
 
-    private val lenientJson = Json { ignoreUnknownKeys = true }
+    private val lenientJson = SharedJson.ignoreUnknownKeys
 
     /** Some editors save JSON with a UTF-8 byte order mark. */
     private val BYTE_ORDER_MARK = Char(0xFEFF)

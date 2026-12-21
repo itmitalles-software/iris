@@ -17,6 +17,13 @@ interface ToastHost {
     fun clearToast()
 }
 
+/**
+ * The current [DataScope], or null when no scope can be resolved (for example before the auth state is initialised).
+ * Calls [AuthManager.currentDataScope] directly so tests that mock [AuthManager] keep working.
+ */
+@PublishedApi
+internal fun currentDataScopeOrNull(): DataScope? = runCatching { AuthManager.currentDataScope() }.getOrNull()
+
 // The onError callbacks below get the typed NetworkError: show it with toUiText() (localized, with
 // the server's detail verbatim) and branch on it where a status needs its own handling (e.g. 409).
 
@@ -58,7 +65,7 @@ inline fun <T : Any> ViewModel.safeLaunchSwrLoad(
     cacheKey: String = "default",
     forceRefresh: Boolean = false,
     currentJob: Job? = null,
-    requestScope: DataScope? = runCatching { AuthManager.currentDataScope() }.getOrNull(),
+    requestScope: DataScope? = currentDataScopeOrNull(),
     crossinline scopeIsCurrent: () -> Boolean = {
         requestScope == null || AuthManager.currentDataScope() == requestScope
     },
@@ -157,11 +164,11 @@ inline fun <T> ViewModel.refreshOnChange(
             .collect { _ ->
                 if (refreshInFlight) return@collect
                 refreshInFlight = true
-                val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                val requestScope = currentDataScopeOrNull()
                 try {
                     val result = apiCall()
                     coroutineContext.ensureActive()
-                    val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                    val currentScope = currentDataScopeOrNull()
                     if (requestScope != null && currentScope != requestScope) return@collect
                     if (result is NetworkResult.Success) {
                         onSuccess(result.data)
