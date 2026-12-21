@@ -181,7 +181,8 @@ features live in delegates in `ui/chat/` that get `uiState`, the scope, dispatch
 and narrow lambdas: request tracking (`ChatRequestTracker`), timeline and history
 windows (`ChatTimelineDelegate`), the context meter (`ChatContextUsageDelegate`),
 `/compress` (`ChatCompressionDelegate`) with the ordered local transcript writes
-(`ChatLocalTranscriptWriter`), slash commands (`ChatSlashCommandsDelegate`), plus
+(`ChatLocalTranscriptWriter`), slash commands (`ChatSlashCommandsDelegate`), `@` context completion
+(`ChatAtContextDelegate`, `complete.path`), plus
 approvals, clarify, credential prompts, model switch, streaming, search, media,
 subagents and processes. Keep the VM's public API as thin forwarders and add new
 features as delegates rather than growing the VM.

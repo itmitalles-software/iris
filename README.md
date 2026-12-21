@@ -28,7 +28,8 @@ Your agent keeps running on your own computer. Iris is the remote control in you
 
 - **Chat:** live streaming replies, Markdown with syntax highlighting, code
   copy, tool calls and their results, reasoning, inline images and media,
-  stop/interrupt, steer, branch and compress sessions, and slash commands.
+  stop/interrupt, steer, branch and compress sessions, slash commands, and
+  `@file:`/`@folder:`/`@diff` context references with completion.
 - **Approvals and questions:** tool approvals, clarify questions, sudo,
   secret and vault prompts, answered in the chat or from a notification.
 - **Sessions and projects:** browse, search, pin, resume and manage sessions.
