@@ -14,7 +14,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,6 +22,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.wutz.apollo.applock.AppLock
 import io.wutz.apollo.applock.AppLockGate
 import io.wutz.apollo.applock.AppLockPrompt
+import io.wutz.apollo.data.local.AndroidDataEraser
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.update.UpdateNoticeManager
 import io.wutz.apollo.data.ws.HermesWsClient
@@ -36,7 +36,7 @@ import io.wutz.apollo.shortcuts.ShortcutRequest
 import io.wutz.apollo.theme.HermesControlTheme
 import io.wutz.apollo.theme.SystemBarsForTheme
 import io.wutz.apollo.theme.resolvesToDark
-import io.wutz.apollo.ui.common.ErrorState
+import io.wutz.apollo.ui.common.InitFailedScreen
 import io.wutz.apollo.ui.common.LoadingState
 import io.wutz.apollo.util.LocaleContextWrapper
 import kotlinx.coroutines.Dispatchers
@@ -165,11 +165,11 @@ class MainActivity : ComponentActivity() {
                         }
 
                         AuthManager.InitializationState.Failed -> {
-                            ErrorState(
-                                message = stringResource(R.string.auth_init_failed),
-                                onRetry = {
-                                    AuthManager.init(applicationContext)
-                                },
+                            val failure by AuthManager.initializationFailure.collectAsStateWithLifecycle()
+                            InitFailedScreen(
+                                failure = failure,
+                                onRetry = { AuthManager.init(applicationContext) },
+                                dataEraser = AndroidDataEraser(applicationContext),
                             )
                         }
                     }

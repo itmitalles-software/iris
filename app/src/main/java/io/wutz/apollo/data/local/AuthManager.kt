@@ -174,6 +174,14 @@ object AuthManager {
     private val _initializationState = MutableStateFlow(InitializationState.Loading)
     val initializationState: StateFlow<InitializationState> = _initializationState.asStateFlow()
 
+    private val _initializationFailure = MutableStateFlow<InitializationFailure?>(null)
+
+    /** Why the last start failed, for the error screen; null while loading or ready. */
+    val initializationFailure: StateFlow<InitializationFailure?> = _initializationFailure.asStateFlow()
+
+    @Volatile
+    private var consecutiveInitFailures = 0
+
     @Volatile
     private var initialization: Deferred<Unit>? = null
 
@@ -256,12 +264,17 @@ object AuthManager {
                                 syncCookieStoreForProfile(latest.selectedProfileId)
                             }
                         }
+                        consecutiveInitFailures = 0
+                        _initializationFailure.value = null
                         _initializationState.value = InitializationState.Ready
                     } catch (e: CancellationException) {
                         prefs.cancel(e)
                         throw e
                     } catch (e: Exception) {
                         prefs.completeExceptionally(e)
+                        consecutiveInitFailures++
+                        _initializationFailure.value =
+                            InitializationFailure(e.credentialFailureKind(), consecutiveInitFailures)
                         _initializationState.value = InitializationState.Failed
                         throw e
                     }
@@ -597,6 +610,8 @@ object AuthManager {
             cachedDatabasePassword?.fill(0)
             cachedDatabasePassword = null
             _initializationState.value = InitializationState.Loading
+            consecutiveInitFailures = 0
+            _initializationFailure.value = null
             _tokenFlow.value = null
             _selectedProfileFlow.value = null
             appScope?.let {
