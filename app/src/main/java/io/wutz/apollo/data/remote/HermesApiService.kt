@@ -40,6 +40,9 @@ import io.wutz.apollo.data.model.EnvVarRevealResponse
 import io.wutz.apollo.data.model.EnvVarUpdate
 import io.wutz.apollo.data.model.GatewayMigrationPlan
 import io.wutz.apollo.data.model.GatewayMigrationStartResponse
+import io.wutz.apollo.data.model.GitCommitRequest
+import io.wutz.apollo.data.model.GitFileRequest
+import io.wutz.apollo.data.model.GitPathRequest
 import io.wutz.apollo.data.model.HookCreateRequest
 import io.wutz.apollo.data.model.HookDeleteRequest
 import io.wutz.apollo.data.model.HookResponse
@@ -321,6 +324,60 @@ interface HermesApiService : KanbanApiService {
         @Path("id", encoded = true) sessionId: String,
         @Query("profile") profile: String? = null,
     ): Response<SessionInfo>
+
+    // ── Git review (hermes_cli/web_routers/git.py, issue #35) ──
+    // GETs return raw JSON: the payloads are camelCase and status answers `null` outside a
+    // repository; decode them with the helpers in GitReviewModels.kt. A 404/405 means the
+    // server has no git routes.
+
+    @GET("api/git/status")
+    suspend fun getGitStatus(
+        @Query("path") path: String,
+    ): Response<JsonElement>
+
+    @GET("api/git/worktrees")
+    suspend fun getGitWorktrees(
+        @Query("path") path: String,
+    ): Response<JsonElement>
+
+    @GET("api/git/review/list")
+    suspend fun getGitReviewList(
+        @Query("path") path: String,
+    ): Response<JsonElement>
+
+    @GET("api/git/file-diff")
+    suspend fun getGitFileDiff(
+        @Query("path") path: String,
+        @Query("file") file: String,
+    ): Response<JsonElement>
+
+    @POST("api/git/review/stage")
+    suspend fun stageGitFile(
+        @Body body: GitFileRequest,
+    ): Response<Unit>
+
+    @POST("api/git/review/unstage")
+    suspend fun unstageGitFile(
+        @Body body: GitFileRequest,
+    ): Response<Unit>
+
+    /** Restores a tracked file to HEAD or deletes an untracked one; answers ok even when git failed. */
+    @POST("api/git/review/revert")
+    suspend fun revertGitFile(
+        @Body body: GitFileRequest,
+    ): Response<Unit>
+
+    /** Commits the staged files, or stages and commits everything when nothing is staged. */
+    @POST("api/git/review/commit")
+    suspend fun commitGitChanges(
+        @Body body: GitCommitRequest,
+    ): Response<Unit>
+
+    /** Pushes the branch to its upstream, or to `origin` with `-u` when it has none. */
+    @POST("api/git/review/push")
+    suspend fun pushGitBranch(
+        @Body body: GitPathRequest,
+    ): Response<Unit>
 
     @GET("api/model/info")
     suspend fun getModelInfo(

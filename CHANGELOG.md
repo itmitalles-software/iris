@@ -30,6 +30,16 @@ other change. The entries below keep the names used at the time.
   `ThemePreset.APOLLO` setting value, stored preference and database names, and
   notification channel IDs, so settings, drafts and installs carry over.
 
+### New
+
+- Review the agent's code changes from the chat menu (**Changes**, #35): the
+  session's working directory and branch, the changed files with their diffs
+  (long diffs load in steps), stage and unstage single files, commit with a
+  message, push the branch, and discard the changes to a single file. Every
+  action asks first and says what happens; discarding says that the change is
+  lost. Needs a Hermes server with the git routes (`/api/git/*`); on older
+  servers the entry stays hidden.
+
 ## 0.2.0 — 2026-10-14
 
 Improvement round across the whole app (PRs #42–#48 and #54).

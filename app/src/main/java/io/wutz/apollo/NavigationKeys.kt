@@ -74,6 +74,11 @@ import kotlinx.serialization.Serializable
     val taskId: String,
 ) : NavKey
 
+/** Per-session git review ("Changes", issue #35), opened from the chat session menu. */
+@Serializable data class GitReviewKey(
+    val sessionId: String,
+) : NavKey
+
 @Serializable data object ProvidersScreen : NavKey
 
 @Serializable data object AnalyticsScreen : NavKey
