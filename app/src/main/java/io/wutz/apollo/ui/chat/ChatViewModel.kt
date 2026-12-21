@@ -4387,6 +4387,27 @@ class ChatViewModel(
         }
     }
 
+    /**
+     * A full checkpoint restore (`rollback.restore` without a file) rewound the gateway's transcript by one turn.
+     * Drop the cached rows and reload the history so the chat shows what the server now holds (issue #36).
+     */
+    fun reloadAfterCheckpointRewind(removed: Int) {
+        val storageSessionId = _uiState.value.currentSessionId ?: return
+        val generation = sessionGeneration
+        viewModelScope.launch {
+            withContext(ioDispatcher) {
+                repo.clearMessagesForSession(storageSessionId)
+            }
+            if (!isCurrentSessionRequest(storageSessionId, generation)) return@launch
+            _uiState.update { it.copy(messages = emptyList()) }
+            hydratedGeneration = -1L
+            loadSessionMessages(storageSessionId, generation).join()
+            if (!isCurrentSessionRequest(storageSessionId, generation)) return@launch
+            if (removed > 0) addAssistantMessage(UiText.plural(R.plurals.chat_msg_checkpoint_rewound, removed))
+            fetchContextUsage()
+        }
+    }
+
     fun consumePendingPrefill() {
         _uiState.update { it.copy(pendingPrefillText = null, pendingPrefillAppends = false) }
     }

@@ -218,6 +218,74 @@
     <string name="chat_timeline_load_more">Mehr laden</string>
     <string name="chat_timeline_retry">Erneut versuchen</string>
     <string name="chat_timeline_refresh">Aktualisieren</string>
+    <!-- Checkpoint rollback (issue #36) -->
+    <string name="checkpoints_menu_item">Checkpoints</string>
+    <string name="checkpoints_title">Checkpoints</string>
+    <string name="checkpoints_subtitle">Mach Dateiänderungen rückgängig, die der Agent im Ordner dieser Sitzung vorgenommen hat.</string>
+    <string name="checkpoints_close">Checkpoints schließen</string>
+    <string name="checkpoints_back">Zurück zur Checkpoint-Liste</string>
+    <string name="checkpoints_refresh">Checkpoints aktualisieren</string>
+    <string name="checkpoints_dismiss_message">Meldung ausblenden</string>
+    <string name="checkpoints_no_session">Öffne zuerst ein Gespräch: Checkpoints gehören zu einer laufenden Sitzung.</string>
+    <string name="checkpoints_disabled_title">Checkpoints sind ausgeschaltet</string>
+    <string name="checkpoints_disabled_desc">Dieser Hermes-Server speichert keine Checkpoints, deshalb gibt es nichts wiederherzustellen. Schalte sie in der config.yaml des Servers ein (checkpoints: enabled: true) und lass den Agenten danach erneut Dateien bearbeiten.</string>
+    <string name="checkpoints_empty_title">Noch keine Checkpoints</string>
+    <string name="checkpoints_empty_desc">Hermes speichert einen Checkpoint, bevor der Agent in einem Durchlauf Dateien ändert. Für diesen Ordner gibt es noch keinen.</string>
+    <string name="checkpoints_unsupported">Dieser Server bietet kein Checkpoint-Rollback. Aktualisiere Hermes, um es zu nutzen.</string>
+    <string name="checkpoints_err_generic">Die Anfrage ist fehlgeschlagen.</string>
+    <string name="checkpoints_err_with_detail">Der Server hat die Anfrage abgelehnt: %1$s</string>
+    <string name="checkpoints_err_busy">Der Agent arbeitet gerade. Warte, bis er fertig ist, oder stoppe ihn, und versuche es dann erneut.</string>
+    <string name="checkpoints_err_session_gone">Diese Sitzung läuft nicht mehr auf dem Server. Öffne das Gespräch erneut und versuche es noch einmal.</string>
+    <string name="checkpoints_row_fallback">Checkpoint</string>
+    <string name="checkpoints_row_action">Änderungen seit diesem Checkpoint anzeigen</string>
+    <string name="checkpoints_detail_intro">Änderungen seit diesem Checkpoint. Beim Wiederherstellen kommen diese Dateien so zurück, wie sie damals waren.</string>
+    <plurals name="checkpoints_changes_summary">
+        <item quantity="one">%d Datei seit diesem Checkpoint geändert</item>
+        <item quantity="other">%d Dateien seit diesem Checkpoint geändert</item>
+    </plurals>
+    <string name="checkpoints_no_changes">Nichts unterscheidet sich mehr von diesem Checkpoint. Falls du Änderungen erwartet hast, wurde er vielleicht bereinigt: Aktualisiere die Liste.</string>
+    <string name="checkpoints_truncated">Der Server sendet nur die ersten 4.000 Zeichen des Diffs. Dateien danach stehen ohne Vorschau in der Liste.</string>
+    <string name="checkpoints_file_no_preview">Keine Vorschau: Der Server hat den Diff vor dieser Datei abgeschnitten.</string>
+    <string name="checkpoints_file_preview_cut">Vorschau abgeschnitten.</string>
+    <string name="checkpoints_file_binary">Binärdatei, keine Textvorschau.</string>
+    <string name="checkpoints_file_created">Nach diesem Checkpoint erstellt. Beim Wiederherstellen bleibt sie erhalten.</string>
+    <string name="checkpoints_file_renamed">Umbenannt. Eine einzelne Datei kann hier nicht wiederhergestellt werden.</string>
+    <string name="checkpoints_file_path_shortened">Pfad vom Server gekürzt. Eine einzelne Datei kann hier nicht wiederhergestellt werden.</string>
+    <plurals name="checkpoints_file_lines_changed">
+        <item quantity="one">%d Zeile geändert</item>
+        <item quantity="other">%d Zeilen geändert</item>
+    </plurals>
+    <string name="checkpoints_restore_file">Diese Datei wiederherstellen</string>
+    <string name="checkpoints_restore_all">Alle Dateien wiederherstellen</string>
+    <string name="checkpoints_restore_all_busy">Warte, bis der Agent fertig ist: Das Wiederherstellen aller Dateien setzt auch den Chat zurück.</string>
+    <string name="checkpoints_confirm_all_title">Alle Dateien wiederherstellen?</string>
+    <string name="checkpoints_confirm_all_body">Jede Datei, die sich von Checkpoint %1$s (\u201e%2$s\u201c) unterscheidet, wird mit der damals gespeicherten Version überschrieben, auch deine eigenen Änderungen seitdem.</string>
+    <plurals name="checkpoints_confirm_files_header">
+        <item quantity="one">%d Datei wird überschrieben:</item>
+        <item quantity="other">%d Dateien werden überschrieben:</item>
+    </plurals>
+    <plurals name="checkpoints_confirm_files_more">
+        <item quantity="one">und %d weitere Datei</item>
+        <item quantity="other">und %d weitere Dateien</item>
+    </plurals>
+    <string name="checkpoints_confirm_keeps">Dateien, die nach dem Checkpoint erstellt wurden, bleiben auf dem Datenträger.</string>
+    <string name="checkpoints_confirm_snapshot">Hermes sichert zuerst den aktuellen Stand, sodass du das Wiederherstellen über diese Liste rückgängig machen kannst.</string>
+    <string name="checkpoints_confirm_rewind">Der Chat wird um einen Durchlauf zurückgesetzt: Deine letzte Nachricht und alles danach wird aus diesem Gespräch entfernt.</string>
+    <string name="checkpoints_confirm_all_action">Alle wiederherstellen</string>
+    <string name="checkpoints_confirm_file_title">Diese Datei wiederherstellen?</string>
+    <string name="checkpoints_confirm_file_body">%1$s wird mit der Version aus Checkpoint %2$s überschrieben, auch deine eigenen Änderungen seitdem. Der Chat bleibt unverändert.</string>
+    <string name="checkpoints_confirm_file_action">Datei wiederherstellen</string>
+    <string name="checkpoints_restored_file">%1$s aus Checkpoint %2$s wiederhergestellt.</string>
+    <string name="checkpoints_restored_all">Alle Dateien auf Checkpoint %1$s zurückgesetzt.</string>
+    <plurals name="checkpoints_restored_all_rewound">
+        <item quantity="one">Alle Dateien auf Checkpoint %1$s zurückgesetzt. %2$d Nachricht wurde aus diesem Chat entfernt.</item>
+        <item quantity="other">Alle Dateien auf Checkpoint %1$s zurückgesetzt. %2$d Nachrichten wurden aus diesem Chat entfernt.</item>
+    </plurals>
+    <string name="checkpoints_restore_failed">Wiederherstellen fehlgeschlagen: %1$s</string>
+    <plurals name="chat_msg_checkpoint_rewound">
+        <item quantity="one">Dateien auf einen Checkpoint zurückgesetzt. Der Chat wurde zurückgesetzt: %d Nachricht entfernt.</item>
+        <item quantity="other">Dateien auf einen Checkpoint zurückgesetzt. Der Chat wurde zurückgesetzt: %d Nachrichten entfernt.</item>
+    </plurals>
     <string name="chat_history_window_title">Frühere Nachrichten werden angezeigt</string>
     <string name="chat_history_window_latest">Zurück zu den neuesten</string>
     <string name="chat_history_window_more_older">Vor diesem Ausschnitt gibt es frühere Nachrichten.</string>

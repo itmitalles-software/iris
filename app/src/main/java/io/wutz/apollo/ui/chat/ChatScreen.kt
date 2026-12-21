@@ -107,6 +107,7 @@ import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.notification.NotificationHelper
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.ui.chat.components.ChatAppUpdateSection
+import io.wutz.apollo.ui.chat.components.ChatCheckpointsSheet
 import io.wutz.apollo.ui.chat.components.ChatConnectionBanner
 import io.wutz.apollo.ui.chat.components.ChatHistoryWindowBanner
 import io.wutz.apollo.ui.chat.components.ChatInputBar
@@ -118,6 +119,8 @@ import io.wutz.apollo.ui.chat.components.ChatScrollToBottomFab
 import io.wutz.apollo.ui.chat.components.ChatSuccessSnackbarVisuals
 import io.wutz.apollo.ui.chat.components.ChatTimelineNoPrefetchStrategy
 import io.wutz.apollo.ui.chat.components.ChatTimelineSheet
+import io.wutz.apollo.ui.chat.components.CheckpointSheetActions
+import io.wutz.apollo.ui.chat.components.CheckpointsMenuItem
 import io.wutz.apollo.ui.chat.components.ConnectionSetupSheet
 import io.wutz.apollo.ui.chat.components.ContextDetailSheet
 import io.wutz.apollo.ui.chat.components.ContextUsageChip
@@ -215,6 +218,8 @@ fun ChatScreen(
     val credentialWarning by HermesWsClient.credentialWarning.collectAsStateWithLifecycle()
     val connectorsViewModel: ChatConnectorsViewModel = viewModel()
     val connectorsState by connectorsViewModel.uiState.collectAsStateWithLifecycle()
+    val checkpointsViewModel: ChatCheckpointsViewModel = viewModel()
+    val checkpointsState by checkpointsViewModel.uiState.collectAsStateWithLifecycle()
     val actionProgressState by viewModel.actionProgress.state.collectAsStateWithLifecycle()
     val connectionOperationState by viewModel.connectionOperationState.collectAsStateWithLifecycle()
     val gatewayNotice by viewModel.gatewayNotice.collectAsStateWithLifecycle()
@@ -452,6 +457,14 @@ fun ChatScreen(
         }
     }
 
+    // A full checkpoint restore rewound the server transcript: reload the history so the chat matches (issue #36).
+    LaunchedEffect(checkpointsState.historyRewound) {
+        if (checkpointsState.historyRewound) {
+            viewModel.reloadAfterCheckpointRewind(checkpointsState.historyRemoved)
+            checkpointsViewModel.historyReloadHandled()
+        }
+    }
+
     val invalidResponseError = stringResource(R.string.session_integrations_err_invalid_response)
     val browserLaunchError = stringResource(R.string.session_integrations_err_browser_launch)
 
@@ -652,6 +665,14 @@ fun ChatScreen(
                             viewModel.openTimeline()
                         },
                         modifier = Modifier.testTag("chat_menu_timeline"),
+                    )
+                    CheckpointsMenuItem(
+                        unsupported = checkpointsState.unsupported,
+                        enabled = state.currentSessionId != null,
+                        onClick = {
+                            showSessionMenu = false
+                            checkpointsViewModel.show()
+                        },
                     )
 
                     // Chat search lives in this overflow menu (moved from the top bar)
@@ -1217,6 +1238,24 @@ fun ChatScreen(
                     onOpenConnectors = connectorsViewModel::show,
                 )
             }
+
+            ChatCheckpointsSheet(
+                state = checkpointsState,
+                agentBusy = state.isAgentTyping || isStreamingReply,
+                actions =
+                    CheckpointSheetActions(
+                        onDismiss = checkpointsViewModel::hide,
+                        onRefresh = checkpointsViewModel::refresh,
+                        onSelect = checkpointsViewModel::select,
+                        onBack = checkpointsViewModel::back,
+                        onRefreshDetail = checkpointsViewModel::refreshDetail,
+                        onRestoreFile = { checkpointsViewModel.requestRestore(it) },
+                        onRestoreAll = { checkpointsViewModel.requestRestore() },
+                        onCancelRestore = checkpointsViewModel::cancelRestore,
+                        onConfirmRestore = checkpointsViewModel::confirmRestore,
+                        onDismissOutcome = checkpointsViewModel::dismissOutcome,
+                    ),
+            )
 
             SessionIntegrationsSheet(
                 uiState = connectorsState,

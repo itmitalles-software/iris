@@ -119,6 +119,27 @@ object RpcMethods {
             JsonElement.serializer(),
         )
 
+    val ROLLBACK_LIST: RpcMethod<RollbackListParams, RollbackListResult> =
+        RpcMethod(
+            WsMethods.ROLLBACK_LIST,
+            RollbackListParams.serializer(),
+            RollbackListResult.serializer(),
+        )
+
+    val ROLLBACK_DIFF: RpcMethod<RollbackDiffParams, RollbackDiffResult> =
+        RpcMethod(
+            WsMethods.ROLLBACK_DIFF,
+            RollbackDiffParams.serializer(),
+            RollbackDiffResult.serializer(),
+        )
+
+    val ROLLBACK_RESTORE: RpcMethod<RollbackRestoreParams, RollbackRestoreResult> =
+        RpcMethod(
+            WsMethods.ROLLBACK_RESTORE,
+            RollbackRestoreParams.serializer(),
+            RollbackRestoreResult.serializer(),
+        )
+
     val SESSION_USAGE: RpcMethod<SessionIdParams, JsonElement> =
         RpcMethod(
             WsMethods.SESSION_USAGE,
@@ -568,6 +589,9 @@ object RpcMethods {
             SESSION_COMPRESS,
             SESSION_CONTEXT_BREAKDOWN,
             SESSION_USAGE,
+            ROLLBACK_LIST,
+            ROLLBACK_DIFF,
+            ROLLBACK_RESTORE,
             PROMPT_BTW,
             APPROVAL_PENDING,
             APPROVAL_RECEIVED,
