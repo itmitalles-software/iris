@@ -1,5 +1,6 @@
 package io.wutz.apollo.ui.chat
 
+import io.wutz.apollo.ui.chat.markdown.IncrementalMarkdownParser
 import io.wutz.apollo.ui.chat.markdown.MdBlock
 import io.wutz.apollo.ui.chat.markdown.coalesceBulletRuns
 import io.wutz.apollo.ui.chat.markdown.parseBlocks
@@ -38,5 +39,30 @@ class RecentMarkdownParsesTest {
         assertEquals(listOf("a", "b", "- one\n- two"), parsed)
         parses.blocksFor("a")
         assertEquals(4, parsed.size)
+    }
+
+    @Test
+    fun `streaming text goes through the incremental parser and equals the batch parse`() {
+        val incremental = IncrementalMarkdownParser()
+        val streaming = RecentMarkdownParses(parse = { error("settled path not expected") }, streaming = incremental)
+        val reply = "# Title\n\n" + (1..20).joinToString("\n") { "- item $it" } + "\n\nDone."
+        for (end in 1..reply.length) {
+            val prefix = reply.substring(0, end)
+            assertEquals(coalesceBulletRuns(parseBlocks(prefix)), streaming.blocksFor(prefix, isStreaming = true))
+        }
+        assertEquals(0, incremental.fallbacks)
+    }
+
+    @Test
+    fun `settled text after streaming comes from the settled parse`() {
+        val streaming =
+            RecentMarkdownParses(parse = { text ->
+                parsed += text
+                coalesceBulletRuns(parseBlocks(text))
+            })
+        streaming.blocksFor("Hello", isStreaming = true)
+        assertEquals(emptyList<String>(), parsed)
+        assertEquals(coalesceBulletRuns(parseBlocks("Hello **world**")), streaming.blocksFor("Hello **world**"))
+        assertEquals(listOf("Hello **world**"), parsed)
     }
 }

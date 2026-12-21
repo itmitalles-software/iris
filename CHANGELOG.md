@@ -43,6 +43,10 @@ other change. The entries below keep the names used at the time.
 
 ### Changed
 
+- Long replies render faster while streaming: only the still-open end of a reply
+  is parsed again on each update, and the replies around the viewport of an
+  opened chat are prepared in the background, so the first scroll does not parse
+  them on the main thread (#155).
 - Apollo is now **Iris**: new app name and launcher label, brand line "IRIS —
   For Hermes Agent — by wutz.io", renamed in-app texts (English and German),
   About and licence screens, notification channel names, launcher shortcuts,
