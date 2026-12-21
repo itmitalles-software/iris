@@ -53,6 +53,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -72,8 +73,11 @@ import androidx.navigation3.ui.NavDisplay
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.ws.ConnectionStatus
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.theme.AccentScope
 import io.wutz.apollo.theme.IrisWordmarkStyle
 import io.wutz.apollo.theme.LocalHermesStatusColors
+import io.wutz.apollo.theme.LocalIrisAccent
+import io.wutz.apollo.theme.irisRainbowFill
 import io.wutz.apollo.ui.common.DisableDrawerGestures
 import io.wutz.apollo.ui.common.DrawerGestureController
 import io.wutz.apollo.ui.common.LocalDrawerGestureController
@@ -125,7 +129,9 @@ private fun appEntryProvider(
 
     ScreenRegistry.ALL_SCREENS.forEach { screen ->
         addEntryProvider(clazz = screen.key::class) {
-            screen.content(sessionId, openDrawer)
+            AccentScope(ScreenRegistry.accentSlotFor(screen.key)) {
+                screen.content(sessionId, openDrawer)
+            }
         }
     }
 
@@ -135,89 +141,117 @@ private fun appEntryProvider(
     // (issue #619). No global gesture set, no closeDrawer callback, no
     // LaunchedEffect(snapTo(Closed)) — the scaffold reconciles automatically.
     entry<ClientCertificatesScreen> {
-        ClientCertificatesPage(onBack = { NavigationController.goBack() })
+        AccentScope(ScreenRegistry.accentSlotFor(it)) {
+            ClientCertificatesPage(onBack = { NavigationController.goBack() })
+        }
     }
     entry<SettingsConnection> {
-        SettingsConnectionPage(
-            onBack = { NavigationController.goBack() },
-            onLogout = { /* handled by caller via goBack fallback */ },
-            viewModel = viewModel { SettingsViewModel() },
-        )
+        AccentScope(ScreenRegistry.accentSlotFor(it)) {
+            SettingsConnectionPage(
+                onBack = { NavigationController.goBack() },
+                onLogout = { /* handled by caller via goBack fallback */ },
+                viewModel = viewModel { SettingsViewModel() },
+            )
+        }
     }
     entry<AccountConnectorsScreen> {
-        AccountConnectorsScreenContent(onBack = { NavigationController.goBack() })
+        AccentScope(ScreenRegistry.accentSlotFor(it)) {
+            AccountConnectorsScreenContent(onBack = { NavigationController.goBack() })
+        }
     }
     entry<SettingsAppearance> {
-        SettingsAppearancePage(
-            onBack = { NavigationController.goBack() },
-            viewModel = viewModel { SettingsViewModel() },
-        )
+        AccentScope(ScreenRegistry.accentSlotFor(it)) {
+            SettingsAppearancePage(
+                onBack = { NavigationController.goBack() },
+                viewModel = viewModel { SettingsViewModel() },
+            )
+        }
     }
     entry<SettingsLanguage> {
-        SettingsLanguagePage(
-            onBack = { NavigationController.goBack() },
-            viewModel = viewModel { SettingsViewModel() },
-        )
+        AccentScope(ScreenRegistry.accentSlotFor(it)) {
+            SettingsLanguagePage(
+                onBack = { NavigationController.goBack() },
+                viewModel = viewModel { SettingsViewModel() },
+            )
+        }
     }
     entry<SettingsChat> {
-        SettingsChatPage(
-            onBack = { NavigationController.goBack() },
-            viewModel = viewModel { SettingsViewModel() },
-        )
+        AccentScope(ScreenRegistry.accentSlotFor(it)) {
+            SettingsChatPage(
+                onBack = { NavigationController.goBack() },
+                viewModel = viewModel { SettingsViewModel() },
+            )
+        }
     }
     entry<SettingsBehavior> {
-        SettingsBehaviorPage(
-            onBack = { NavigationController.goBack() },
-            viewModel = viewModel { SettingsViewModel() },
-        )
+        AccentScope(ScreenRegistry.accentSlotFor(it)) {
+            SettingsBehaviorPage(
+                onBack = { NavigationController.goBack() },
+                viewModel = viewModel { SettingsViewModel() },
+            )
+        }
     }
     entry<SettingsVault> {
-        SettingsVaultPage(
-            onBack = { NavigationController.goBack() },
-        )
+        AccentScope(ScreenRegistry.accentSlotFor(it)) {
+            SettingsVaultPage(
+                onBack = { NavigationController.goBack() },
+            )
+        }
     }
     entry<SettingsAbout> {
-        SettingsAboutPage(
-            onBack = { NavigationController.goBack() },
-        )
+        AccentScope(ScreenRegistry.accentSlotFor(it)) {
+            SettingsAboutPage(
+                onBack = { NavigationController.goBack() },
+            )
+        }
     }
     entry<OpenSourceLicensesScreen> {
-        OpenSourceLicensesPage(onBack = { NavigationController.goBack() })
+        AccentScope(ScreenRegistry.accentSlotFor(it)) {
+            OpenSourceLicensesPage(onBack = { NavigationController.goBack() })
+        }
     }
 
     // ── Toolset detail drill-down (issue #782) ────────────────────────
     entry<ToolsetDetailKey> { key ->
-        ToolsetDetailScreen(
-            name = key.name,
-            label = key.label,
-            onBack = { NavigationController.goBack() },
-        )
+        AccentScope(ScreenRegistry.accentSlotFor(key)) {
+            ToolsetDetailScreen(
+                name = key.name,
+                label = key.label,
+                onBack = { NavigationController.goBack() },
+            )
+        }
     }
 
     // ── Memory provider detail drill-down (issue #783) ─────────────────
     entry<MemoryProviderDetailKey> { key ->
-        MemoryProviderDetailScreen(
-            name = key.name,
-            label = key.label,
-            onBack = { NavigationController.goBack() },
-        )
+        AccentScope(ScreenRegistry.accentSlotFor(key)) {
+            MemoryProviderDetailScreen(
+                name = key.name,
+                label = key.label,
+                onBack = { NavigationController.goBack() },
+            )
+        }
     }
 
     // ── Multi-Agent Group Chat Room ─────────────────────────────────────
     entry<GroupChatKey> { key ->
-        io.wutz.apollo.ui.bots.group.GroupChatScreen(
-            groupName = key.groupName,
-            onBack = { NavigationController.goBack() },
-        )
+        AccentScope(ScreenRegistry.accentSlotFor(key)) {
+            io.wutz.apollo.ui.bots.group.GroupChatScreen(
+                groupName = key.groupName,
+                onBack = { NavigationController.goBack() },
+            )
+        }
     }
 
     // ── Kanban Task Detail ─────────────────────────────────────────────
     entry<KanbanTaskDetailKey> { key ->
-        io.wutz.apollo.ui.kanban.KanbanTaskScreen(
-            boardSlug = key.boardSlug,
-            taskId = key.taskId,
-            onBack = { NavigationController.goBack() },
-        )
+        AccentScope(ScreenRegistry.accentSlotFor(key)) {
+            io.wutz.apollo.ui.kanban.KanbanTaskScreen(
+                boardSlug = key.boardSlug,
+                taskId = key.taskId,
+                onBack = { NavigationController.goBack() },
+            )
+        }
     }
 }
 
@@ -313,106 +347,15 @@ fun MainNavigation(sessionId: String? = null) {
 
     val drawerItems: @Composable ColumnScope.() -> Unit = {
         val connectionStatus by HermesWsClient.connectionStatus.collectAsState()
-        val statusColor =
-            when (connectionStatus) {
-                ConnectionStatus.CONNECTED -> LocalHermesStatusColors.current.success
-
-                ConnectionStatus.CONNECTING,
-                ConnectionStatus.RECONNECTING,
-                -> LocalHermesStatusColors.current.warning
-
-                ConnectionStatus.DISCONNECTED,
-                ConnectionStatus.NO_NETWORK,
-                ConnectionStatus.AUTH_EXPIRED,
-                -> LocalHermesStatusColors.current.error
-            }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 2.dp),
-        ) {
-            Image(
-                painter = painterResource(R.drawable.ic_iris_mark),
-                contentDescription = null,
-                modifier = Modifier.size(28.dp),
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = stringResource(R.string.brand_wordmark),
-                style = IrisWordmarkStyle.copy(fontSize = 22.sp),
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            val statusDescription =
-                stringResource(
-                    R.string.a11y_connection_status,
-                    stringResource(
-                        when (connectionStatus) {
-                            ConnectionStatus.CONNECTED -> R.string.a11y_connection_connected
-                            ConnectionStatus.CONNECTING -> R.string.chat_status_connecting
-                            ConnectionStatus.RECONNECTING -> R.string.chat_status_reconnecting
-                            ConnectionStatus.DISCONNECTED -> R.string.chat_status_disconnected
-                            ConnectionStatus.NO_NETWORK -> R.string.chat_status_no_network
-                            ConnectionStatus.AUTH_EXPIRED -> R.string.chat_status_auth_expired
-                        },
-                    ),
-                )
-            Box(
-                modifier =
-                    Modifier
-                        .size(10.dp)
-                        .background(color = statusColor, shape = CircleShape)
-                        .semantics { contentDescription = statusDescription },
-            )
-        }
-        Text(
-            text = stringResource(R.string.nav_drawer_subtitle),
-            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp, end = 16.dp),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        AppDrawerItems(
+            currentScreen = currentScreen,
+            hasToken = hasToken,
+            connectionStatus = connectionStatus,
+            onNavigate = { key ->
+                scope.launch { drawerState.close() }
+                NavigationController.navigateTo(key)
+            },
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-        for (section in DrawerSection.entries) {
-            Text(
-                text = stringResource(section.titleRes).uppercase(),
-                modifier =
-                    Modifier
-                        .padding(
-                            start = 16.dp,
-                            top = 8.dp,
-                            bottom = 4.dp,
-                            end = 16.dp,
-                        ).semantics { heading() },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.SemiBold,
-            )
-            ScreenRegistry.ALL_SCREENS
-                .filter { it.drawerSection == section && hasToken }
-                .forEach { entry ->
-                    NavigationDrawerItem(
-                        icon = { Icon(entry.icon, contentDescription = null) },
-                        label = { Text(stringResource(entry.labelRes)) },
-                        selected = currentScreen == entry.key,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            NavigationController.navigateTo(entry.key)
-                        },
-                        colors =
-                            NavigationDrawerItemDefaults.colors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                    )
-                }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Spacer(modifier = Modifier.height(12.dp))
     }
     val horizontalCutout = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
     val startCutout = WindowInsets.displayCutout.only(WindowInsetsSides.Start)
@@ -486,4 +429,136 @@ fun MainNavigation(sessionId: String? = null) {
             }
         }
     }
+}
+
+/** Drawer and sidebar content: brand header, connection dot and the sectioned destinations. */
+@Composable
+internal fun ColumnScope.AppDrawerItems(
+    currentScreen: NavKey,
+    hasToken: Boolean,
+    connectionStatus: ConnectionStatus,
+    onNavigate: (NavKey) -> Unit,
+) {
+    val statusColor =
+        when (connectionStatus) {
+            ConnectionStatus.CONNECTED -> LocalHermesStatusColors.current.success
+
+            ConnectionStatus.CONNECTING,
+            ConnectionStatus.RECONNECTING,
+            -> LocalHermesStatusColors.current.warning
+
+            ConnectionStatus.DISCONNECTED,
+            ConnectionStatus.NO_NETWORK,
+            ConnectionStatus.AUTH_EXPIRED,
+            -> LocalHermesStatusColors.current.error
+        }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 2.dp),
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ic_iris_mark),
+            contentDescription = null,
+            modifier = Modifier.size(28.dp),
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = stringResource(R.string.brand_wordmark),
+            style = IrisWordmarkStyle.copy(fontSize = 22.sp),
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        val statusDescription =
+            stringResource(
+                R.string.a11y_connection_status,
+                stringResource(
+                    when (connectionStatus) {
+                        ConnectionStatus.CONNECTED -> R.string.a11y_connection_connected
+                        ConnectionStatus.CONNECTING -> R.string.chat_status_connecting
+                        ConnectionStatus.RECONNECTING -> R.string.chat_status_reconnecting
+                        ConnectionStatus.DISCONNECTED -> R.string.chat_status_disconnected
+                        ConnectionStatus.NO_NETWORK -> R.string.chat_status_no_network
+                        ConnectionStatus.AUTH_EXPIRED -> R.string.chat_status_auth_expired
+                    },
+                ),
+            )
+        Box(
+            modifier =
+                Modifier
+                    .size(10.dp)
+                    .background(color = statusColor, shape = CircleShape)
+                    .semantics { contentDescription = statusDescription },
+        )
+    }
+    Text(
+        text = stringResource(R.string.nav_drawer_subtitle),
+        modifier = Modifier.padding(start = 16.dp, bottom = 8.dp, end = 16.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+    val rainbow = irisRainbowFill()
+    for (section in DrawerSection.entries) {
+        Text(
+            text = stringResource(section.titleRes).uppercase(),
+            modifier =
+                Modifier
+                    .padding(
+                        start = 16.dp,
+                        top = 8.dp,
+                        bottom = 4.dp,
+                        end = 16.dp,
+                    ).semantics { heading() },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.SemiBold,
+        )
+        ScreenRegistry.ALL_SCREENS
+            .filter { it.drawerSection == section && hasToken }
+            .forEach { entry ->
+                // Colorful Iris: the selected destination shows its own accent; icons stay grey.
+                val selected = currentScreen == entry.key
+                AccentScope(ScreenRegistry.accentSlotFor(entry.key)) {
+                    NavigationDrawerItem(
+                        icon = { Icon(entry.icon, contentDescription = null) },
+                        label = { Text(stringResource(entry.labelRes)) },
+                        selected = selected,
+                        onClick = { onNavigate(entry.key) },
+                        // The rainbow is a gradient, so it replaces the container color behind the item.
+                        modifier =
+                            if (selected && rainbow != null) {
+                                Modifier.background(rainbow.brush, CircleShape)
+                            } else {
+                                Modifier
+                            },
+                        shape = CircleShape,
+                        colors =
+                            NavigationDrawerItemDefaults.colors(
+                                selectedContainerColor =
+                                    if (rainbow != null) {
+                                        Color.Transparent
+                                    } else {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    },
+                                selectedTextColor = rainbow?.onFill ?: MaterialTheme.colorScheme.onPrimaryContainer,
+                                // Iris light fills are vivid; their content color keeps the icon AA.
+                                selectedIconColor =
+                                    rainbow?.onFill
+                                        ?: if (LocalIrisAccent.current != null) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                    )
+                }
+            }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Spacer(modifier = Modifier.height(12.dp))
 }
