@@ -15,8 +15,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -27,16 +31,24 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
 import io.wutz.apollo.data.config.resolveBaseUrl
+import io.wutz.apollo.theme.LocalHermesStatusColors
+import io.wutz.apollo.ui.common.ConfirmDialog
+import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.settings.SectionCard
 import io.wutz.apollo.ui.settings.SettingsUiState
 import io.wutz.apollo.ui.settings.SettingsViewModel
@@ -189,32 +201,62 @@ internal fun ConnectionSection(
 }
 
 @Composable
-internal fun TestResultCard(testResult: String?) {
+internal fun TestResultCard(testResult: UiText?) {
     AnimatedVisibility(
         visible = testResult != null,
         enter = fadeIn(),
         exit = fadeOut(),
     ) {
         testResult?.let { result ->
-            Card(
-                colors =
-                    CardDefaults.cardColors(
-                        containerColor =
-                            if (result.startsWith("✅")) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.errorContainer
-                            },
-                    ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = result,
-                    modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+            val failed = result is UiText.Failure
+            val status = LocalHermesStatusColors.current
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = if (failed) Icons.Filled.Error else Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        tint = if (failed) status.error else status.success,
+                    )
+                    Text(text = result.asString(), style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
+    }
+}
+
+@Composable
+internal fun LogoutButton(onLogout: () -> Unit) {
+    // #62: signing out discards local drafts for every profile, even on other servers.
+    var showConfirmation by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.settings_logout)
+    Button(
+        onClick = { showConfirmation = true },
+        modifier = Modifier.fillMaxWidth(),
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError,
+            ),
+    ) {
+        Text(label)
+    }
+
+    if (showConfirmation) {
+        ConfirmDialog(
+            title = stringResource(R.string.settings_logout_confirm_title),
+            message = stringResource(R.string.settings_logout_confirm_message),
+            confirmText = label,
+            isDestructive = true,
+            onDismiss = { showConfirmation = false },
+            onConfirm = {
+                showConfirmation = false
+                onLogout()
+            },
+        )
     }
 }
 
