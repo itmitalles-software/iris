@@ -89,7 +89,7 @@ notification:
   - changed-files:
       - any-glob-to-any-file:
           - "app/src/main/**/notification/**"
-          - "app/src/main/res/drawable/ic_notification.xml"
+          - "app/src/main/res/drawable-nodpi/ic_notification.png"
 
 # ── assistant (digital assistant & voice interaction) ─────────────
 assistant:

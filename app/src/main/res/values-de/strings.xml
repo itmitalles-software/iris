@@ -282,7 +282,6 @@
     <string name="content_desc_speak">Vorlesen</string>
     <string name="content_desc_stop_speaking">Vorlesen stoppen</string>
     <string name="tts_error_synthesis">Audio der Nachricht konnte nicht erzeugt werden</string>
-    <string name="content_desc_edit">Bearbeiten</string>
     <string name="chat_msg_tokens">%1$s Tok.</string>
     <string name="chat_msg_tps">%1$s t/s</string>
 
@@ -1359,7 +1358,6 @@
     <string name="keys_restart_title">Gateway-Neustart erforderlich</string>
     <string name="keys_restart_desc">Änderungen an der Umgebung werden nach einem Gateway-Neustart wirksam.</string>
     <string name="keys_restart_action">Gateway neu starten</string>
-    <string name="content_desc_delete_key">Schlüssel löschen</string>
     <string name="content_desc_add_key">Neuen Umgebungsschlüssel hinzufügen</string>
     <string name="keys_dialog_delete_title">Schlüssel löschen?</string>
     <string name="keys_dialog_delete_message">Möchtest du den Umgebungsschlüssel \"%1$s\" wirklich löschen? Änderungen werden nach dem Neustart des Gateways wirksam.</string>
@@ -1423,7 +1421,7 @@
     <string name="settings_logout">Abmelden</string>
 
     <!-- Auth Login Screen -->
-    <string name="auth_login_title">Auth-Login</string>
+    <string name="auth_login_title">Anmelden</string>
     <string name="auth_login_desc">Mit deinem Hermes Dashboard verbinden</string>
     <string name="auth_login_base_url_label">Server-URL</string>
     <string name="auth_login_token_label">Sitzungs-Token</string>

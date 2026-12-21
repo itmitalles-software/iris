@@ -12,7 +12,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -44,13 +43,8 @@ fun IrisBrandLockup(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // The knock-out around the "A" must match the surface it sits on.
-        val onDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
         Image(
-            painter =
-                painterResource(
-                    if (onDarkSurface) R.drawable.ic_iris_emblem else R.drawable.ic_iris_emblem_light,
-                ),
+            painter = painterResource(R.drawable.ic_iris_emblem),
             contentDescription = null,
             modifier = Modifier.size(emblemSize),
         )
