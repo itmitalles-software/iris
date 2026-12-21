@@ -62,8 +62,6 @@ data class ChatMessage(
      */
     val toolCallId: String = "",
     val approvalInfo: ApprovalInfo? = null,
-    /** Transient clarify request data — when present, renders [ClarifyBubble] inline. */
-    val clarifyInfo: ClarifyUi? = null,
     /** Files attached to this message — shown inline in the bubble. */
     val attachments: List<Attachment>? = null,
     /**
@@ -153,7 +151,6 @@ data class TodoItem(
     val isCompleted: Boolean get() = status == "completed" || status == "done"
     val isInProgress: Boolean get() = status == "in_progress" || status == "running"
     val isCancelled: Boolean get() = status == "cancelled" || status == "failed"
-    val isPending: Boolean get() = status == "pending" || status == "queued"
     val isSubtask: Boolean get() = !parent.isNullOrBlank()
 }
 
