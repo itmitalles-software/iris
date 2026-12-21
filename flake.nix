@@ -31,11 +31,11 @@
             # Build tools
             buildToolsVersions = [buildToolsVersion];
 
-            # Target platforms: 37.0 provides both the SDK platform for
-            # compileSdk 37 AND the published android-37.0 system image the
-            # emulator needs to boot an AVD (no 37.1 image exists yet).
-            # compileSdk/targetSdk in app/build.gradle.kts stay 37.
-            platformVersions = ["37.0"];
+            # Target platforms: 37.1 is the compileSdk (Compose BOM 2026.12 and
+            # Coil 3.7 require it); 37.0 provides the published android-37.0
+            # system image the emulator needs to boot an AVD (no 37.1 image
+            # exists yet). targetSdk in app/build.gradle.kts stays 37.
+            platformVersions = ["37.0" "37.1"];
 
             # Emulator + system images for local AVD testing
             includeEmulator = true;

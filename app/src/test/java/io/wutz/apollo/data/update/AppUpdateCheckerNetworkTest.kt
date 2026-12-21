@@ -38,10 +38,13 @@ class AppUpdateCheckerNetworkTest {
         server.shutdown()
     }
 
-    private fun checker(): AppUpdateChecker =
+    private fun checker(
+        isTrustedDownloadUrl: (okhttp3.HttpUrl) -> Boolean = ::isTrustedApkDownloadUrl,
+    ): AppUpdateChecker =
         AppUpdateChecker(
             client = OkHttpClient(),
             apiBaseUrl = server.url("/repos/Hy4ri/hermes-mobile").toString(),
+            isTrustedDownloadUrl = isTrustedDownloadUrl,
         )
 
     private fun enqueue(
@@ -98,7 +101,7 @@ class AppUpdateCheckerNetworkTest {
             val nextPage = server.url("/repos/Hy4ri/hermes-mobile/releases?per_page=100&page=2")
             enqueue(RELEASES_BODY, headers = mapOf("Link" to "<$nextPage>; rel=\"next\""))
             enqueue(
-                """[{"tag_name":"v1.26.0-rc.1","prerelease":true,"assets":[{"name":"release.apk","size":5,"browser_download_url":"https://example.com/new.apk"}]}]""",
+                """[{"tag_name":"v1.26.0-rc.1","prerelease":true,"assets":[{"name":"release.apk","size":5,"browser_download_url":"https://github.com/itmitalles-software/iris/releases/download/v1.26.0-rc.1/new.apk"}]}]""",
             )
 
             val info = checker().fetchLatestRelease(includeReleaseCandidates = true)
@@ -116,7 +119,7 @@ class AppUpdateCheckerNetworkTest {
             val nextPage = server.url("/repositories/1270568813/releases?per_page=100&page=2")
             enqueue(RELEASES_BODY, headers = mapOf("Link" to "<$nextPage>; rel=\"next\""))
             enqueue(
-                """[{"tag_name":"v2.0.0-rc.1","prerelease":true,"assets":[{"name":"release.apk","size":5,"browser_download_url":"https://example.com/new.apk"}]}]""",
+                """[{"tag_name":"v2.0.0-rc.1","prerelease":true,"assets":[{"name":"release.apk","size":5,"browser_download_url":"https://github.com/itmitalles-software/iris/releases/download/v2.0.0-rc.1/new.apk"}]}]""",
             )
 
             val info = checker().fetchLatestRelease(includeReleaseCandidates = true)
@@ -157,7 +160,10 @@ class AppUpdateCheckerNetworkTest {
             destination.writeText("partial")
             val download =
                 launch(Dispatchers.IO) {
-                    checker().downloadApk(server.url("/slow.apk").toString(), destination) {}
+                    checker(isTrustedDownloadUrl = { true }).downloadApk(
+                        server.url("/slow.apk").toString(),
+                        destination,
+                    ) {}
                 }
 
             assertEquals("/slow.apk", server.takeRequest(5, TimeUnit.SECONDS)?.path)
@@ -176,6 +182,41 @@ class AppUpdateCheckerNetworkTest {
 
             assertFalse(downloaded)
             assertFalse(destination.exists())
+        }
+
+    @Test
+    fun downloadApk_rejectsHttpAndUntrustedHostsByDefault() =
+        runTest {
+            val destination = File.createTempFile("hermes-update", ".apk")
+            destination.writeText("partial")
+
+            val httpResult = checker().downloadApk(server.url("/release.apk").toString(), destination) {}
+            assertFalse(httpResult)
+            assertFalse(destination.exists())
+            assertEquals(0, server.requestCount)
+
+            destination.writeText("partial")
+            val untrustedResult = checker().downloadApk("https://evil.example/release.apk", destination) {}
+            assertFalse(untrustedResult)
+            assertFalse(destination.exists())
+        }
+
+    @Test
+    fun fetchLatestRelease_rejectsPaginationWithDifferentSchemeOrPort() =
+        runTest {
+            enqueue(STABLE_BODY)
+            val badSchemeUrl =
+                server
+                    .url("/repos/Hy4ri/hermes-mobile/releases?per_page=100&page=2")
+                    .toString()
+                    .replaceFirst("http://", "https://")
+            enqueue(RELEASES_BODY, headers = mapOf("Link" to "<$badSchemeUrl>; rel=\"next\""))
+
+            val failed =
+                runCatching {
+                    checker().fetchLatestRelease(includeReleaseCandidates = true)
+                }.exceptionOrNull()
+            assertEquals(true, failed is java.io.IOException)
         }
 
     @Test
@@ -215,7 +256,7 @@ class AppUpdateCheckerNetworkTest {
     {
       "name": "hermes-mobile-v1.24.2.apk",
       "size": 12345,
-      "browser_download_url": "https://example.com/stable.apk"
+      "browser_download_url": "https://github.com/itmitalles-software/iris/releases/download/v1.24.2/stable.apk"
     }
   ]
 }
@@ -231,7 +272,7 @@ class AppUpdateCheckerNetworkTest {
       {
         "name": "hermes-mobile-v1.25.0-rc.3.apk",
         "size": 999,
-        "browser_download_url": "https://example.com/rc.apk"
+        "browser_download_url": "https://github.com/itmitalles-software/iris/releases/download/v1.25.0-rc.3/rc.apk"
       }
     ]
   },
@@ -243,7 +284,7 @@ class AppUpdateCheckerNetworkTest {
       {
         "name": "hermes-mobile-v1.24.2.apk",
         "size": 12345,
-        "browser_download_url": "https://example.com/stable.apk"
+        "browser_download_url": "https://github.com/itmitalles-software/iris/releases/download/v1.24.2/stable.apk"
       }
     ]
   }
@@ -259,7 +300,7 @@ class AppUpdateCheckerNetworkTest {
       {
         "name": "hermes-mobile-v1.30.0-alpha.1.apk",
         "size": 1,
-        "browser_download_url": "https://example.com/alpha.apk"
+        "browser_download_url": "https://github.com/itmitalles-software/iris/releases/download/v1.25.0-alpha.1/alpha.apk"
       }
     ]
   },
@@ -270,7 +311,7 @@ class AppUpdateCheckerNetworkTest {
       {
         "name": "hermes-mobile-v1.29.0-beta.4.apk",
         "size": 1,
-        "browser_download_url": "https://example.com/beta.apk"
+        "browser_download_url": "https://github.com/itmitalles-software/iris/releases/download/v1.25.0-beta.1/beta.apk"
       }
     ]
   }

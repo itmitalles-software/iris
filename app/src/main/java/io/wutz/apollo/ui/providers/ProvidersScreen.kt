@@ -86,15 +86,19 @@ fun ProvidersScreen(
             onCancel = viewModel::cancelOAuthFlow,
             onDismissFlow = viewModel::dismissFlow,
             onOpenBrowser = { url ->
-                try {
-                    context.startActivity(
-                        android.content.Intent(
-                            android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse(url),
-                        ),
-                    )
-                } catch (_: Exception) {
-                    // No browser available — ignore; user can copy the URL.
+                if (io.wutz.apollo.util.ConnectorUrlValidator
+                        .isValidExternalUrl(url)
+                ) {
+                    try {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse(url),
+                            ),
+                        )
+                    } catch (_: Exception) {
+                        // No browser available — ignore; user can copy the URL.
+                    }
                 }
             },
         )

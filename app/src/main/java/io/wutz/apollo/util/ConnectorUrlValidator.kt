@@ -15,7 +15,18 @@ import java.net.URI
 object ConnectorUrlValidator {
     private val HOST_PATTERN = Regex("""^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$""")
 
-    fun isValidHttpsUrl(urlString: String?): Boolean {
+    fun isValidHttpsUrl(urlString: String?): Boolean = isValidUrl(urlString, allowLoopbackHttp = false)
+
+    /**
+     * Allows valid `https://` URLs anywhere, and `http://` only for loopback hosts
+     * (`127.0.0.1`, `localhost`, `::1`) where local OAuth flows run.
+     */
+    fun isValidExternalUrl(urlString: String?): Boolean = isValidUrl(urlString, allowLoopbackHttp = true)
+
+    private fun isValidUrl(
+        urlString: String?,
+        allowLoopbackHttp: Boolean,
+    ): Boolean {
         if (urlString.isNullOrBlank()) return false
 
         // Disallow backslashes, whitespace, and control characters anywhere in the raw URL
@@ -27,13 +38,14 @@ object ConnectorUrlValidator {
 
         return try {
             val uri = URI(urlString)
-            val scheme = uri.scheme ?: return false
-            if (!scheme.equals("https", ignoreCase = true)) {
-                return false
-            }
-
+            val scheme = uri.scheme?.lowercase() ?: return false
             val host = uri.host
             if (host.isNullOrBlank()) {
+                return false
+            }
+            val isLoopback = host.equals("localhost", ignoreCase = true) || host == "127.0.0.1" || host == "[::1]"
+            val schemeAllowed = scheme == "https" || (allowLoopbackHttp && scheme == "http" && isLoopback)
+            if (!schemeAllowed) {
                 return false
             }
 
@@ -42,8 +54,8 @@ object ConnectorUrlValidator {
                 return false
             }
 
-            // Check host structure (must match domain / alphanumeric pattern or valid IP)
-            if (!HOST_PATTERN.matches(host)) {
+            // Check host structure (must match domain / alphanumeric pattern or IPv6 loopback)
+            if (host != "[::1]" && !HOST_PATTERN.matches(host)) {
                 return false
             }
 

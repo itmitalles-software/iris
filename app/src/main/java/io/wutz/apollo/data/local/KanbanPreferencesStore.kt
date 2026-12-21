@@ -28,7 +28,6 @@ interface KanbanPreferencesStore {
 
     companion object {
         const val MODE_LIST = "list"
-        const val MODE_BOARD = "board"
     }
 }
 

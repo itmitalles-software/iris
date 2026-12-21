@@ -3,7 +3,6 @@ package io.wutz.apollo.ui.pairing
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.wutz.apollo.R
-import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.SwrCache
 import io.wutz.apollo.data.model.PairingApproveRequest
 import io.wutz.apollo.data.model.PairingResponse
@@ -14,6 +13,7 @@ import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.data.ws.ChangeEvents
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.refreshOnChange
 import io.wutz.apollo.ui.common.safeLaunchLoad
 import io.wutz.apollo.ui.common.safeLaunchSwrLoad
@@ -58,7 +58,7 @@ class PairingViewModel :
             eventType = ChangeEvents.PAIRING,
             apiCall = { safeApiCall { ApiClient.hermesApi.getPairing() } },
             onSuccess = { data ->
-                val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                val requestScope = currentDataScopeOrNull()
                 if (requestScope != null) pairingCache.put(requestScope.inMemoryKey("default"), data)
                 _uiState.update { it.copy(pairing = data) }
             },

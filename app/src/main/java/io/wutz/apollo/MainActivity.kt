@@ -2,7 +2,9 @@ package io.wutz.apollo
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,7 +16,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,6 +24,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.wutz.apollo.applock.AppLock
 import io.wutz.apollo.applock.AppLockGate
 import io.wutz.apollo.applock.AppLockPrompt
+import io.wutz.apollo.data.local.AndroidDataEraser
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.update.UpdateNoticeManager
 import io.wutz.apollo.data.ws.HermesWsClient
@@ -36,7 +38,7 @@ import io.wutz.apollo.shortcuts.ShortcutRequest
 import io.wutz.apollo.theme.HermesControlTheme
 import io.wutz.apollo.theme.SystemBarsForTheme
 import io.wutz.apollo.theme.resolvesToDark
-import io.wutz.apollo.ui.common.ErrorState
+import io.wutz.apollo.ui.common.InitFailedScreen
 import io.wutz.apollo.ui.common.LoadingState
 import io.wutz.apollo.util.LocaleContextWrapper
 import kotlinx.coroutines.Dispatchers
@@ -122,6 +124,15 @@ class MainActivity : ComponentActivity() {
         }
 
         appLockPrompt.observe()
+        AppLock.initializeFromSettings()
+        applyRecentsPrivacy(AppLock.settings.value.enabled)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                AppLock.settings.collect { settings ->
+                    applyRecentsPrivacy(settings.enabled)
+                }
+            }
+        }
         enableEdgeToEdge()
         setContent {
             val themePreference by AuthManager.themePreferenceFlow.collectAsState()
@@ -165,11 +176,11 @@ class MainActivity : ComponentActivity() {
                         }
 
                         AuthManager.InitializationState.Failed -> {
-                            ErrorState(
-                                message = stringResource(R.string.auth_init_failed),
-                                onRetry = {
-                                    AuthManager.init(applicationContext)
-                                },
+                            val failure by AuthManager.initializationFailure.collectAsStateWithLifecycle()
+                            InitFailedScreen(
+                                failure = failure,
+                                onRetry = { AuthManager.init(applicationContext) },
+                                dataEraser = AndroidDataEraser(applicationContext),
                             )
                         }
                     }
@@ -326,6 +337,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    private fun applyRecentsPrivacy(appLockEnabled: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(!appLockEnabled)
+        } else if (appLockEnabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
 

@@ -3,7 +3,6 @@ package io.wutz.apollo.ui.toolsets
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.wutz.apollo.R
-import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.local.SwrCache
 import io.wutz.apollo.data.model.Toolset
@@ -13,6 +12,7 @@ import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.safeLaunchLoad
 import io.wutz.apollo.ui.common.safeLaunchSwrLoad
 import io.wutz.apollo.ui.common.toUiText
@@ -71,7 +71,7 @@ class ToolsetsViewModel(
     fun toggleToolset(toolset: Toolset) {
         val originalEnabled = toolset.enabled
         val targetEnabled = !originalEnabled
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
 
         // Optimistic UI update
         _uiState.update { state ->
@@ -88,7 +88,7 @@ class ToolsetsViewModel(
                 withContext(ioDispatcher) {
                     safeApiCall { ApiClient.hermesApi.toggleToolset(toolset.name, ToolsetToggleRequest(targetEnabled)) }
                 }
-            val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+            val currentScope = currentDataScopeOrNull()
             if (requestScope != null && currentScope != requestScope) return@launch
             if (result is NetworkResult.Success) {
                 val updated = _uiState.value.toolsets

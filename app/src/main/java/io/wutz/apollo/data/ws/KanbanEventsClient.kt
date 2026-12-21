@@ -213,7 +213,9 @@ class KanbanEventsClient {
                     credential = credential,
                     extraParams = mapOf("since" to cursor.toString(), "board" to board),
                 )
-            val safeUrl = url.replace(Regex("(token|ticket)=[^&]+"), "$1=REDACTED")
+            val safeUrl =
+                io.wutz.apollo.data.remote.ServerEndpoint
+                    .redactWebSocketUrlForLog(url)
             if (BuildConfig.DEBUG) Log.d(TAG, "Connecting to $safeUrl")
 
             val request = Request.Builder().url(url).build()

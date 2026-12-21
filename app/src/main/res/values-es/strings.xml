@@ -241,7 +241,6 @@
     <string name="content_desc_speak">Leer en voz alta</string>
     <string name="content_desc_stop_speaking">Dejar de hablar</string>
     <string name="tts_error_synthesis">No se pudo sintetizar el audio del mensaje</string>
-    <string name="content_desc_edit">Editar</string>
     <string name="chat_msg_tokens">%1$stok</string>
     <string name="chat_msg_tps">%1$st/s</string>
 
@@ -1276,7 +1275,6 @@
     <string name="keys_restart_title">Se requiere reinicio de la gateway</string>
     <string name="keys_restart_desc">Los cambios en el entorno entran en vigor después de reiniciar la gateway.</string>
     <string name="keys_restart_action">Reiniciar gateway</string>
-    <string name="content_desc_delete_key">Eliminar clave</string>
     <string name="content_desc_add_key">Agregar nueva clave de entorno</string>
     <string name="keys_dialog_delete_title">¿Eliminar clave?</string>
     <string name="keys_dialog_delete_message">¿Está seguro de que desea eliminar la clave de entorno \"%1$s\"? Los cambios entran en vigor después de reiniciar la gateway.</string>

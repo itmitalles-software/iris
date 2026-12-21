@@ -2,6 +2,7 @@ package io.wutz.apollo.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.wutz.apollo.R
 import io.wutz.apollo.data.config.ConnectionProfile
 import io.wutz.apollo.data.config.resolveBaseUrl
 import io.wutz.apollo.data.local.AuthManager
@@ -17,12 +18,16 @@ import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.theme.ThemePreset
+import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.toUiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,7 +45,7 @@ data class SettingsUiState(
     val useDynamicColors: Boolean = false,
     val themePreset: ThemePreset = ThemePreset.APOLLO,
     val isTesting: Boolean = false,
-    val testResult: String? = null,
+    val testResult: UiText? = null,
     val isSaved: Boolean = false,
     val typingEffectEnabled: Boolean = false,
     val busySendMode: BusySendMode = BusySendMode.CORRECT,
@@ -79,6 +84,8 @@ class SettingsViewModel(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+    private var connectionUpdate: Job? = null
+    private var connectionTest: Job? = null
 
     init {
         viewModelScope.launch(ioDispatcher) {
@@ -143,13 +150,26 @@ class SettingsViewModel(
         }
     }
 
+    // #62: a probe belongs to one connection. Invalidate it immediately on a change and let
+    // any new probe wait for the coordinator to finish rebuilding the client.
+    private fun updateConnection(update: suspend () -> Unit) {
+        clearConnectionTest()
+        val previous = connectionUpdate
+        connectionUpdate =
+            viewModelScope.launch(ioDispatcher) {
+                // Preserve tap order even when IO dispatches two profile switches out of order.
+                previous?.join()
+                update()
+                loadSettings()
+            }
+    }
+
     fun selectProfile(profileId: String?) {
-        viewModelScope.launch(ioDispatcher) {
+        updateConnection {
             // The coordinator re-homes EVERYTHING: selection + Retrofit +
             // WebSocket re-dial, so chat doesn't stay glued to the previous
             // server (issue: split-brain after connection-profile switch).
             ProfileSwitchCoordinator.switchConnectionProfile(profileId)
-            loadSettings()
         }
     }
 
@@ -169,7 +189,7 @@ class SettingsViewModel(
             } else {
                 false
             }
-        viewModelScope.launch(ioDispatcher) {
+        updateConnection {
             if (reselectDefault) {
                 // Same re-home as a manual switch: the WebSocket must leave
                 // the deleted server too, or chat keeps its stale socket.
@@ -177,7 +197,6 @@ class SettingsViewModel(
             } else {
                 ApiClient.rebuild()
             }
-            loadSettings()
         }
     }
 
@@ -276,7 +295,7 @@ class SettingsViewModel(
         }
 
         closeProfileDialog()
-        viewModelScope.launch(ioDispatcher) {
+        updateConnection {
             withContext(NonCancellable) {
                 if (editingId == null) {
                     ProfileSwitchCoordinator.prepareConnectionProfile(profiles.last().id)
@@ -288,13 +307,13 @@ class SettingsViewModel(
                     ApiClient.rebuild()
                 }
             }
-            loadSettings()
         }
     }
 
     fun onCustomHeadersSaved() {
         val editedEndpoint = ServerEndpoint.parseForBuild(_uiState.value.dialogProfileBaseUrl)
         if (editedEndpoint.baseUrl == AuthManager.endpointForBuild().baseUrl) {
+            clearConnectionTest()
             ApiClient.rebuild()
             HermesWsClient.disconnect()
             HermesWsClient.connect()
@@ -437,13 +456,14 @@ class SettingsViewModel(
      * then removes the cached transcripts and analytics (see `clearCachedUserDataOnLogout`).
      */
     fun logout(clearCachedUserData: suspend () -> Unit) {
+        clearConnectionTest()
+        HermesWsClient.disconnect(clearPendingMessages = true)
         AuthManager.setToken(null)
         AuthManager.setSessionCookie(null)
         AuthManager.setWsAuthParam("token")
         AuthManager.clearLastOpenedSessionId()
         SessionListCacheStore.clear()
         ComposerDraftStore.clear()
-        HermesWsClient.disconnect(clearPendingMessages = true)
         // Not viewModelScope: the page closes right after a logout, which must not cancel the wipe.
         logoutScope.launch(ioDispatcher) {
             try {
@@ -458,6 +478,7 @@ class SettingsViewModel(
     }
 
     fun save() {
+        clearConnectionTest()
         val state = _uiState.value
         val normalized =
             runCatching {
@@ -485,8 +506,14 @@ class SettingsViewModel(
 
         viewModelScope.launch(ioDispatcher) {
             loadSettings()
-            _uiState.update { it.copy(isSaved = true, testResult = null) }
+            _uiState.update { it.copy(isSaved = true) }
         }
+    }
+
+    fun clearConnectionTest() {
+        connectionTest?.cancel()
+        connectionTest = null
+        _uiState.update { it.copy(isTesting = false, testResult = null) }
     }
 
     /**
@@ -496,29 +523,28 @@ class SettingsViewModel(
      * blank token is not an error here either.
      */
     fun testConnection() {
+        connectionTest?.cancel()
         _uiState.update { it.copy(isTesting = true, testResult = null) }
 
-        viewModelScope.launch {
-            val result =
-                withContext(ioDispatcher) {
-                    safeApiCall { ApiClient.hermesApi.getStatus() }
-                }
-            when (result) {
-                is NetworkResult.Success -> {
-                    _uiState.update {
-                        it.copy(isTesting = false, testResult = "✅ Connected successfully")
+        connectionTest =
+            viewModelScope.launch {
+                connectionUpdate?.join()
+                val result =
+                    withContext(ioDispatcher) {
+                        safeApiCall { ApiClient.hermesApi.getStatus() }
                     }
-                }
+                ensureActive()
+                val message =
+                    when (result) {
+                        is NetworkResult.Success -> {
+                            UiText.res(R.string.settings_test_connection_success)
+                        }
 
-                is NetworkResult.Failure -> {
-                    _uiState.update {
-                        it.copy(
-                            isTesting = false,
-                            testResult = "❌ ${result.error.message}",
-                        )
+                        is NetworkResult.Failure -> {
+                            UiText.failure(R.string.connect_error_connection_failed, result.error.toUiText())
+                        }
                     }
-                }
+                _uiState.update { it.copy(isTesting = false, testResult = message) }
             }
-        }
     }
 }

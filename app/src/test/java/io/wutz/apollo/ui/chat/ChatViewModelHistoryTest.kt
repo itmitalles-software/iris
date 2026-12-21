@@ -1555,7 +1555,7 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
                 api.getSessionMessages("session-456", 150, 150, "latest", any())
             }
             assertTrue(viewModel.uiState.value.isLoadingOlder)
-            pending.complete(retrofit2.Response.error(500, okhttp3.ResponseBody.create(null, "test failure")))
+            pending.complete(retrofit2.Response.error(500, "test failure".toResponseBody()))
             advanceUntilIdle()
             assertFalse(viewModel.uiState.value.isLoadingOlder)
             assertTrue(viewModel.uiState.value.hasOlderMessages)
@@ -1809,6 +1809,68 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
             assertFalse(viewModel.uiState.value.isLoadingOlder)
             assertEquals(0, fakeRepo.dao.fullSessionReads)
             assertTrue(fakeRepo.dao.pageLimits.all { it == 151 })
+        }
+
+    @Test
+    fun paging_syncAfterLargeBurstReopensExhaustedHistory() =
+        runTest {
+            val api = ApiClient.hermesApi
+            val (vm, _) = createViewModelWithSession()
+            val session = "session-456"
+            coEvery { api.getSessionMessages(session, 150, 0, "latest", any()) } returnsMany
+                listOf(pagingResponse(1..2), pagingResponse(51..200))
+            coEvery { api.getSessionMessages(session, 150, 150, "latest", any()) } returns
+                pagingResponse(1..50, offset = 150)
+            vm.switchSession(session)
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.hasOlderMessages)
+
+            vm.syncCurrentSession()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.hasOlderMessages)
+            vm.loadOlderMessages()
+            advanceUntilIdle()
+
+            assertEquals(
+                (1..200).map { "rest-$session-$it" },
+                vm.uiState.value.messages
+                    .map { it.id },
+            )
+            assertFalse(vm.uiState.value.hasOlderMessages)
+            coVerify(exactly = 1) { api.getSessionMessages(session, 150, 150, "latest", any()) }
+        }
+
+    @Test
+    fun paging_syncAfterLargeBurstRepairsGapEvenWhenOlderPagesWereLoaded() =
+        runTest {
+            val api = ApiClient.hermesApi
+            val (vm, _) = createViewModelWithSession()
+            val session = "session-456"
+            var total = 350
+            coEvery { api.getSessionMessages(session, 150, any(), "latest", any()) } coAnswers {
+                val offset = arg<Int>(2)
+                val end = total - offset
+                pagingResponse((end - 149).coerceAtLeast(1)..end, offset)
+            }
+            vm.switchSession(session)
+            advanceUntilIdle()
+            vm.loadOlderMessages()
+            advanceUntilIdle()
+            total = 550
+            vm.syncCurrentSession()
+            advanceUntilIdle()
+            // Continuing at offset 300 would silently skip 351..400.
+            repeat(3) {
+                vm.loadOlderMessages()
+                advanceUntilIdle()
+            }
+
+            assertEquals(
+                (1..550).map { "rest-$session-$it" },
+                vm.uiState.value.messages
+                    .map { it.id },
+            )
+            assertFalse(vm.uiState.value.hasOlderMessages)
         }
 
     @Test

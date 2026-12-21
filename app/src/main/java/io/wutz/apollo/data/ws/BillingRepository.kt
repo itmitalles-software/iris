@@ -13,12 +13,6 @@ import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SubscriptionChangeParams
 import io.wutz.apollo.data.ws.contract.SubscriptionPreviewParams
 import io.wutz.apollo.data.ws.contract.SubscriptionUpgradeParams
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.serializer
 
 /**
  * Client for the billing/subscription WebSocket RPC surface (issue #628).
@@ -40,59 +34,7 @@ import kotlinx.serialization.serializer
 object BillingRepository {
     private val json get() = OkHttpProvider.json
 
-    @Suppress("UNCHECKED_CAST")
-    private inline fun <reified T> decode(result: Any?): T? {
-        if (result == null) return null
-        // `result` may arrive as a kotlinx JsonElement OR as a Map produced by
-        // JsonElement.toAny() in HermesWsClient. Normalize both back to a JSON
-        // string (via a recursive Any->JsonElement walk) before deserializing.
-        val element: JsonElement =
-            when (result) {
-                is JsonElement -> result
-                is Map<*, *> -> anyToJsonElement(result)
-                is List<*> -> JsonArray(result.map { anyToJsonElement(it) })
-                else -> JsonPrimitive(result.toString())
-            }
-        return json.decodeFromJsonElement(serializer<T>(), element)
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    private fun anyToJsonElement(value: Any?): JsonElement =
-        when (value) {
-            null -> {
-                JsonNull
-            }
-
-            is JsonElement -> {
-                value
-            }
-
-            is Map<*, *> -> {
-                JsonObject(
-                    (value as Map<String, Any?>).mapValues { (_, v) -> anyToJsonElement(v) },
-                )
-            }
-
-            is List<*> -> {
-                JsonArray(value.map { anyToJsonElement(it) })
-            }
-
-            is String -> {
-                JsonPrimitive(value)
-            }
-
-            is Boolean -> {
-                JsonPrimitive(value)
-            }
-
-            is Number -> {
-                JsonPrimitive(value)
-            }
-
-            else -> {
-                JsonPrimitive(value.toString())
-            }
-        }
+    private inline fun <reified T> decode(result: Any?): T? = decodeRpcResult(result, json)
 
     suspend fun getSubscriptionState(): SubscriptionStateResponse? {
         val result = HermesWsClient.call(RpcMethods.SUBSCRIPTION_STATE, EmptyParams)

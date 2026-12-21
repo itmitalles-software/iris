@@ -243,7 +243,7 @@ class AppUpdateCheckerTest {
         draft: Boolean = false,
         prerelease: Boolean = false,
         withApk: Boolean = true,
-        apkUrl: String = "https://example.com/$tag.apk",
+        apkUrl: String = "https://github.com/itmitalles-software/iris/releases/download/$tag/$tag.apk",
     ): UpdateInfo =
         UpdateInfo(
             tagName = tag,
@@ -377,15 +377,17 @@ class AppUpdateCheckerTest {
     }
 
     @Test
-    fun selectLatestUpdate_rejectsMalformedAndUnsupportedApkUrlsButAllowsHttp() {
+    fun selectLatestUpdate_rejectsMalformedHttpAndUntrustedApkUrls() {
         val releases =
             listOf(
-                release("v1.32.0", apkUrl = "https://bad host/release.apk"),
-                release("v1.31.0", apkUrl = "file:///tmp/release.apk"),
-                release("v1.30.0", apkUrl = "http://localhost/release.apk"),
+                release("v1.33.0", apkUrl = "https://bad host/release.apk"),
+                release("v1.32.0", apkUrl = "file:///tmp/release.apk"),
+                release("v1.31.0", apkUrl = "http://github.com/itmitalles-software/iris/releases/download/v1/a.apk"),
+                release("v1.30.0", apkUrl = "https://evil.example/release.apk"),
+                release("v1.29.0", apkUrl = "https://objects.githubusercontent.com/release.apk"),
             )
 
-        assertEquals("v1.30.0", selectLatestUpdate(releases)?.tagName)
+        assertEquals("v1.29.0", selectLatestUpdate(releases)?.tagName)
     }
 
     @Test

@@ -25,7 +25,10 @@ android {
         // AndroidX ships Chinese as zh-rCN/zh-rHK/zh-rTW, so keep those too.
         localeFilters += listOf("en", "de", "ar", "es", "it", "ko", "zh", "zh-rCN", "zh-rHK", "zh-rTW")
     }
-    compileSdk = 37
+    // Compose BOM 2026.12 and Coil 3.7 require compiling against Android 37.1.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     buildToolsVersion = "37.0.0"
     defaultConfig {
         applicationId = "io.wutz.apollo"

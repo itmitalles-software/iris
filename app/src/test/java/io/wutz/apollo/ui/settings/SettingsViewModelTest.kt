@@ -9,6 +9,7 @@ import io.mockk.mockkObject
 import io.mockk.slot
 import io.mockk.unmockkAll
 import io.mockk.verify
+import io.wutz.apollo.R
 import io.wutz.apollo.data.config.ConnectionProfile
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.BusySendMode
@@ -19,6 +20,8 @@ import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.theme.ThemePreset
+import io.wutz.apollo.ui.common.UiText
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -27,8 +30,10 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import retrofit2.Response
@@ -529,10 +534,68 @@ class SettingsViewModelTest {
             verify(exactly = 0) { AuthManager.setKeepConnectedInBackground(any()) }
             verify(exactly = 0) { ApiClient.rebuild() }
             assertEquals(false, viewModel.uiState.value.isTesting)
-            assertEquals(
-                true,
-                viewModel.uiState.value.testResult
-                    ?.startsWith("✅"),
-            )
+            assertEquals(UiText.res(R.string.settings_test_connection_success), viewModel.uiState.value.testResult)
+
+            viewModel.selectProfile("prof-2")
+            assertNull(viewModel.uiState.value.testResult)
+            testDispatcher.scheduler.advanceUntilIdle()
         }
+
+    @Test
+    fun connectionTestLocalizesFailuresAndPreservesServerDetail() {
+        val api = mockk<HermesApiService>()
+        every { ApiClient.hermesApi } returns api
+        coEvery { api.getStatus() } returns Response.error(401, "".toResponseBody())
+        val viewModel = createViewModel()
+
+        viewModel.testConnection()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(
+            UiText.failure(R.string.connect_error_connection_failed, UiText.res(R.string.network_error_auth_expired)),
+            viewModel.uiState.value.testResult,
+        )
+
+        coEvery { api.getStatus() } returns Response.error(403, """{"detail":"Denied by policy"}""".toResponseBody())
+        viewModel.testConnection()
+        assertNull(viewModel.uiState.value.testResult)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(
+            UiText.failure(R.string.connect_error_connection_failed, UiText.raw("Denied by policy")),
+            viewModel.uiState.value.testResult,
+        )
+        assertEquals(false, viewModel.uiState.value.isTesting)
+    }
+
+    @Test
+    fun switchingProfilesCancelsOldProbeAndWaitsForNewClient() {
+        val api = mockk<HermesApiService>()
+        every { ApiClient.hermesApi } returns api
+        val oldResponse = CompletableDeferred<Response<StatusResponse>>()
+        coEvery { api.getStatus() } coAnswers { oldResponse.await() }
+        val switched = CompletableDeferred<Unit>()
+        coEvery { ProfileSwitchCoordinator.switchConnectionProfile("prof-2") } coAnswers { switched.await() }
+        val viewModel = createViewModel()
+
+        viewModel.testConnection()
+        testDispatcher.scheduler.runCurrent()
+        coVerify(exactly = 1) { api.getStatus() }
+        viewModel.selectProfile("prof-2")
+        assertEquals(false, viewModel.uiState.value.isTesting)
+
+        // A second switch must not let a probe race past the first client rebuild.
+        viewModel.selectProfile("prof-1")
+        coEvery { api.getStatus() } returns Response.success(mockk<StatusResponse>(relaxed = true))
+        viewModel.testConnection()
+        oldResponse.complete(Response.error(403, "".toResponseBody()))
+        testDispatcher.scheduler.runCurrent()
+        coVerify(exactly = 1) { api.getStatus() }
+        assertNull(viewModel.uiState.value.testResult)
+        assertEquals(true, viewModel.uiState.value.isTesting)
+
+        switched.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("prof-1", viewModel.uiState.value.selectedProfileId)
+        coVerify(exactly = 2) { api.getStatus() }
+        assertEquals(UiText.res(R.string.settings_test_connection_success), viewModel.uiState.value.testResult)
+    }
 }

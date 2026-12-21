@@ -114,6 +114,7 @@ object MediaExportHelper {
         uri: String,
         fallbackMime: String = "application/octet-stream",
         displayName: String? = null,
+        allowLocalFiles: Boolean = true,
         currentSdk: Int = Build.VERSION.SDK_INT,
         valuesFactory: (String, String, Long?) -> ContentValues = ::createMediaStoreValues,
     ): String =
@@ -121,7 +122,12 @@ object MediaExportHelper {
             if (currentSdk < Build.VERSION_CODES.Q) {
                 throw UnsupportedOperationException("Direct MediaStore.Downloads requires API 29+")
             }
-            MediaStreamResolver.useStream(context, uri, fallbackMime) { inputStream, streamInfo ->
+            MediaStreamResolver.useStream(
+                context,
+                uri,
+                fallbackMime,
+                allowLocalFiles = allowLocalFiles,
+            ) { inputStream, streamInfo ->
                 val finalName = resolveDisplayName(displayName, streamInfo.mimeType, uri)
                 val frameworkMime = normalizeFrameworkMime(streamInfo.mimeType)
                 val values = valuesFactory(finalName, frameworkMime, streamInfo.length)
@@ -162,12 +168,18 @@ object MediaExportHelper {
         sourceUri: String,
         targetUri: Uri,
         fallbackMime: String = "application/octet-stream",
+        allowLocalFiles: Boolean = true,
     ): String =
         withContext(Dispatchers.IO) {
             val resolver = context.contentResolver
             var success = false
             try {
-                MediaStreamResolver.useStream(context, sourceUri, fallbackMime) { inputStream, _ ->
+                MediaStreamResolver.useStream(
+                    context,
+                    sourceUri,
+                    fallbackMime,
+                    allowLocalFiles = allowLocalFiles,
+                ) { inputStream, _ ->
                     resolver.openOutputStream(targetUri)?.use { outputStream ->
                         GatewayFileClient.copyChunked(inputStream, outputStream)
                     } ?: throw IOException("Failed to open target document output stream")
@@ -194,6 +206,7 @@ object MediaExportHelper {
         uri: String,
         fallbackMime: String = "application/octet-stream",
         displayName: String? = null,
+        allowLocalFiles: Boolean = true,
         fileUriProvider: (Context, File) -> Uri = { ctx, f ->
             FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", f)
         },
@@ -207,7 +220,12 @@ object MediaExportHelper {
     ): Intent? =
         withContext(Dispatchers.IO) {
             try {
-                MediaStreamResolver.useStream(context, uri, fallbackMime) { inputStream, streamInfo ->
+                MediaStreamResolver.useStream(
+                    context,
+                    uri,
+                    fallbackMime,
+                    allowLocalFiles = allowLocalFiles,
+                ) { inputStream, streamInfo ->
                     val finalName = resolveDisplayName(displayName, streamInfo.mimeType, uri)
                     val sharedMediaDir = File(context.cacheDir, "shared_media").also { it.mkdirs() }
                     sweepOldShareFiles(sharedMediaDir)

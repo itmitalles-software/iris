@@ -281,7 +281,6 @@
     <string name="content_desc_speak">Read aloud</string>
     <string name="content_desc_stop_speaking">Stop speaking</string>
     <string name="tts_error_synthesis">Could not synthesize the message audio</string>
-    <string name="content_desc_edit">Edit</string>
     <string name="chat_msg_tokens">%1$s tok</string>
     <string name="chat_msg_tps">%1$s t/s</string>
 
@@ -310,7 +309,7 @@
     <string name="account_connectors_remove_confirm_message">Remove %1$s? You may need to authorize it again.</string>
     <string name="settings_field_token">Auth Token</string>
     <string name="settings_keep_connected_in_background_title">Stay connected in background</string>
-    <string name="settings_keep_connected_in_background_desc">Keep Hermes connected while using other apps. Shows an ongoing notification and may use more battery.</string>
+    <string name="settings_keep_connected_in_background_desc">Keep Hermes connected to receive approval requests in the background. Allow notifications to see the alerts. This shows an ongoing notification and may use more battery.</string>
     <string name="settings_notify_session_completions_title">Notify when a session completes</string>
     <string name="settings_notify_session_completions_desc">Alert when any Hermes session finishes while the app is in the background. Keeps Hermes connected in the background (ongoing notification, extra battery use) so finished sessions can alert you.</string>
     <string name="settings_sec_behavior">Behavior</string>
@@ -351,6 +350,7 @@
     <string name="settings_chat_preview_user">Can you adjust the chat text size?</string>
     <string name="settings_chat_preview_agent">Done! You can customize the font scale right here.</string>
     <string name="settings_action_test_connection">Test Connection</string>
+    <string name="settings_test_connection_success">Connection successful</string>
     <string name="settings_sec_about">About</string>
     <string name="settings_sec_language">Language</string>
     <string name="brand_wordmark" translatable="false">IRIS</string>
@@ -1368,7 +1368,6 @@
     <string name="keys_restart_title">Gateway restart required</string>
     <string name="keys_restart_desc">Environment changes take effect after a gateway restart.</string>
     <string name="keys_restart_action">Restart gateway</string>
-    <string name="content_desc_delete_key">Delete key</string>
     <string name="content_desc_add_key">Add new environment key</string>
     <string name="keys_dialog_delete_title">Delete Key?</string>
     <string name="keys_dialog_delete_message">Are you sure you want to delete environment key \"%1$s\"? Changes take effect after restarting the gateway.</string>
@@ -1429,10 +1428,12 @@
 
     <!-- Settings -->
     <string name="settings_saved_profiles">Saved Profiles (%1$d)</string>
-    <string name="settings_logout">Logout</string>
+    <string name="settings_logout">Log out</string>
+    <string name="settings_logout_confirm_title">Log out of Iris?</string>
+    <string name="settings_logout_confirm_message">Iris will delete drafts for all profiles on this device and discard messages waiting to be sent. Your chats on the server will remain available.</string>
 
     <!-- Auth Login Screen -->
-    <string name="auth_login_title">Auth Login</string>
+    <string name="auth_login_title">Sign in</string>
     <string name="auth_login_desc">Connect to your Hermes dashboard</string>
     <string name="auth_login_base_url_label">Server URL</string>
     <string name="auth_login_token_label">Session Token</string>
@@ -1461,6 +1462,12 @@
 
     <!-- Loading / Startup State (issue #1171) -->
     <string name="auth_init_failed">Failed to initialize app settings</string>
+    <string name="auth_init_reset_hint">If this keeps happening, the saved logins may not be readable on this phone, for example after a transfer from another device.</string>
+    <string name="auth_init_reset_action">Reset Iris data…</string>
+    <string name="auth_init_reset_title">Reset Iris data?</string>
+    <string name="auth_init_reset_message">This removes everything Iris stored on this phone: servers, logins, cookies, drafts and cached chats. Your chats on the server are not affected. Iris closes and starts fresh the next time you open it.</string>
+    <string name="auth_init_reset_confirm">Reset</string>
+    <string name="auth_init_reset_failed">Iris could not reset itself. Open Android Settings, then Apps, Iris, Storage, and clear the storage.</string>
 
     <!-- Providers Screen (issue #534) -->
     <string name="providers_empty_title">No OAuth providers</string>
@@ -1940,6 +1947,10 @@
     <string name="notif_replied">Replied</string>
     <string name="notif_reply_failed">Reply not sent</string>
     <string name="notif_reply_failed_with_text">Reply not sent: %1$s</string>
+    <string name="notif_locked_reply_text">New message — unlock Iris to read</string>
+    <string name="notif_locked_action_text">Action required — unlock Iris</string>
+    <string name="notif_locked_session_complete_text">Session completed — unlock Iris to view</string>
+    <string name="notif_reply_unlock_first">Unlock Iris to reply</string>
     <string name="system_notice_session_created">Session created</string>
     <string name="system_notice_session_branched">Session branched</string>
     <string name="system_notice_session_interrupted">Session interrupted</string>
@@ -3095,5 +3106,7 @@
     <string name="update_msg_no_apk">Release has no APK asset</string>
     <string name="update_msg_download_failed">Download failed — tap to retry</string>
     <string name="update_msg_installer_failed">Couldn\'t open the installer</string>
+    <string name="update_msg_verification_failed">The downloaded update could not be verified and was deleted</string>
+    <string name="update_msg_debug_build">Development builds can\'t install release updates — install the release APK manually</string>
     <string name="server_cleartext_warning">Cleartext HTTP exposes credentials and messages. Use HTTPS unless this is a trusted development network.</string>
 </resources>

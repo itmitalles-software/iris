@@ -282,7 +282,6 @@
     <string name="content_desc_speak">Vorlesen</string>
     <string name="content_desc_stop_speaking">Vorlesen stoppen</string>
     <string name="tts_error_synthesis">Audio der Nachricht konnte nicht erzeugt werden</string>
-    <string name="content_desc_edit">Bearbeiten</string>
     <string name="chat_msg_tokens">%1$s Tok.</string>
     <string name="chat_msg_tps">%1$s t/s</string>
 
@@ -311,7 +310,7 @@
     <string name="account_connectors_remove_confirm_message">%1$s entfernen? Möglicherweise musst du es erneut autorisieren.</string>
     <string name="settings_field_token">Auth-Token</string>
     <string name="settings_keep_connected_in_background_title">Im Hintergrund verbunden bleiben</string>
-    <string name="settings_keep_connected_in_background_desc">Hält Hermes verbunden, während du andere Apps nutzt. Zeigt eine dauerhafte Benachrichtigung und kann mehr Akku verbrauchen.</string>
+    <string name="settings_keep_connected_in_background_desc">Hält die Verbindung zu Hermes aufrecht, damit du Freigabeanfragen auch im Hintergrund erhältst. Erlaube dafür Benachrichtigungen. Zeigt eine dauerhafte Benachrichtigung und kann mehr Akku verbrauchen.</string>
     <string name="settings_notify_session_completions_title">Benachrichtigen, wenn eine Sitzung endet</string>
     <string name="settings_notify_session_completions_desc">Benachrichtigt, wenn eine Hermes-Sitzung endet, während die App im Hintergrund ist. Hält Hermes im Hintergrund verbunden (dauerhafte Benachrichtigung, zusätzlicher Akkuverbrauch), damit dich beendete Sitzungen erreichen.</string>
     <string name="settings_sec_behavior">Verhalten</string>
@@ -352,6 +351,7 @@
     <string name="settings_chat_preview_user">Kannst du die Textgröße im Chat anpassen?</string>
     <string name="settings_chat_preview_agent">Erledigt! Du kannst die Schriftskalierung gleich hier anpassen.</string>
     <string name="settings_action_test_connection">Verbindung testen</string>
+    <string name="settings_test_connection_success">Verbindung erfolgreich</string>
     <string name="settings_sec_about">Über</string>
     <string name="settings_sec_language">Sprache</string>
     <string name="settings_about_version">Version</string>
@@ -1359,7 +1359,6 @@
     <string name="keys_restart_title">Gateway-Neustart erforderlich</string>
     <string name="keys_restart_desc">Änderungen an der Umgebung werden nach einem Gateway-Neustart wirksam.</string>
     <string name="keys_restart_action">Gateway neu starten</string>
-    <string name="content_desc_delete_key">Schlüssel löschen</string>
     <string name="content_desc_add_key">Neuen Umgebungsschlüssel hinzufügen</string>
     <string name="keys_dialog_delete_title">Schlüssel löschen?</string>
     <string name="keys_dialog_delete_message">Möchtest du den Umgebungsschlüssel \"%1$s\" wirklich löschen? Änderungen werden nach dem Neustart des Gateways wirksam.</string>
@@ -1421,9 +1420,11 @@
     <!-- Settings -->
     <string name="settings_saved_profiles">Gespeicherte Profile (%1$d)</string>
     <string name="settings_logout">Abmelden</string>
+    <string name="settings_logout_confirm_title">Von Iris abmelden?</string>
+    <string name="settings_logout_confirm_message">Iris löscht die Entwürfe aller Profile auf diesem Gerät und verwirft noch nicht gesendete Nachrichten. Deine Chats auf dem Server bleiben erhalten.</string>
 
     <!-- Auth Login Screen -->
-    <string name="auth_login_title">Auth-Login</string>
+    <string name="auth_login_title">Anmelden</string>
     <string name="auth_login_desc">Mit deinem Hermes Dashboard verbinden</string>
     <string name="auth_login_base_url_label">Server-URL</string>
     <string name="auth_login_token_label">Sitzungs-Token</string>
@@ -1452,6 +1453,12 @@
 
     <!-- Loading / Startup State (issue #1171) -->
     <string name="auth_init_failed">App-Einstellungen konnten nicht initialisiert werden</string>
+    <string name="auth_init_reset_hint">Wenn das immer wieder passiert, sind die gespeicherten Anmeldedaten auf diesem Telefon vielleicht nicht lesbar, zum Beispiel nach einer Übertragung von einem anderen Gerät.</string>
+    <string name="auth_init_reset_action">Iris-Daten zurücksetzen …</string>
+    <string name="auth_init_reset_title">Iris-Daten zurücksetzen?</string>
+    <string name="auth_init_reset_message">Dabei wird alles gelöscht, was Iris auf diesem Telefon gespeichert hat: Server, Anmeldungen, Cookies, Entwürfe und zwischengespeicherte Chats. Deine Chats auf dem Server bleiben erhalten. Iris wird beendet und startet beim nächsten Öffnen neu.</string>
+    <string name="auth_init_reset_confirm">Zurücksetzen</string>
+    <string name="auth_init_reset_failed">Iris konnte sich nicht zurücksetzen. Öffne die Android-Einstellungen, dann Apps, Iris, Speicher, und lösche den Speicher.</string>
 
     <!-- Providers Screen (issue #534) -->
     <string name="providers_empty_title">Keine OAuth-Provider</string>
@@ -1941,6 +1948,10 @@
     <string name="notif_replied">Geantwortet</string>
     <string name="notif_reply_failed">Antwort nicht gesendet</string>
     <string name="notif_reply_failed_with_text">Antwort nicht gesendet: %1$s</string>
+    <string name="notif_locked_reply_text">Neue Nachricht – Iris zum Lesen entsperren</string>
+    <string name="notif_locked_action_text">Aktion erforderlich – Iris entsperren</string>
+    <string name="notif_locked_session_complete_text">Sitzung abgeschlossen – Iris zum Ansehen entsperren</string>
+    <string name="notif_reply_unlock_first">Iris entsperren, um zu antworten</string>
     <string name="system_notice_session_created">Sitzung erstellt</string>
     <string name="system_notice_session_branched">Sitzung abgezweigt</string>
     <string name="system_notice_session_interrupted">Sitzung unterbrochen</string>
@@ -3096,5 +3107,7 @@
     <string name="update_msg_no_apk">Das Release enthält keine APK-Datei</string>
     <string name="update_msg_download_failed">Download fehlgeschlagen – tippe, um es erneut zu versuchen</string>
     <string name="update_msg_installer_failed">Installationsprogramm konnte nicht geöffnet werden</string>
+    <string name="update_msg_verification_failed">Das heruntergeladene Update konnte nicht geprüft werden und wurde gelöscht</string>
+    <string name="update_msg_debug_build">Entwicklungs-Builds können keine Release-Updates installieren – installiere die Release-APK manuell</string>
     <string name="server_cleartext_warning">Unverschlüsseltes HTTP legt Zugangsdaten und Nachrichten offen. Nutze HTTPS, außer in einem vertrauenswürdigen Entwicklungsnetz.</string>
 </resources>

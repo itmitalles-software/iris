@@ -30,7 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -67,7 +67,7 @@ fun McpServersScreen(
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
     val spacing = LocalSpacing.current
     val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     var query by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf(StatusFilter.ALL) }
     var showDetail by remember { mutableStateOf<McpServer?>(null) }
@@ -231,14 +231,18 @@ fun McpServersScreen(
                                         spacing = spacing,
                                         onClick = { showDetail = server },
                                         onOpenBrowser = { url ->
-                                            try {
-                                                context.startActivity(
-                                                    android.content.Intent(
-                                                        android.content.Intent.ACTION_VIEW,
-                                                        android.net.Uri.parse(url),
-                                                    ),
-                                                )
-                                            } catch (_: Exception) {
+                                            if (io.wutz.apollo.util.ConnectorUrlValidator
+                                                    .isValidExternalUrl(url)
+                                            ) {
+                                                try {
+                                                    context.startActivity(
+                                                        android.content.Intent(
+                                                            android.content.Intent.ACTION_VIEW,
+                                                            android.net.Uri.parse(url),
+                                                        ),
+                                                    )
+                                                } catch (_: Exception) {
+                                                }
                                             }
                                         },
                                     )
@@ -275,6 +279,6 @@ fun McpServersScreen(
         selectedServerDetail = showDetail,
         onDismissDetail = { showDetail = null },
         context = context,
-        clipboardManager = clipboardManager,
+        clipboard = clipboard,
     )
 }
