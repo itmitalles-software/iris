@@ -14,20 +14,19 @@ import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.testutil.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
 
@@ -39,7 +38,9 @@ import retrofit2.Response
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileSwitchCoordinatorTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
     private lateinit var mockApi: HermesApiService
 
     @Before
@@ -55,7 +56,6 @@ class ProfileSwitchCoordinatorTest {
         // in isolation but lost 4 tests in full-suite runs (2x DispatchException
         // "Dispatchers.Main threw an exception", 2x "test body did not run to
         // completion"). Every other test class here already does this.
-        Dispatchers.setMain(testDispatcher)
         // Drive the coordinator's network hops on the test dispatcher instead of a
         // live IO thread pool. With real Dispatchers.IO the mocked calls were
         // recorded from a different thread and the Ordering.SEQUENCE assertions
@@ -78,7 +78,6 @@ class ProfileSwitchCoordinatorTest {
     @After
     fun tearDown() {
         ProfileSwitchCoordinator.ioDispatcher = Dispatchers.IO
-        Dispatchers.resetMain()
         unmockkAll()
     }
 

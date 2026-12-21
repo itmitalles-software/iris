@@ -13,33 +13,32 @@ import io.wutz.apollo.data.model.McpServersResponse
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.remote.mapHttpError
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.toUiText
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
 
 /** Loading, validation and delete paths; ownership, 409 and edit-context races are in [McpOwnershipTest]. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class McpServersViewModelTest {
-    private val dispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val dispatcher = mainDispatcherRule.dispatcher
     private val api = mockk<HermesApiService>()
     private val server = McpServer(name = "files", enabled = true, source = "config")
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(dispatcher)
         mockkObject(ApiClient, AuthManager)
         every { ApiClient.hermesApi } returns api
         every { AuthManager.activeProfileId } returns MutableStateFlow("work")
@@ -49,7 +48,6 @@ class McpServersViewModelTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
         unmockkAll()
     }
 

@@ -11,23 +11,23 @@ import io.wutz.apollo.data.model.OAuthProvider
 import io.wutz.apollo.data.model.OAuthStartResponse
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
+import io.wutz.apollo.testutil.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
 
 /** Review U13: the `/oauth/{provider}/start` request belongs to the flow that issued it. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProvidersViewModelTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
     private val mockApi = mockk<HermesApiService>(relaxed = true)
     private val provider = OAuthProvider(id = "openai-codex", name = "OpenAI Codex", flow = "device_code")
     private val deviceStart =
@@ -35,7 +35,6 @@ class ProvidersViewModelTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(testDispatcher)
         mockkObject(ApiClient)
         every { ApiClient.hermesApi } returns mockApi
         mockkObject(AuthManager)
@@ -44,7 +43,6 @@ class ProvidersViewModelTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
         unmockkAll()
     }
 
