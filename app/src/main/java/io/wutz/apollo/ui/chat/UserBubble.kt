@@ -150,7 +150,7 @@ fun UserBubble(
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             contentAlignment = Alignment.CenterEnd,
         ) {
-            // Iris: a calm bronze bubble with a gold hairline instead of a solid gold slab.
+            // Iris: the (screen) accent container with an accent hairline instead of a solid primary slab.
             val irisBubble = LocalThemePreset.current == ThemePreset.APOLLO
             val primary =
                 if (irisBubble) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary

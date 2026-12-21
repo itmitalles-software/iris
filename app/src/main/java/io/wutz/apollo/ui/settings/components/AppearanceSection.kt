@@ -41,6 +41,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.BusySendMode
+import io.wutz.apollo.theme.AccentMode
+import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
+import io.wutz.apollo.theme.DEFAULT_ACCENT_MODE
 import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.theme.ThemePreset
 import io.wutz.apollo.theme.ThemeRegistry
@@ -57,6 +60,11 @@ internal fun AppearanceSection(
     onUseDynamicColorsChange: (Boolean) -> Unit,
     themePreset: ThemePreset,
     onThemePresetChange: (ThemePreset) -> Unit,
+    accentMode: AccentMode = DEFAULT_ACCENT_MODE,
+    accentHue: Int = DEFAULT_ACCENT_HUE,
+    onRainbowAccentSelected: () -> Unit = {},
+    onColorfulAccentSelected: () -> Unit = {},
+    onAccentHueChange: (Int) -> Unit = {},
 ) {
     val dynamicAvailable = useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     SectionCard {
@@ -157,6 +165,18 @@ internal fun AppearanceSection(
                     )
                 }
             }
+        }
+
+        // The accent belongs to the Iris preset; Material You supplies its own colors.
+        if (themePreset == ThemePreset.APOLLO && !dynamicAvailable) {
+            Spacer(modifier = Modifier.height(16.dp))
+            AccentPicker(
+                accentMode = accentMode,
+                accentHue = accentHue,
+                onRainbowSelected = onRainbowAccentSelected,
+                onColorfulSelected = onColorfulAccentSelected,
+                onHueChange = onAccentHueChange,
+            )
         }
     }
 }

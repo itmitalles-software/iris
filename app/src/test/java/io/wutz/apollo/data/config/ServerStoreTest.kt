@@ -1,6 +1,9 @@
 package io.wutz.apollo.data.config
 
 import androidx.datastore.core.DataStore
+import io.wutz.apollo.theme.AccentMode
+import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
+import io.wutz.apollo.theme.DEFAULT_ACCENT_MODE
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,6 +40,31 @@ class ServerStoreTest {
         assertTrue(state.connectionProfiles.isEmpty())
         assertNull(state.selectedProfileId)
     }
+
+    @Test
+    fun accentDefaultsToRainbowAndSurvivesTheJsonRoundTrip() =
+        runBlocking {
+            assertEquals(DEFAULT_ACCENT_MODE, ServerStoreState().accentMode)
+            assertEquals(DEFAULT_ACCENT_HUE, ServerStoreState().accentHue)
+
+            val custom = ServerStoreState(accentMode = AccentMode.CUSTOM, accentHue = 48)
+            val bytes = java.io.ByteArrayOutputStream().also { ServerStoreSerializer.writeTo(custom, it) }
+            val restored = ServerStoreSerializer.readFrom(java.io.ByteArrayInputStream(bytes.toByteArray()))
+            assertEquals(AccentMode.CUSTOM, restored.accentMode)
+            assertEquals(48, restored.accentHue)
+        }
+
+    @Test
+    fun storeWrittenBeforeTheAccentFieldsStillLoads() =
+        runBlocking {
+            // A pre-2026-12-21 store: no accentMode/accentHue keys.
+            val old = """{"themePreference":"LIGHT","themePreset":"APOLLO","chatFontScale":1.15}"""
+            val state = ServerStoreSerializer.readFrom(java.io.ByteArrayInputStream(old.toByteArray()))
+            assertEquals(io.wutz.apollo.theme.ThemePreference.LIGHT, state.themePreference)
+            assertEquals(1.15f, state.chatFontScale)
+            assertEquals(DEFAULT_ACCENT_MODE, state.accentMode)
+            assertEquals(DEFAULT_ACCENT_HUE, state.accentHue)
+        }
 
     @Test
     fun testPureOps_addOrUpdate() {
