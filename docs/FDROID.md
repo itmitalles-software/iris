@@ -25,7 +25,7 @@ The F-Droid build is therefore `./gradlew assemblePlay -PversionName=<x.y.z> -Pv
 | No signed dependency-metadata block in the APK | done | `dependenciesInfo { includeInApk = false }` |
 | No prebuilt binaries in the source tree | done | only `gradle/wrapper/gradle-wrapper.jar` (checksum-pinned distribution) and `app/debug.keystore` |
 | Fastlane metadata, EN and DE | done | `fastlane/metadata/android/{en-US,de-DE}`: title, descriptions, icon, feature graphic, changelogs within the limits |
-| Phone screenshots | EN done, DE open | DE falls back to EN; recapturing is [#112](https://github.com/itmitalles-software/iris/issues/112) |
+| Phone screenshots | done | EN and DE, Iris look (light default), captured from a release build on an emulator; see [#112](https://github.com/itmitalles-software/iris/issues/112) |
 | Build tools F-Droid can reproduce | to verify | needs JDK 21 and Android SDK 37 on the buildserver; see "Open" |
 | Reproducible build | to verify | VCS info is emptied and the git SHA prefix fixed in `app/build.gradle.kts`; no double-build comparison has been run for Iris |
 | Anti-features | to confirm | none expected: no ads, tracking or non-free network service; the app only talks to the server the user enters. F-Droid reviews this |
@@ -101,4 +101,3 @@ Recommended: start by hand, and automate only if releases become frequent.
 
 - Run the real `fdroid build` and the reproducibility comparison (two clean builds of the same tag, compared with `diffoscope`).
 - Validate the recipe draft; open the fdroiddata merge request after the owner's decision.
-- DE phone screenshots with the Iris look (#112).

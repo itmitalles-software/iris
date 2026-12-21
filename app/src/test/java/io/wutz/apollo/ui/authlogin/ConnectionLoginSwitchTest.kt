@@ -11,23 +11,23 @@ import io.wutz.apollo.data.config.ConnectionProfile
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
-import kotlinx.coroutines.Dispatchers
+import io.wutz.apollo.testutil.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConnectionLoginSwitchTest {
-    private val dispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val dispatcher = mainDispatcherRule.dispatcher
     private val app = mockk<Application>(relaxed = true)
     private var selectedConnectionId = "connection-a"
     private var selectedConnectionUrl = "https://gateway-a.example/"
@@ -36,7 +36,6 @@ class ConnectionLoginSwitchTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(dispatcher)
         mockkObject(AuthManager)
         mockkObject(ProfileSwitchCoordinator)
         every { AuthManager.getBaseUrl() } answers { selectedConnectionUrl }
@@ -54,7 +53,6 @@ class ConnectionLoginSwitchTest {
     @After
     fun tearDown() {
         viewModel.clearConnectionState()
-        Dispatchers.resetMain()
         unmockkAll()
     }
 
