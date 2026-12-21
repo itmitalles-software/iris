@@ -770,7 +770,7 @@ private fun TaskAttributesCard(
 
 /** Parent input plus the "blocked by" and "blocks" chips. */
 @Composable
-private fun TaskDependenciesCard(
+internal fun TaskDependenciesCard(
     links: TaskLinks,
     isLinking: Boolean,
     onAddParent: (String) -> Unit,
@@ -791,22 +791,23 @@ private fun TaskDependenciesCard(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = parentDraft,
-                    onValueChange = { parentDraft = it },
-                    label = { Text(stringResource(R.string.kanban_parent_id)) },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                )
-                TextButton(
-                    onClick = {
-                        onAddParent(parentDraft)
-                        parentDraft = ""
-                    },
-                    enabled = parentDraft.isNotBlank() && !isLinking,
-                ) { Text(stringResource(R.string.kanban_add_parent)) }
-            }
+            // Field on its own row, button below it end-aligned: a long localized button label
+            // must never squeeze the field (issue #151).
+            OutlinedTextField(
+                value = parentDraft,
+                onValueChange = { parentDraft = it },
+                label = { Text(stringResource(R.string.kanban_parent_id)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            TextButton(
+                onClick = {
+                    onAddParent(parentDraft)
+                    parentDraft = ""
+                },
+                enabled = parentDraft.isNotBlank() && !isLinking,
+                modifier = Modifier.align(Alignment.End),
+            ) { Text(stringResource(R.string.kanban_add_parent)) }
             if (links.parents.isNotEmpty()) {
                 TaskLinkChips(
                     label = stringResource(R.string.kanban_blocked_by),

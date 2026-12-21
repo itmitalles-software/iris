@@ -8,12 +8,12 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
+import io.wutz.apollo.data.config.CleartextPolicy
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.config.ServerStore
 import io.wutz.apollo.data.config.ServerStoreState
 import io.wutz.apollo.data.local.AuthManager
-import io.wutz.apollo.data.remote.CleartextPolicy
 import io.wutz.apollo.data.remote.OkHttpProvider
-import io.wutz.apollo.data.remote.ServerEndpoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

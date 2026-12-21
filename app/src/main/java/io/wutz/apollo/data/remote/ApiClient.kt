@@ -1,6 +1,7 @@
 package io.wutz.apollo.data.remote
 
 import io.wutz.apollo.BuildConfig
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.local.AuthManager
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType

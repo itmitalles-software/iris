@@ -4,6 +4,9 @@ import android.content.SharedPreferences
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.unmockkObject
+import io.wutz.apollo.data.config.CustomHeaders
+import io.wutz.apollo.data.config.ScopedServerHeaders
+import io.wutz.apollo.data.config.ServerHeaders
 import io.wutz.apollo.data.ws.withClosingWebSocketUpgrade
 import okhttp3.CookieJar
 import okhttp3.HttpUrl.Companion.toHttpUrl

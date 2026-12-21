@@ -513,6 +513,13 @@ object RpcMethods {
             JsonElement.serializer(),
         )
 
+    val COMPLETE_PATH: RpcMethod<CompletePathParams, CompletionItemsResult> =
+        RpcMethod(
+            WsMethods.COMPLETE_PATH,
+            CompletePathParams.serializer(),
+            CompletionItemsResult.serializer(),
+        )
+
     // Passthrough JsonElement results: callers keep their existing legacy decoders.
     val COMMAND_DISPATCH: RpcMethod<CommandDispatchParams, JsonElement> =
         RpcMethod(
@@ -619,6 +626,7 @@ object RpcMethods {
             MODEL_OPTIONS,
             CLIENT_CAPABILITIES,
             COMMANDS_CATALOG,
+            COMPLETE_PATH,
             COMMAND_DISPATCH,
             SLASH_EXEC,
             FILE_ATTACH,

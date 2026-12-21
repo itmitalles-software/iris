@@ -170,6 +170,9 @@ fun UserBubble(
                         DarkOnSurface
                     }
                 }
+            // Time, copy icon and token count keep 4.5:1 on every accent: dimmed only where the contrast allows.
+            val metaIconColor = secondaryOnBubble(userBubbleTextColor, primary, 0.7f)
+            val metaTimeColor = secondaryOnBubble(userBubbleTextColor, primary, 0.6f)
             Box {
                 Surface(
                     modifier =
@@ -252,7 +255,7 @@ fun UserBubble(
                                                     },
                                                 ),
                                             modifier = Modifier.size(12.dp),
-                                            tint = userBubbleTextColor.copy(alpha = 0.7f),
+                                            tint = metaIconColor,
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(2.dp))
@@ -262,7 +265,7 @@ fun UserBubble(
                                                 message.timestamp,
                                                 DateFormat.is24HourFormat(LocalContext.current),
                                             ),
-                                        color = userBubbleTextColor.copy(alpha = 0.6f),
+                                        color = metaTimeColor,
                                         style = MaterialTheme.typography.labelSmall,
                                     )
                                     DeliveryChecks(
@@ -287,7 +290,7 @@ fun UserBubble(
                                                         R.string.chat_msg_tokens,
                                                         TokenEstimator.formatTokenCount(message.tokenCount),
                                                     ),
-                                                color = userBubbleTextColor.copy(alpha = 0.7f),
+                                                color = metaIconColor,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 modifier = Modifier.testTag("bubble_token_count"),
                                             )

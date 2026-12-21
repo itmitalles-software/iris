@@ -19,6 +19,27 @@ other change. The entries below keep the names used at the time.
   messenger that has a home channel, to subscribe the task to or unsubscribe it
   from that channel. A refused change flips the switch back and says why; the
   card is hidden when the server has no home channel or does not know the route.
+- History can list the conversations of **all profiles** (#39): an "All profiles"
+  filter (shown when the server has more than one profile; the choice is kept)
+  tags every row with its profile. Opening a row of another profile switches to
+  that profile first, like the Profiles screen; a failed switch stays on the
+  list. Rows of another profile are read-only in this list (no pin, archive,
+  rename, delete, share or select), prune and empty-session cleanup are hidden
+  there, and search still covers the active profile only. A server without
+  `GET /api/profiles/sessions` simply does not offer the filter.
+- Providers: a "Custom endpoints" section lists the OpenAI-compatible endpoints
+  configured on the Hermes server and adds, activates and deletes them
+  (issue #38). An endpoint has to pass the server's check (reachability, API
+  key, model list) before it can be saved. Activating asks first because it
+  replaces the server's default model provider; deleting asks first and
+  removes the stored key. The API key is masked, sent once and never kept in
+  the app. Servers without the routes (older Hermes) do not show the section.
+- Chat composer: typing `@` completes context references. The suggestions come
+  from the server (`complete.path`: `@file:`, `@folder:`, `@diff`, `@staged`,
+  `@git:`, `@url:`, agent profiles and plugin providers); tapping one replaces
+  only the `@` word under the cursor, and Hermes expands the reference when the
+  message is sent. File names with spaces are quoted. A server without the
+  method simply shows no suggestions (#37).
 
 ### Changed
 
@@ -45,7 +66,19 @@ other change. The entries below keep the names used at the time.
 - Kept for compatibility: the package and application ID `io.wutz.apollo`, the
   `ThemePreset.APOLLO` setting value, stored preference and database names, and
   notification channel IDs, so settings, drafts and installs carry over.
+- Light mode: cards that were white on the white page (settings sections, stat
+  tiles, the History list, the System screen, memory, licenses, cron, files, tool settings and
+  others) now have a fine neutral border so they stay visible. Dark mode, the
+  other themes and Material You are unchanged.
 
+### Fixed
+
+- Kanban task: the parent-task ID field in the Dependencies card now has the
+  full card width in every language and at large font scales (the long German
+  "Add parent" button no longer squeezes it to a sliver); the button sits below
+  the field (#151).
+- The time, copy icon and token count on your messages keep a readable contrast
+  (at least 4.5:1) in the light theme; on the purple bubble they were 2.6:1.
 ## 0.2.0 — 2026-10-14
 
 Improvement round across the whole app (PRs #42–#48 and #54).

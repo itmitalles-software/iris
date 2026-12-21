@@ -187,6 +187,7 @@ internal class SessionsScreenActions(
     val onOpenSession: (sessionId: String) -> Unit = {},
     val onToggleShowArchived: () -> Unit = {},
     val onToggleShowHidden: () -> Unit = {},
+    val onToggleAllProfiles: () -> Unit = {},
     val onSelectSection: (HistorySection) -> Unit = {},
     val onSelectSourceFilter: (source: String) -> Unit = {},
     val onToggleGroupByProject: () -> Unit = {},
@@ -230,9 +231,10 @@ private fun SessionsViewModel.screenActions(transfer: State<SessionTransferActio
         onNewChat = { NavigationController.openNewChat() },
         onNewChatInProject = { project -> NavigationController.openNewChat(project) },
         onStartChat = { NavigationController.navigateTo(ChatScreen) },
-        onOpenSession = { sessionId -> NavigationController.openChatSession(sessionId) },
+        onOpenSession = ::openSession,
         onToggleShowArchived = ::toggleShowArchived,
         onToggleShowHidden = ::toggleShowHidden,
+        onToggleAllProfiles = ::toggleAllProfiles,
         onSelectSection = ::selectSection,
         onSelectSourceFilter = { source -> selectSourceFilter(source) },
         onToggleGroupByProject = ::toggleGroupByProject,
@@ -340,8 +342,11 @@ internal fun SessionsScreenContent(
 
     val hasSelection = state.selectedIds.isNotEmpty()
     val visibleSessionIds =
-        remember(sessionsToDisplay) {
-            sessionsToDisplay.mapTo(linkedSetOf()) { it.session.id }
+        remember(sessionsToDisplay, state.activeProfile) {
+            // Rows of another profile cannot be selected: bulk delete reaches the active profile only.
+            sessionsToDisplay
+                .filterNot { state.isOtherProfile(it.session) }
+                .mapTo(linkedSetOf()) { it.session.id }
         }
     val allVisibleSessionsSelected =
         visibleSessionIds.isNotEmpty() && visibleSessionIds.all { it in state.selectedIds }
@@ -400,9 +405,22 @@ internal fun SessionsScreenContent(
                 searchQuery = state.searchQuery,
                 section = state.section,
                 emptyCount = state.emptyCount,
+                showEmptyCleanup = !state.listsAllProfiles,
                 onSearchQueryChange = actions.onSearchQueryChange,
                 onRequestEmptyCleanup = actions.onRequestEmptyCleanup,
             )
+            if (state.listsAllProfiles && state.isSearchMode) {
+                // The server searches one profile per call, so say which one the hits come from.
+                Text(
+                    text = stringResource(R.string.sessions_all_profiles_search_hint),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier =
+                        Modifier
+                            .padding(horizontal = LocalSpacing.current.md)
+                            .testTag("sessions_all_profiles_search_hint"),
+                )
+            }
 
             // List/state area takes all remaining height below the search bar.
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
@@ -557,6 +575,23 @@ private fun SessionsFilterChips(
         )
     }
 
+    // All-profiles filter (issue #39): only with several profiles, or while it is on so it can be turned off.
+    if (state.showAllProfilesFilter) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.md),
+        ) {
+            FilterChip(
+                selected = state.allProfiles,
+                onClick = actions.onToggleAllProfiles,
+                label = { Text(stringResource(R.string.sessions_filter_all_profiles)) },
+                modifier = Modifier.testTag("history_all_profiles_chip"),
+            )
+        }
+    }
+
     // Source chips: hidden until a loaded row actually carries that source.
     val sources = state.availableSources
     if (sources.size > 1) {
@@ -618,6 +653,7 @@ private fun SessionsSearchRow(
     searchQuery: String,
     section: HistorySection,
     emptyCount: Int,
+    showEmptyCleanup: Boolean,
     onSearchQueryChange: (String) -> Unit,
     onRequestEmptyCleanup: () -> Unit,
 ) {
@@ -639,7 +675,7 @@ private fun SessionsSearchRow(
         Spacer(modifier = Modifier.width(spacing.sm))
         // This API operates on all history, so do not present it as scoped
         // to the Automations tab.
-        if (section == HistorySection.CONVERSATIONS) {
+        if (section == HistorySection.CONVERSATIONS && showEmptyCleanup) {
             BadgedBox(
                 badge = {
                     if (emptyCount > 0) {
@@ -963,6 +999,7 @@ private fun SessionsList(
             spacing = spacing,
             statusColors = statusColors,
             onPruneClick = actions.onShowPruneDialog,
+            showPrune = !state.listsAllProfiles,
         )
 
         // ── Session list ────────────────────────────────────
@@ -1066,6 +1103,8 @@ private fun SessionsList(
                     onDelete = { actions.onRequestDelete(session.id) },
                     onShare = { actions.onShareSession(session.id) },
                     onExport = { actions.onExportSession(session.id, item.displayTitle) },
+                    profileLabel = session.profile.takeIf { state.listsAllProfiles && !it.isNullOrBlank() },
+                    readOnly = state.isOtherProfile(session),
                 )
             }
         }

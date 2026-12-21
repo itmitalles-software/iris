@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.McpCatalogEntry
 import io.wutz.apollo.theme.Spacing
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.SearchBar
@@ -120,6 +121,7 @@ fun CatalogEntryCard(
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(modifier = Modifier.padding(spacing.md)) {
             Row(

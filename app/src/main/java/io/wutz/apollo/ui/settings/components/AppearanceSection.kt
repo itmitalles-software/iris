@@ -47,6 +47,7 @@ import io.wutz.apollo.theme.DEFAULT_ACCENT_MODE
 import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.theme.ThemePreset
 import io.wutz.apollo.theme.ThemeRegistry
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.chat.label
 import io.wutz.apollo.ui.settings.SectionCard
 import kotlin.math.abs
@@ -355,6 +356,7 @@ internal fun ChatSection(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
+                border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),

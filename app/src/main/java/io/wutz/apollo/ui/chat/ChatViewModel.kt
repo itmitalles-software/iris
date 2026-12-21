@@ -19,6 +19,7 @@ import io.wutz.apollo.data.model.ProcessInfo
 import io.wutz.apollo.data.model.ProjectInfo
 import io.wutz.apollo.data.model.SessionCompressResponse
 import io.wutz.apollo.data.model.SessionTimelineEntry
+import io.wutz.apollo.data.model.TodoItem
 import io.wutz.apollo.data.model.UsageSnapshotResponse
 import io.wutz.apollo.data.model.launchCwd
 import io.wutz.apollo.data.model.parseContextBreakdown
@@ -732,6 +733,19 @@ class ChatViewModel(
             isModelSwitchPending = { modelSwitchDelegate.isSwitchPending() },
             applyModelInfo = { info -> modelSwitchDelegate.applyModelInfo(info, AuthManager.currentDataScope()) },
         )
+
+    /** `@` context completion for the composer (`complete.path`), see [ChatAtContextDelegate]. */
+    private val atContextDelegate: ChatAtContextDelegate =
+        ChatAtContextDelegate(
+            scope = viewModelScope,
+            ioDispatcher = ioDispatcher,
+            sessionGeneration = { sessionGeneration },
+            runtimeSessionId = { runtimeSessionId },
+        )
+    internal val atContextState: StateFlow<AtContextState> = atContextDelegate.state
+
+    /** The composer's cursor entered, left or moved inside an `@` token ([word] is the whole token). */
+    fun onAtWordChanged(word: String?) = atContextDelegate.onWordChanged(word)
 
     private val wsClient = HermesWsClient
 
@@ -5288,6 +5302,7 @@ class ChatViewModel(
         lastMainCompletionAt = 0L
         cancelResumeRetry()
         contextUsageDelegate.reset()
+        atContextDelegate.reset()
         modelSwitchDelegate.reset()
         resumedGeneration = -1L
         hydratedGeneration = -1L

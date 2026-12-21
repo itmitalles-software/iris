@@ -71,6 +71,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.ConfigSchemaResponse
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.ExposedDropdownField
 import io.wutz.apollo.ui.common.HermesScaffold
@@ -620,6 +621,7 @@ private fun ConfigFieldCard(
                         MaterialTheme.colorScheme.surfaceContainer
                     },
             ),
+        border = if (isModified) null else flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             // ── Header row: category chip (searching), label, actions ──

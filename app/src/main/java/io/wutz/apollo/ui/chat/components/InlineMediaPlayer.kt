@@ -31,9 +31,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.wutz.apollo.R
-import io.wutz.apollo.ui.chat.MediaKind
-import io.wutz.apollo.ui.chat.classifyMedia
-import io.wutz.apollo.ui.chat.mediaNameFromPath
+import io.wutz.apollo.data.model.MediaKind
+import io.wutz.apollo.data.model.classifyMedia
+import io.wutz.apollo.data.model.mediaNameFromPath
 
 /**
  * Shared inline media preview card for audio and video in chat bubbles and markdown blocks.

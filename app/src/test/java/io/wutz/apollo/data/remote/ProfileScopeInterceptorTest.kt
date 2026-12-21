@@ -129,6 +129,39 @@ class ProfileScopeInterceptorTest {
     }
 
     @Test
+    fun unifiedProfilesSessions_keepTheirOwnProfileParameter() {
+        // The unified list names its profile itself (all or one); the active scope must not be added to it.
+        val client = clientFor("work")
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+        client.newCall(Request.Builder().url(server.url("api/profiles/sessions?profile=all")).build()).execute().close()
+        assertEquals(listOf("all"), server.takeRequest().requestUrl!!.queryParameterValues("profile"))
+
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+        client.newCall(Request.Builder().url(server.url("api/profiles/sessions")).build()).execute().close()
+        assertNull(server.takeRequest().requestUrl!!.queryParameter("profile"))
+    }
+
+    @Test
+    fun customEndpointsEndpoints_areScoped() {
+        // Custom endpoints live in the profile's config.yaml; list/save/activate/delete honor ?profile=.
+        val client = clientFor("work")
+        for (
+        (path, method) in
+        listOf(
+            "api/providers/custom-endpoints" to "GET",
+            "api/providers/custom-endpoints" to "POST",
+            "api/providers/custom-endpoints/validate" to "POST",
+            "api/providers/custom-endpoints/local/activate" to "POST",
+            "api/providers/custom-endpoints/local" to "DELETE",
+        )
+        ) {
+            val url = requestedUrl(client, path, method)
+            assertEquals("$method $path", "work", url.queryParameter("profile"))
+            assertEquals("/$path", url.encodedPath)
+        }
+    }
+
+    @Test
     fun learningEndpoints_areScoped() {
         // Node edit/delete must reach the active profile's skills and memories, not the launch profile's.
         val client = clientFor("yasmin")

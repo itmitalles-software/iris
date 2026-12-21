@@ -1,8 +1,8 @@
 package io.wutz.apollo.data.ws
 
 import android.util.Log
+import io.wutz.apollo.data.model.extractTodosFromMap
 import io.wutz.apollo.data.model.parseMessageReactions
-import io.wutz.apollo.ui.chat.extractTodosFromMap
 import kotlinx.serialization.json.JsonObject
 
 /**

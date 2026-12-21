@@ -2,6 +2,8 @@ package io.wutz.apollo.ui.chat
 
 import android.content.Context
 import android.net.Uri
+import io.wutz.apollo.data.model.extensionForMime
+import io.wutz.apollo.data.model.mediaMimeForPath
 import io.wutz.apollo.data.remote.MediaDataSourceProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.GatewayMigrationPlan
 import io.wutz.apollo.theme.Spacing
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.ConfirmDialog
 import io.wutz.apollo.ui.common.InfoRow
 import io.wutz.apollo.ui.common.SectionHeader
@@ -59,6 +60,7 @@ fun LazyListScope.gatewaySection(
                     CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ),
+                border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
             ) {
                 Column(modifier = Modifier.padding(spacing.md)) {
                     // Status badge + version
@@ -224,6 +226,7 @@ private fun GatewayMigrationCard(
             CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
+        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
