@@ -62,6 +62,7 @@ import io.wutz.apollo.data.model.SessionTreeItem
 import io.wutz.apollo.data.model.UNTITLED_SESSION_TITLE
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.theme.LocalSpacing
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.theme.parseProjectColor
 import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
@@ -259,7 +260,7 @@ fun SessionCard(
             } else if (!isSelecting && liveStatus == SessionLiveStatus.WAITING) {
                 BorderStroke(2.dp, statusColors.warning)
             } else {
-                null
+                flatCardBorder(palette.card)
             },
     ) {
         Box {

@@ -55,6 +55,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.Achievement
 import io.wutz.apollo.data.model.RecentUnlock
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
@@ -546,20 +547,19 @@ private fun AchievementCard(
     val isUnlocked = achievement.unlocked
     val isDiscovered = achievement.discovered && !isUnlocked
 
+    val containerColor =
+        when {
+            isUnlocked -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            isDiscovered -> MaterialTheme.colorScheme.surfaceVariant
+            else -> MaterialTheme.colorScheme.surfaceContainerLow
+        }
+
     Card(
         modifier =
             modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp)),
-        colors =
-            CardDefaults.cardColors(
-                containerColor =
-                    when {
-                        isUnlocked -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                        isDiscovered -> MaterialTheme.colorScheme.surfaceVariant
-                        else -> MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-            ),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
         border =
             if (isUnlocked) {
                 androidx.compose.foundation.BorderStroke(
@@ -567,7 +567,7 @@ private fun AchievementCard(
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
                 )
             } else {
-                null
+                flatCardBorder(containerColor)
             },
     ) {
         Column(

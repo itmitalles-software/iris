@@ -33,8 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.ProcessInfo
+import io.wutz.apollo.data.model.TodoItem
 import io.wutz.apollo.ui.chat.SubagentIndicator
-import io.wutz.apollo.ui.chat.TodoItem
 
 /**
  * Compact, glanceable progress strip shown above the chat timeline while work is

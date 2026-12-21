@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import io.mockk.*
+import io.wutz.apollo.data.config.CleartextPolicy
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.ActionResponse
 import io.wutz.apollo.data.model.ActiveProfileResponse
@@ -47,14 +49,13 @@ import io.wutz.apollo.data.model.SystemStatsResponse
 import io.wutz.apollo.data.model.ToggleSkillRequest
 import io.wutz.apollo.data.model.UpdateCheckResponse
 import io.wutz.apollo.data.remote.ApiClient
-import io.wutz.apollo.data.remote.CleartextPolicy
 import io.wutz.apollo.data.remote.HermesApiService
-import io.wutz.apollo.data.remote.ServerEndpoint
 import io.wutz.apollo.data.remote.mapHttpError
 import io.wutz.apollo.data.repository.KanbanRepositoryImpl
 import io.wutz.apollo.data.ws.KanbanEventsClient
 import io.wutz.apollo.data.ws.ModelCatalogStore
 import io.wutz.apollo.data.ws.ModelOptionsRepository
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.channels.ChannelsViewModel
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.toUiText
@@ -76,13 +77,16 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
 import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class E2eIntegrationTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
     private lateinit var mockApiService: HermesApiService
     private val mockApp = mockk<Application>(relaxed = true)
 
@@ -90,7 +94,6 @@ class E2eIntegrationTest {
     fun setUp() {
         // No mockkStatic(Dispatchers): it bleeds into later classes in the same fork. The ViewModels get
         // testDispatcher injected as their IO dispatcher instead (see onTestIo()).
-        Dispatchers.setMain(testDispatcher)
 
         mockkObject(AuthManager)
         mockkObject(ApiClient)
@@ -127,7 +130,6 @@ class E2eIntegrationTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
         unmockkAll()
         NavigationController.backStack = null
     }

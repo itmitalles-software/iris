@@ -26,6 +26,10 @@ import io.wutz.apollo.data.model.CronBlueprintListResponse
 import io.wutz.apollo.data.model.CronJob
 import io.wutz.apollo.data.model.CronJobRunsResponse
 import io.wutz.apollo.data.model.CuratorResponse
+import io.wutz.apollo.data.model.CustomEndpointActivateResponse
+import io.wutz.apollo.data.model.CustomEndpointRequest
+import io.wutz.apollo.data.model.CustomEndpointValidation
+import io.wutz.apollo.data.model.CustomEndpointsResponse
 import io.wutz.apollo.data.model.DebugShareRequest
 import io.wutz.apollo.data.model.DebugShareResponse
 import io.wutz.apollo.data.model.DeleteWebhookResponse
@@ -839,6 +843,34 @@ interface HermesApiService : KanbanApiService {
     suspend fun cancelOAuthSession(
         @Path("session_id") sessionId: String,
     ): Response<OAuthCancelResponse>
+
+    // ── Custom OpenAI-compatible endpoints (issue #38) ───────────────────
+    // hermes_cli/web_routers/config_env.py. The profile scope is added by ProfileScopeInterceptor;
+    // `validate` is profile-less on the server and ignores the extra parameter. Request bodies carry the
+    // API key and must never be logged (the logging interceptor stays at BASIC).
+
+    @GET("api/providers/custom-endpoints")
+    suspend fun getCustomEndpoints(): Response<CustomEndpointsResponse>
+
+    @POST("api/providers/custom-endpoints")
+    suspend fun saveCustomEndpoint(
+        @Body body: CustomEndpointRequest,
+    ): Response<CustomEndpointsResponse>
+
+    @POST("api/providers/custom-endpoints/validate")
+    suspend fun validateCustomEndpoint(
+        @Body body: CustomEndpointRequest,
+    ): Response<CustomEndpointValidation>
+
+    @POST("api/providers/custom-endpoints/{endpoint_id}/activate")
+    suspend fun activateCustomEndpoint(
+        @Path("endpoint_id") endpointId: String,
+    ): Response<CustomEndpointActivateResponse>
+
+    @DELETE("api/providers/custom-endpoints/{endpoint_id}")
+    suspend fun deleteCustomEndpoint(
+        @Path("endpoint_id") endpointId: String,
+    ): Response<CustomEndpointsResponse>
 
     @GET("api/env")
     suspend fun getEnvVars(): Response<Map<String, EnvVarConfig>>

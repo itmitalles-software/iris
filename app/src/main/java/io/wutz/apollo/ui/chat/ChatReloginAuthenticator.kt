@@ -1,9 +1,9 @@
 package io.wutz.apollo.ui.chat
 
 import io.wutz.apollo.R
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.remote.PasswordLoginClient
-import io.wutz.apollo.data.remote.ServerEndpoint
 import io.wutz.apollo.data.remote.WsTicketResult
 import io.wutz.apollo.ui.authlogin.failureText
 import io.wutz.apollo.ui.common.UiText

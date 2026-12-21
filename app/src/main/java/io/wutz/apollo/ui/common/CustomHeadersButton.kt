@@ -30,9 +30,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import io.wutz.apollo.R
-import io.wutz.apollo.data.remote.CustomHeaders
-import io.wutz.apollo.data.remote.ServerEndpoint
-import io.wutz.apollo.data.remote.ServerHeaders
+import io.wutz.apollo.data.config.CustomHeaders
+import io.wutz.apollo.data.config.ServerEndpoint
+import io.wutz.apollo.data.config.ServerHeaders
 import io.wutz.apollo.theme.Spacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

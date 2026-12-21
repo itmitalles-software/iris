@@ -46,6 +46,7 @@ import io.wutz.apollo.SettingsConnection
 import io.wutz.apollo.SettingsLanguage
 import io.wutz.apollo.SettingsVault
 import io.wutz.apollo.theme.ThemePreference
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.settings.components.languageLabel
@@ -167,6 +168,7 @@ private fun SettingsCategoryCard(items: List<SettingsRow>) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = flatCardBorder(MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(1.dp),
     ) {
         Column {
@@ -246,6 +248,7 @@ internal fun SectionCard(content: @Composable () -> Unit) {
             CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface,
             ),
+        border = flatCardBorder(MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(1.dp),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {

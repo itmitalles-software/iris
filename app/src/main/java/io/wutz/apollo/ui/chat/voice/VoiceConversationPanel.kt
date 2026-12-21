@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.UiText
 
 /** Localized text for a voice-conversation notice. Server details stay raw arguments. */
@@ -96,6 +97,7 @@ fun VoiceConversationPanel(
                 .testTag("voice_conversation_panel"),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainerHigh),
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(

@@ -1,5 +1,6 @@
 package io.wutz.apollo.data.remote
 
+import io.wutz.apollo.data.config.ServerEndpoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest

@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.theme.HermesStatusColors
 import io.wutz.apollo.theme.Spacing
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.StatCard
 import io.wutz.apollo.ui.sessions.HistorySection
 import io.wutz.apollo.ui.sessions.formatCompactCount
@@ -70,6 +71,7 @@ fun SessionsStatsRow(
                     CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ),
+                border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
                 onClick = onPruneClick,
             ) {
                 Box(

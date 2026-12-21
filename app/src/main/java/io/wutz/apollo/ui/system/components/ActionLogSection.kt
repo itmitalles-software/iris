@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.theme.Spacing
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.SectionHeader
 import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
@@ -56,6 +57,7 @@ fun LazyListScope.actionLogSection(
                 CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ),
+            border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
         ) {
             Column(modifier = Modifier.padding(spacing.md)) {
                 // Action title

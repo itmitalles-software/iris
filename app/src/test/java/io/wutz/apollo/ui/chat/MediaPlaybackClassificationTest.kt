@@ -1,6 +1,9 @@
 package io.wutz.apollo.ui.chat
 
 import io.wutz.apollo.data.model.Attachment
+import io.wutz.apollo.data.model.MediaKind
+import io.wutz.apollo.data.model.classifyMedia
+import io.wutz.apollo.data.model.extensionForMime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

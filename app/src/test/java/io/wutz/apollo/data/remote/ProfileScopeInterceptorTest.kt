@@ -142,6 +142,26 @@ class ProfileScopeInterceptorTest {
     }
 
     @Test
+    fun customEndpointsEndpoints_areScoped() {
+        // Custom endpoints live in the profile's config.yaml; list/save/activate/delete honor ?profile=.
+        val client = clientFor("work")
+        for (
+        (path, method) in
+        listOf(
+            "api/providers/custom-endpoints" to "GET",
+            "api/providers/custom-endpoints" to "POST",
+            "api/providers/custom-endpoints/validate" to "POST",
+            "api/providers/custom-endpoints/local/activate" to "POST",
+            "api/providers/custom-endpoints/local" to "DELETE",
+        )
+        ) {
+            val url = requestedUrl(client, path, method)
+            assertEquals("$method $path", "work", url.queryParameter("profile"))
+            assertEquals("/$path", url.encodedPath)
+        }
+    }
+
+    @Test
     fun learningEndpoints_areScoped() {
         // Node edit/delete must reach the active profile's skills and memories, not the launch profile's.
         val client = clientFor("yasmin")
