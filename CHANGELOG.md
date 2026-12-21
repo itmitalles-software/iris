@@ -39,6 +39,8 @@ other change. The entries below keep the names used at the time.
   full card width in every language and at large font scales (the long German
   "Add parent" button no longer squeezes it to a sliver); the button sits below
   the field (#151).
+- The time, copy icon and token count on your messages keep a readable contrast
+  (at least 4.5:1) in the light theme; on the purple bubble they were 2.6:1.
 
 ## 0.2.0 — 2026-10-14
 
