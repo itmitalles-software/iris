@@ -5,17 +5,15 @@ import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.ws.ChangeEventHub
 import io.wutz.apollo.data.ws.ChangeEvents
 import io.wutz.apollo.data.ws.WsEvent
-import kotlinx.coroutines.Dispatchers
+import io.wutz.apollo.testutil.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -27,7 +25,9 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RefreshOnChangeTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
 
     private class TestViewModel : ViewModel() {
         val state = MutableStateFlow("initial")
@@ -45,16 +45,6 @@ class RefreshOnChangeTest {
         fun cleanup() {
             job?.cancel()
         }
-    }
-
-    @Before
-    fun setUp() {
-        Dispatchers.setMain(testDispatcher)
-    }
-
-    @After
-    fun tearDown() {
-        Dispatchers.resetMain()
     }
 
     @Test

@@ -11,18 +11,18 @@ import io.wutz.apollo.data.model.ActionResponse
 import io.wutz.apollo.data.model.ActionStatusResponse
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
 import java.util.concurrent.atomic.AtomicInteger
@@ -38,13 +38,15 @@ import java.util.concurrent.atomic.AtomicInteger
 @OptIn(ExperimentalCoroutinesApi::class)
 class SystemViewModelActionPollingTest {
     private val scheduler = TestCoroutineScheduler()
-    private val dispatcher = StandardTestDispatcher(scheduler)
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule(StandardTestDispatcher(scheduler))
+    private val dispatcher = mainDispatcherRule.dispatcher
     private val mockApp = mockk<Application>(relaxed = true)
     private val mockApi = mockk<HermesApiService>(relaxed = true)
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(dispatcher)
         mockkObject(ApiClient)
         every { ApiClient.hermesApi } returns mockApi
         coEvery { mockApi.runSecurityAudit() } returns Response.success(ActionResponse(name = "security-audit"))
@@ -52,7 +54,6 @@ class SystemViewModelActionPollingTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
         unmockkAll()
     }
 

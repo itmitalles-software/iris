@@ -15,13 +15,10 @@ import io.wutz.apollo.data.model.McpServersResponse
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.remote.OkHttpProvider
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -31,19 +28,21 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class McpOwnershipTest {
-    private val dispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val dispatcher = mainDispatcherRule.dispatcher
     private lateinit var api: HermesApiService
     private val owned = McpServer(name = "scanner", enabled = true, source = "plugin", plugin = "security")
     private val conflict = "Server 'scanner' is provided by plugin 'security' and cannot be modified"
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(dispatcher)
         api = mockk()
         mockkObject(ApiClient, AuthManager)
         every { ApiClient.hermesApi } returns api
@@ -53,7 +52,6 @@ class McpOwnershipTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
         unmockkAll()
     }
 
