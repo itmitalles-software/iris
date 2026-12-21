@@ -1453,6 +1453,12 @@
 
     <!-- Loading / Startup State (issue #1171) -->
     <string name="auth_init_failed">App-Einstellungen konnten nicht initialisiert werden</string>
+    <string name="auth_init_reset_hint">Wenn das immer wieder passiert, sind die gespeicherten Anmeldedaten auf diesem Telefon vielleicht nicht lesbar, zum Beispiel nach einer Übertragung von einem anderen Gerät.</string>
+    <string name="auth_init_reset_action">Iris-Daten zurücksetzen …</string>
+    <string name="auth_init_reset_title">Iris-Daten zurücksetzen?</string>
+    <string name="auth_init_reset_message">Dabei wird alles gelöscht, was Iris auf diesem Telefon gespeichert hat: Server, Anmeldungen, Cookies, Entwürfe und zwischengespeicherte Chats. Deine Chats auf dem Server bleiben erhalten. Iris wird beendet und startet beim nächsten Öffnen neu.</string>
+    <string name="auth_init_reset_confirm">Zurücksetzen</string>
+    <string name="auth_init_reset_failed">Iris konnte sich nicht zurücksetzen. Öffne die Android-Einstellungen, dann Apps, Iris, Speicher, und lösche den Speicher.</string>
 
     <!-- Providers Screen (issue #534) -->
     <string name="providers_empty_title">Keine OAuth-Provider</string>
