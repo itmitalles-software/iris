@@ -171,7 +171,6 @@
     <string name="content_desc_scroll_to_bottom">맨 아래로</string>
     <string name="content_desc_copy">복사</string>
     <string name="content_desc_copied">복사됨</string>
-    <string name="content_desc_edit">편집</string>
     <string name="chat_msg_tokens">%1$s 토큰</string>
     <string name="chat_msg_tps">%1$s t/s</string>
 
@@ -934,7 +933,6 @@
     <string name="keys_restart_title">게이트웨이 재시작 필요</string>
     <string name="keys_restart_desc">환경 변수 변경사항은 게이트웨이 재시작 후 적용됩니다.</string>
     <string name="keys_restart_action">게이트웨이 재시작</string>
-    <string name="content_desc_delete_key">키 삭제</string>
 
     <!-- Channels Screen -->
     <string name="channels_empty_title">설정된 채널이 없습니다</string>

@@ -172,7 +172,6 @@
 <string name="content_desc_scroll_to_bottom">التمرير إلى الأسفل</string>
 <string name="content_desc_copy">نسخ</string>
 <string name="content_desc_copied">تم النسخ</string>
-<string name="content_desc_edit">تعديل</string>
 <string name="chat_msg_tokens">%1$s رمز</string>
 <string name="chat_msg_tps">%1$s رمز/ث</string>
 <string name="chat_attach_remove_desc">إزالة المرفق</string>
@@ -1092,7 +1091,6 @@
 <string name="keys_restart_title">يلزم إعادة تشغيل البوابة (Gateway)</string>
 <string name="keys_restart_desc">تسري تغييرات البيئة بعد إعادة تشغيل البوابة (Gateway).</string>
 <string name="keys_restart_action">إعادة تشغيل البوابة</string>
-<string name="content_desc_delete_key">حذف المفتاح</string>
 <string name="content_desc_add_key">إضافة مفتاح بيئة جديد</string>
 <string name="keys_dialog_delete_title">هل تريد حذف المفتاح؟</string>
 <string name="keys_dialog_delete_message">هل أنت متأكد من رغبتك في حذف مفتاح البيئة \"%1$s\"؟ ستسري التغييرات بعد إعادة تشغيل البوابة (Gateway).</string>
