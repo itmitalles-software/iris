@@ -1,7 +1,7 @@
 # Architecture conventions
 
-Inherited from the Hermes Mobile `AGENTS.md` (Apollo's origin) and still
-authoritative for Apollo's code. Apollo-specific rules live in the
+Inherited from the Hermes Mobile `AGENTS.md` (Iris's origin) and still
+authoritative for Iris's code. Iris-specific rules live in the
 root [AGENTS.md](../AGENTS.md).
 This complements [README.md](../README.md) (for humans) and [DESIGN.md](../DESIGN.md)
 (visual and interaction requirements) with agent-focused operational and
@@ -13,7 +13,7 @@ Flag conflicts between requirements and implementation instead of silently diver
 
 ## Project Overview
 
-**Apollo** (started as a fork of Hermes Mobile, independent since 2026-10-13) is a Jetpack Compose
+**Iris** (started as a fork of Hermes Mobile, independent since 2026-10-13) is a Jetpack Compose
 Android app — a mobile control panel for [Hermes Agent](https://hermes-agent.nousresearch.com). It
 talks to the Hermes dashboard's REST API and WebSocket TUI Gateway (JSON-RPC 2.0), normally over
 HTTPS through Tailscale Serve; plain HTTP is for trusted networks only.
@@ -186,6 +186,24 @@ approvals, clarify, credential prompts, model switch, streaming, search, media,
 subagents and processes. Keep the VM's public API as thin forwarders and add new
 features as delegates rather than growing the VM.
 
+`ChatSessionContext` owns the generation and runtime session ID used by those
+delegates. It reads the stored conversation ID and server/profile scope from
+their existing owners. Its separate guards preserve three different rules:
+events accept stored/runtime aliases and legacy unscoped events; history/RPC
+results match the stored ID and generation (plus receipt scope when present);
+sends require an exact stored ID, runtime ID, scope and generation. The request
+tracker adds request-ID bookkeeping and resume-attempt sequencing to that
+shared context. Session cleanup, job cancellation and their ordering stay in
+the ViewModel.
+
+`ChatHistoryPager` tracks one session's server paging protocol and raw row
+cursor (#31). Latest-order pages count back from the newest message, while
+legacy pages count from the start. A full sync page missing the previous
+newest server row reopens older history at that page's boundary. Overlapping
+syncs keep the progress already made. The ViewModel owns the independent Room
+cursor, validates requests and commits paging progress after persistence.
+Send-pipeline extraction remains a follow-up under #31 and #65.
+
 ### Voice conversation
 
 The hands-free voice mode (`ui/chat/voice/`) is owned by `ChatViewModel`.
@@ -265,12 +283,12 @@ for the current inset implementation.
 
 ### Theme
 
-`Theme.kt` uses a preset-based theme system with 8 built-in presets: Apollo (the
+`Theme.kt` uses a preset-based theme system with 8 built-in presets: Iris (the
 default, see [BRANDING.md](BRANDING.md)), Default, Monochrome, Gruvbox, Catppuccin,
 AMOLED, Nord, and Garnet. Each preset provides light and dark color schemes plus
 matching semantic status colors (AMOLED is dark-only — light mode falls back to the
-Default palette). Only the Apollo preset switches the display styles to Cinzel
-(`ApolloTypography`) and enables the Apollo chat accents.
+Default palette). Only the Iris preset switches the display styles to Cinzel
+(`IrisTypography`) and enables the Iris chat accents.
 Every preset is a `ThemePalette` template fill (`PaletteTemplate.kt`): raw
 `PaletteColors` + `HermesStatusColors` mapped into the Material 3
 `ColorScheme` slots, with the error slots derived from the status set.
@@ -417,8 +435,8 @@ io.wutz.apollo/
 ├── assistant/      digital-assistant role (voice interaction service and session)
 ├── notification/   ChatNotificationService, NotificationReplyReceiver
 ├── share/          ShareTargetActivity, ShareInbox (Android share sheet into a chat)
-├── theme/          Color, Theme, Motion, Spacing, Shapes, Type, ApolloType, SystemBars, HermesStatusColors
-│   └── presets/    Apollo, Default, Monochrome, Gruvbox, Catppuccin, AMOLED, Nord, Garnet
+├── theme/          Color, Theme, Motion, Spacing, Shapes, Type, IrisType, SystemBars, HermesStatusColors
+│   └── presets/    Iris, Default, Monochrome, Gruvbox, Catppuccin, AMOLED, Nord, Garnet
 ├── ui/
 │   ├── common/     HermesScaffold, StateViews, SharedComponents, DetailDialog, DetailRows
 │   └── 30 feature packages (achievements, analytics, authlogin, billing, bots,

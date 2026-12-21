@@ -1,19 +1,20 @@
-# Apollo branding and design system
+# Iris branding and design system
 
-**APOLLO** — For Hermes Agent — by wutz.io
+**IRIS** — For Hermes Agent — by wutz.io
 
-Apollo is an independent open-source Android client for Hermes Agent, developed by wutz.io. Not affiliated with or endorsed by Nous Research.
+Iris (named Apollo until 2026-10-17; the application ID `io.wutz.apollo` stays so
+installed apps keep updating) is an independent open-source Android client for Hermes Agent, developed by wutz.io. Not affiliated with or endorsed by Nous Research.
 
 ## Name usage
 
 | Where | What is shown |
 | --- | --- |
-| Launcher label | `Apollo` only (`app_name`) |
-| Splash (Android 12+) | Emblem plus "APOLLO" (white) and "for hermes agent" (`splash_branding`) |
-| Landing, About | Lockup `ApolloBrandLockup`: emblem, APOLLO wordmark in white (`onSurface`), "for hermes agent" |
+| Launcher label | `Iris` only (`app_name`) |
+| Splash (Android 12+) | Emblem plus "IRIS" (white) and "for hermes agent" (`splash_branding`) |
+| Landing, About | Lockup `IrisBrandLockup`: emblem, IRIS wordmark in white (`onSurface`), "for hermes agent" |
 | About details | Developer wutz.io (https://wutz.io) and the independence notice |
-| Navigation header | Mark + APOLLO wordmark, subtitle "For Hermes Agent" |
-| Store / releases | "Apollo", developer "wutz.io", releases named "Apollo vX.Y.Z — by wutz.io" |
+| Navigation header | Mark + IRIS wordmark, subtitle "For Hermes Agent" |
+| Store / releases | "Iris", developer "wutz.io", releases named "Iris vX.Y.Z — by wutz.io" |
 
 "Hermes Agent" is used only as a factual compatibility reference. Do not use
 Nous Research or Hermes Agent logos, the "Nous girl" illustrations, their
@@ -30,47 +31,64 @@ decorative animation; readability and speed come first.
 
 The Hermes Agent / Nous Research references informed the mood only: dark
 near-black canvases and gold/amber accents (Hermes banner), stark monochrome
-typographic layouts (nousresearch.com). Apollo's own motif is the god of light:
-a radiate sun crown above a classical capital A, which also reads as a temple
-pediment or bust.
+typographic layouts (nousresearch.com). Iris's own motif is the goddess of the
+rainbow and messenger of the gods: the website illustration's winged head,
+simplified into a finely drawn monochrome portrait, looking upward to the right
+in front of seven calligraphic semicircular ribbons. From the innermost band nearest
+the head outward: red, orange, yellow, green, turquoise, blue and violet. Each
+band has a distinct muted hue with restrained tonal shading, a gently varying
+width and tapered ends. Transparent gaps separate the seven bands. The rainbow is the
+only coloured part of the emblem; the surrounding UI retains its gold palette.
 
 ## Emblem and icon
 
-Source: `scripts/brand/generate_brand_assets.py` (single geometric source for
-all variants). Do not edit the generated files by hand.
+Source: `docs/brand/iris-logo-master.svg` (editable paths and solid fills).
+`scripts/brand/generate_brand_assets.py` derives all platform variants from it.
+Do not edit the generated files by hand. The native generated image and exact
+prompt are preserved in `docs/brand/source/` and `docs/brand/logo-provenance.md`.
 
 | Asset | File |
 | --- | --- |
-| Adaptive icon background / foreground | `res/drawable/ic_launcher_background.xml`, `ic_launcher_foreground.xml` |
-| Themed (monochrome) icon | `res/drawable/ic_launcher_monochrome.xml` |
-| Notification icon | `res/drawable/ic_notification.xml` |
-| Tintable mark (in-app) | `res/drawable/ic_apollo_mark.xml` |
-| Full-colour emblem (in-app) | `res/drawable/ic_apollo_emblem.xml` (dark surfaces), `ic_apollo_emblem_light.xml` (light) |
-| Wordmark (in app) | Cinzel text via `ApolloWordmarkStyle` (`theme/ApolloType.kt`) |
+| Adaptive icon background / foreground | `res/drawable/ic_launcher_background.xml`, `res/drawable-nodpi/ic_launcher_foreground.png` (1080²) |
+| Themed (monochrome) icon | `res/drawable-nodpi/ic_launcher_monochrome.png` (1080²) |
+| Notification icon | `res/drawable-nodpi/ic_notification.png` (256²) |
+| Full-colour mark (in-app, never tint) | `res/drawable-nodpi/ic_iris_mark.png` (256²) |
+| Full-colour emblem (in-app) | `res/drawable-nodpi/ic_iris_emblem.png`, `ic_iris_emblem_light.png` (512², same artwork for both themes) |
+| Website emblem / favicon | `website/assets/iris-emblem-{dark,light}.png` (512²) |
+| Wordmark (in app) | Cinzel text via `IrisWordmarkStyle` (`theme/IrisType.kt`) |
 | Splash brand line | `res/drawable/splash_branding.xml` |
-| SVG masters | `docs/brand/apollo-icon.svg`, `apollo-mark.svg`, `apollo-wordmark.svg` |
-| README banner | `docs/brand/apollo-banner.svg` |
+| SVG source / exports | `docs/brand/iris-logo-master.svg` / `iris-icon.svg`, `iris-mark.svg`, `iris-wordmark.svg` |
+| README banner | `docs/brand/iris-banner.svg` |
 | Store assets | `fastlane/metadata/android/*/images/icon.png` (512²), `featureGraphic.png` (1024×500) |
 
-Construction (108 dp canvas, safe zone r = 33): nine tapered rays on an arc
-around (54, 63), a thin diadem arc, a Roman A with a thin left stem, heavy
-right stem and slab serifs, and a faint dial ring with 15° ticks. Behind the
-crown sit the "trippy" layers added in 0.1.3: about 70 fine sunburst lines above the
-horizon in three lengths and two undulating halo rings (18 and 24 waves). The
-monochrome variant keeps only rays and A so it stays legible at 24 dp.
+Construction: a 108-unit master with ordered layers (seven rainbow hues,
+black head silhouette, neutral grayscale facial/hair details). Exports scale it to 62% around (54, 54) to fit the
+adaptive icon safe area. In-app marks crop to the existing 74-unit viewport.
+Each rainbow band uses five solid tone levels; `data-band` identifies its hue
+in the master. The head paths are retained exactly from the preceding fine-head
+version; only the rainbow geometry and shading changed in the ribbon refinement.
+The head uses six neutral ink levels to preserve the fine contours and sparse
+hatching; transparent space surrounds the symbol. The illustrated head has
+paths beyond Android's practical vector string limits, so Android and website
+assets are PNG exports from the SVG master. Resource names and crop geometry
+stay the same; the PNG exports also avoid parsing the large master for small
+on-screen marks. The themed launcher and notification variants retain the
+rainbow and light detail shapes (brightness >= 128) as white, with transparent
+cut-outs. Full-colour app
+marks use `Image` so Compose does not replace the rainbow with a theme tint.
 
 Regenerate after a geometry change:
 
 ```bash
-python3 scripts/brand/generate_brand_assets.py   # needs fontTools
+uv run --with fonttools --with cairosvg python scripts/brand/generate_brand_assets.py
 ```
 
-PNG store assets are rendered from the SVGs (any SVG renderer; we use
-headless Chrome at the exact target size).
+The generator renders Android/website/store PNGs and the 180 px Apple touch icon with
+CairoSVG. FontTools and CairoSVG are asset-generation dependencies only.
 
 ## Colour
 
-Defined once in `theme/presets/ApolloScheme.kt` (the default `ThemePreset.APOLLO`).
+Defined once in `theme/presets/IrisScheme.kt` (the default `ThemePreset.APOLLO`).
 All text/surface pairs are ≥ 4.5:1 and fixed roles are mode-independent
 (`ThemePaletteTest`).
 
@@ -93,18 +111,18 @@ and the upstream presets remain selectable in Settings → Appearance.
 ## Typography
 
 - Display / wordmark: **Cinzel** SemiBold, tracked 0.16 em
-  (`theme/ApolloType.kt`, `res/font/cinzel.ttf`, SIL OFL 1.1 —
+  (`theme/IrisType.kt`, `res/font/cinzel.ttf`, SIL OFL 1.1 —
   `docs/licenses/Cinzel-OFL.txt`). Used only for display styles and brand
-  surfaces when the Apollo theme is active.
+  surfaces when the Iris theme is active.
 - Everything else: system sans (Roboto) and system monospace for code, as in
   upstream, for readability and performance.
 
 ## Shape, spacing, motion
 
 Unchanged upstream tokens (`theme/Shapes.kt` 4/8/12/16/28 dp, `Spacing.kt`
-8 dp rhythm, `Motion.kt`). Apollo adds no animation.
+8 dp rhythm, `Motion.kt`). Iris adds no animation.
 
-## Apollo-specific component accents
+## Iris-specific component accents
 
 Only when `ThemePreset.APOLLO` is active, so upstream presets look as before:
 
@@ -116,27 +134,45 @@ Only when `ThemePreset.APOLLO` is active, so upstream presets look as before:
 ## Illustrations
 
 Engraving-style illustrations in one colour, purple `#8D4BA3`, complement the
-gold emblem: classical motifs (Apollo bust, lyre, sun chariot, laurel,
-temple) drawn with fine op-art linework. They are original artwork from an
+head-and-rainbow emblem: classical motifs (Iris with feathered wings and rainbow halo, her
+pitcher, the rainbow bridge, laurel, temple, columns) drawn with fine op-art
+linework. The Iris motifs replace the Apollo ones (bust, lyre, sun chariot) from
+the 2026-11-17 Codex batch (`docs/brand/art/iris-art-spec.md`, provenance in
+`docs/brand/art/iris-art-provenance.md`). They are original artwork from an
 owner-run image batch, used only as decoration.
 
 - Pipeline: `scripts/brand/process_art.py <batch folder>` re-inks every
   native output to exactly `#8D4BA3` with the paper turned into transparency
   (needs Pillow). One file therefore works on both themes: a purple engraving
   on marble in light mode, glowing purple lines on black in dark mode.
-- App (`res/drawable-nodpi/art_*.webp`, `ApolloArt` in
-  `ui/common/ApolloBrand.kt`): Landing, About banner, and the empty, empty-chat
-  and offline states (`ui/common/StateViews.kt`). Only with the Apollo theme
+- App (`res/drawable-nodpi/art_*.webp`, `IrisArt` in
+  `ui/common/IrisBrand.kt`): Landing, About banner, and the empty, empty-chat
+  and offline states (`ui/common/StateViews.kt`). Only with the Iris theme
   and when the state has at least 360 dp of height; other presets and short
   layouts keep the icon.
 - Website: `website/assets/img/*.webp`.
 
 Native outputs are never edited; regenerate the derived files from them.
 
+## Terminal (Hermes TUI)
+
+`integrations/hermes-tui/iris.yaml` carries the identity into the Hermes Agent
+terminal UI: the emblem as the start screen in three sizes, the `IRIS` wordmark
+in the seven band colours, and a palette of saturated band hues (`#E5565B`,
+`#F59A45`, `#F4CB4B`, `#8CC665`, `#43C0B4`, `#5B9CF0`, `#A47CE0`) with marble
+text on true black. The same colours highlight code: strings orange, numbers
+yellow, keywords blue, comments green. `scripts/brand/generate_tui_art.py`
+generates the file from `docs/brand/iris-logo-master.svg`; the head is drawn
+solid in near-white, the rainbow is fitted cell by cell to kitty's block,
+octant and wedge characters. Sizes, palettes, terminal requirements and the
+required TUI patch are in `integrations/hermes-tui/README.md`.
+
 ## Website
 
-`website/` is the static site for apollo.wutz.io (English, German via a
+`website/` is the static site for iris.wutz.io (English, German via a
 persisted toggle, system-aware light/dark with a persisted toggle). Its CSS
-tokens mirror the colour table above; the header uses the vector emblem, the
-footer the painted gold emblem. The `Website` workflow publishes it to GitHub
-Pages and runs only on manual dispatch until the site goes live.
+tokens mirror the colour table above; the header and footer use the same
+full-colour emblem in both themes. The `Website` workflow publishes
+changes under `website/` on main to GitHub Pages at iris.wutz.io. The footer
+links the imprint and privacy policy of itmitalles.de; the page's own privacy
+section covers the app.

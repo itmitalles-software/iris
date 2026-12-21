@@ -78,6 +78,7 @@ import io.wutz.apollo.notification.correlationScopeId
 import io.wutz.apollo.share.SharedContent
 import io.wutz.apollo.ui.chat.ChatRequestTracker.PendingBranchRequest
 import io.wutz.apollo.ui.chat.ChatRequestTracker.SessionRequest
+import io.wutz.apollo.ui.chat.ChatSessionContext.SendOwner
 import io.wutz.apollo.ui.chat.fullbleed.TranscriptUiState
 import io.wutz.apollo.ui.chat.tool.ToolText
 import io.wutz.apollo.ui.chat.tool.ToolViewCache
@@ -541,6 +542,7 @@ class ChatViewModel(
 
     // ── Internal state ───────────────────────────────────────────────────
     private val _uiState = MutableStateFlow(ChatUiState())
+    private val sessionContext = ChatSessionContext({ _uiState.value.currentSessionId }, ::sendScope)
     private val transcriptWriter: ChatLocalTranscriptWriter =
         ChatLocalTranscriptWriter(
             scope = viewModelScope,
@@ -568,18 +570,9 @@ class ChatViewModel(
     /** Maps an in-flight RPC id to its method for UI error labeling. */
     private val requestTracker =
         ChatRequestTracker(
-            sessionGeneration = { sessionGeneration },
-            currentSessionId = { _uiState.value.currentSessionId },
-            sendScope = { sendScope() },
+            sessionContext = sessionContext,
             activeResumeSequence = { activeResumeRequestSequence },
         )
-
-    private data class SendOwner(
-        val scope: String,
-        val storageSessionId: String,
-        val agentSessionId: String,
-        val generation: Long,
-    )
 
     private data class HardInterruptRequest(
         val messageId: String,
@@ -618,7 +611,8 @@ class ChatViewModel(
     private var lastMainCompletionAt = 0L
     private var lastSubmissionKey: String? = null
     private var lastSubmissionAt = 0L
-    private var sessionGeneration = 0L
+    private val sessionGeneration: Long
+        get() = sessionContext.generation
     private var mainTurnEpoch = 0L
     private var lastPendingSendCreatedAt = 0L
 
@@ -629,8 +623,11 @@ class ChatViewModel(
     private var resumedGeneration = -1L
     private var hydratedGeneration = -1L
 
-    /** Runtime TUI session returned by session.resume; Desktop storage keeps the original ID. */
-    private var runtimeSessionId: String? = null
+    private var runtimeSessionId: String?
+        get() = sessionContext.runtimeSessionId
+        set(value) {
+            sessionContext.runtimeSessionId = value
+        }
 
     /** Issue #969: Prompt staged before session.create resolves. */
     private data class PendingPrompt(
@@ -662,28 +659,11 @@ class ChatViewModel(
 
     /** Show the "session gone" notice once the recovery create lands (create wipes messages). */
     private var pendingGoneSessionNotice = false
-    private var loadedMessageOffset = 0
-
-    /**
-     * True once the backend honored `order=latest` on the initial page (the
-     * pagination echo came back). Offsets then count BACK from the newest
-     * message and older pages INCREASE the offset; a full page means more
-     * older messages exist. False on legacy backends (no `order` param) —
-     * offsets stay absolute and decrease toward 0 (issue #859).
-     */
-    private var latestPaging = false
-
-    /**
-     * Apollo (#5): whether hydration has probed this session's paging protocol. A session created
-     * in this app is never hydrated, and syncing it with absolute positions persists `rest-<sid>-<n>`
-     * ids that never match the stable row ids a later cold start loads, so every turn showed twice.
-     */
-    private var pagingProtocolProbed = false
+    private var historyPager = ChatHistoryPager(MESSAGE_PAGE_SIZE)
     private var isSyncingMessages = false
     private var cacheCursor: ChatPersistenceRepository.Cursor? = null
     private var cacheHasOlder = false
     private var cacheLoaded = false
-    private var serverHasOlder = false
     private var cacheJob: Job? = null
     private var hydrationJob: Job? = null
     private var olderJob: Job? = null
@@ -727,7 +707,7 @@ class ChatViewModel(
             transcriptWriter = transcriptWriter,
             runtimeSessionId = { runtimeSessionId },
             sessionGeneration = { sessionGeneration },
-            latestPaging = { latestPaging },
+            latestPaging = { historyPager.latest },
             isCurrent = { sessionId, generation -> isCurrentSessionRequest(sessionId, generation) },
             activeReplyTarget = { ReplyNotificationTracker.getActiveTarget(getApplication()) },
             mediaUrl = ::gatewayMediaUrl,
@@ -915,7 +895,7 @@ class ChatViewModel(
             uiState = _uiState,
             scope = viewModelScope,
             ioDispatcher = ioDispatcher,
-            runtimeSessionId = { runtimeSessionId ?: _uiState.value.currentSessionId },
+            runtimeSessionId = { sessionContext.effectiveSessionId },
         )
 
     private val processesDelegate =
@@ -923,7 +903,7 @@ class ChatViewModel(
             uiState = _uiState,
             scope = viewModelScope,
             ioDispatcher = ioDispatcher,
-            runtimeSessionId = { runtimeSessionId ?: _uiState.value.currentSessionId },
+            runtimeSessionId = { sessionContext.effectiveSessionId },
         )
 
     private val streamingController =
@@ -1046,7 +1026,7 @@ class ChatViewModel(
                     activeResumeRequestSequence = ++resumeRequestSequence
                     activeHydrationRequestSequence = ++hydrationRequestSequence
                     // Preserve metadata so late results and errors are rejected as stale.
-                    sessionGeneration++
+                    sessionContext.invalidate()
                     queueDrainJob?.cancel()
                     queueDrainJob = null
                     // #129: invalidate and cancel paged work together, including its busy flags.
@@ -1265,7 +1245,7 @@ class ChatViewModel(
         // Reduce inside update{} so a concurrent off-main write (e.g. attachHostMedia on IO)
         // is retried against instead of being overwritten by a result computed from a stale
         // snapshot. The reducer is pure; only the result of the winning attempt is used.
-        val reducerSessionId = runtimeSessionId ?: _uiState.value.currentSessionId
+        val reducerSessionId = sessionContext.effectiveSessionId
         val streamingSnapshot = _streamingState.value
         var reduced: ReducerResult? = null
         _uiState.update { current ->
@@ -1299,7 +1279,7 @@ class ChatViewModel(
             }
 
             is WsEvent.SessionInfo -> {
-                val current = runtimeSessionId ?: _uiState.value.currentSessionId
+                val current = sessionContext.effectiveSessionId
                 // Ignore session.info events clearly tagged for a different session
                 if (event.sessionId == null || current == null || event.sessionId == current) {
                     handleSessionInfo(event.data)
@@ -1387,7 +1367,7 @@ class ChatViewModel(
             }
 
             is WsEvent.TranscriptResyncRequired -> {
-                val current = runtimeSessionId ?: _uiState.value.currentSessionId
+                val current = sessionContext.effectiveSessionId
                 if (current != null && (current == event.sessionId || event.sessionId.isEmpty())) {
                     val storageId = ActiveSessionHolder.resolveStoredSessionId(current) ?: current
                     loadSessionMessages(storageId, sessionGeneration)
@@ -1684,11 +1664,7 @@ class ChatViewModel(
     }
 
     /** Checks if an incoming WS event belongs to the currently active session. */
-    private fun isCurrentSession(eventSessionId: String?): Boolean {
-        // If the event has no session ID, process it (legacy compatibility)
-        if (eventSessionId == null) return true
-        return eventSessionId == runtimeSessionId || eventSessionId == _uiState.value.currentSessionId
-    }
+    private fun isCurrentSession(eventSessionId: String?): Boolean = sessionContext.isCurrentEvent(eventSessionId)
 
     private fun dispatchReducerEffects(effects: List<ReducerEffect>) {
         for (effect in effects) {
@@ -1741,7 +1717,7 @@ class ChatViewModel(
             ConnectionOperationParser
                 .parse(
                     pendingConnection,
-                    runtimeSessionId ?: _uiState.value.currentSessionId,
+                    sessionContext.effectiveSessionId,
                 )?.let(connectionOperationDelegate::acceptRequest)
         }
         // Session info pushed by backend when config changes
@@ -1828,7 +1804,7 @@ class ChatViewModel(
             if (pendingApproval != null) {
                 approvalsDelegate.maybeSurfacePendingApproval(
                     pendingApproval,
-                    runtimeSessionId ?: _uiState.value.currentSessionId,
+                    sessionContext.effectiveSessionId,
                 )
             }
             // Session.info can carry "pending_clarify" the same way — restore
@@ -1838,7 +1814,7 @@ class ChatViewModel(
             if (pendingClarify != null) {
                 surfacePendingClarify(
                     pendingClarify,
-                    runtimeSessionId ?: _uiState.value.currentSessionId,
+                    sessionContext.effectiveSessionId,
                 )
             }
         }
@@ -2659,26 +2635,16 @@ class ChatViewModel(
         storageSessionId: String,
         agentSessionId: String,
         generation: Long,
-    ): Boolean =
-        generation == sessionGeneration &&
-            scope == sendScope() &&
-            storageSessionId == _uiState.value.currentSessionId &&
-            agentSessionId == runtimeSessionId
+    ): Boolean = sessionContext.isCurrentSend(scope, storageSessionId, agentSessionId, generation)
 
-    private fun isCurrentSendContext(owner: SendOwner): Boolean =
-        isCurrentSendContext(
-            owner.scope,
-            owner.storageSessionId,
-            owner.agentSessionId,
-            owner.generation,
-        )
+    private fun isCurrentSendContext(owner: SendOwner): Boolean = sessionContext.isCurrentSend(owner)
 
     private fun captureSendOwner(
         storageSessionId: String,
         agentSessionId: String,
         scope: String = sendScope(),
         generation: Long = sessionGeneration,
-    ): SendOwner = SendOwner(scope, storageSessionId, agentSessionId, generation)
+    ): SendOwner = sessionContext.captureSendOwner(storageSessionId, agentSessionId, scope, generation)
 
     /** Context invalidation and synchronous WS enqueue are serialized on Main. */
     private suspend fun <T> withCurrentSendOwner(
@@ -4576,7 +4542,7 @@ class ChatViewModel(
     }
 
     fun hydrateSubagents(sessionId: String? = null) {
-        subagentsDelegate.hydrateSubagents(sessionId ?: runtimeSessionId ?: _uiState.value.currentSessionId)
+        subagentsDelegate.hydrateSubagents(sessionId ?: sessionContext.effectiveSessionId)
     }
 
     /** Adaptive `process.list` polling while the chat is visible; returns only when cancelled. */
@@ -5007,7 +4973,7 @@ class ChatViewModel(
     }
 
     private fun publishHistoryAvailability() {
-        _uiState.update { it.copy(hasOlderMessages = cacheHasOlder || serverHasOlder) }
+        _uiState.update { it.copy(hasOlderMessages = cacheHasOlder || historyPager.hasOlder) }
     }
 
     private fun resetTimelineState() {
@@ -5107,10 +5073,7 @@ class ChatViewModel(
                     if (!valid()) return@launch
                     // Backends without stable latest IDs use the legacy absolute-position protocol.
                     val useLatest =
-                        latestResult is NetworkResult.Success &&
-                            latestResult.data.pagination?.order == "latest" &&
-                            latestResult.data.messages.all { it.id != null }
-                    if (latestResult is NetworkResult.Success) pagingProtocolProbed = true
+                        latestResult is NetworkResult.Success && historyPager.acceptProbe(latestResult.data)
                     val (result, requestedOffset) =
                         if (useLatest || latestResult is NetworkResult.Failure) {
                             latestResult to 0
@@ -5123,7 +5086,7 @@ class ChatViewModel(
                     if (!valid()) return@launch
                     when (result) {
                         is NetworkResult.Success -> {
-                            val serverOffset = result.data.pagination?.offset ?: result.data.offset ?: requestedOffset
+                            val serverOffset = result.data.effectiveOffset(requestedOffset)
                             val raw = result.data.messages
                             val page =
                                 mergeHistoryPage(
@@ -5143,11 +5106,7 @@ class ChatViewModel(
                                 } ?: return@launch
                             persistHistoryPage(page, sessionId)
                             if (!valid()) return@launch
-                            latestPaging = useLatest
-                            // Cursor counts RAW rows, including hidden reasoning/placeholder rows.
-                            loadedMessageOffset = if (useLatest) serverOffset + raw.size else serverOffset
-                            serverHasOlder = raw.isNotEmpty() &&
-                                if (useLatest) raw.size >= MESSAGE_PAGE_SIZE else serverOffset > 0
+                            historyPager.hydrated(result.data, serverOffset, useLatest)
                             sessionHasServerPresence = true
                             publishHistoryAvailability()
                             hydratedGeneration = generation
@@ -5159,7 +5118,7 @@ class ChatViewModel(
                             if (error.contains("404", ignoreCase = true) ||
                                 error.contains("not found", ignoreCase = true)
                             ) {
-                                serverHasOlder = false
+                                historyPager.unavailable()
                                 publishHistoryAvailability()
                                 hydratedGeneration = generation
                                 finishResumeWhenHydrated(generation)
@@ -5318,7 +5277,7 @@ class ChatViewModel(
         title: String,
         isLoading: Boolean,
     ): Long {
-        val generation = ++sessionGeneration
+        val generation = sessionContext.invalidate()
         noticesDelegate.reset()
         // A slow drain belongs to the old session and must not block the resumed queue.
         queueDrainJob?.cancel()
@@ -5343,10 +5302,7 @@ class ChatViewModel(
         cacheCursor = null
         cacheHasOlder = false
         cacheLoaded = false
-        serverHasOlder = false
-        loadedMessageOffset = 0
-        latestPaging = false
-        pagingProtocolProbed = false
+        historyPager = ChatHistoryPager(MESSAGE_PAGE_SIZE)
         isSyncingMessages = false
         streamingController.resetStreaming()
         _streamingState.value = StreamingState()
@@ -5559,7 +5515,7 @@ class ChatViewModel(
         hydratedGeneration = -1L
         activeResumeRequestSequence = ++resumeRequestSequence
         // Late results/errors tied to the reclaimed runtime are rejected as stale.
-        sessionGeneration++
+        sessionContext.invalidate()
         queueDrainJob?.cancel()
         queueDrainJob = null
         cancelResumeRetry()
@@ -5681,7 +5637,7 @@ class ChatViewModel(
         if (!state.hasOlderMessages || state.isLoadingOlder || olderJob?.isActive == true) return
         if (cacheJob?.isActive == true) return
         val fromCache = cacheHasOlder || !cacheLoaded
-        if (!fromCache && (hydrationJob?.isActive == true || isSyncingMessages || !serverHasOlder)) return
+        if (!fromCache && (hydrationJob?.isActive == true || isSyncingMessages || !historyPager.hasOlder)) return
         val generation = sessionGeneration
         val requestSequence = activeHydrationRequestSequence
         val valid = { isCurrentHydration(sessionId, generation, requestSequence) }
@@ -5703,18 +5659,15 @@ class ChatViewModel(
                         // Hydration persists canonical rows behind the local cache cursor. Consume
                         // those already-visible echoes without spending another older-history action.
                     }
-                    if (hydrationJob?.isActive == true || isSyncingMessages || !serverHasOlder) return@launch
-                    // Cache reads may suspend through hydration/sync; use the current server cursor.
-                    val useLatest = latestPaging
-                    val oldOffset = loadedMessageOffset
-                    val offset = if (useLatest) oldOffset else (oldOffset - MESSAGE_PAGE_SIZE).coerceAtLeast(0)
-                    val limit = if (useLatest) MESSAGE_PAGE_SIZE else oldOffset - offset
-                    if (limit <= 0) return@launch
-                    val result = fetchMessagePage(sessionId, offset, limit, order = if (useLatest) "latest" else null)
+                    if (hydrationJob?.isActive == true || isSyncingMessages) return@launch
+                    // Cache reads may suspend through hydration/sync. Read the cursor only now.
+                    val request = historyPager.olderRequest() ?: return@launch
+                    val useLatest = historyPager.latest
+                    val result = fetchMessagePage(sessionId, request.offset, request.limit, request.order)
                     if (!valid()) return@launch
                     when (result) {
                         is NetworkResult.Success -> {
-                            val returnedOffset = result.data.pagination?.offset ?: result.data.offset ?: offset
+                            val returnedOffset = result.data.effectiveOffset(request.offset)
                             val raw = result.data.messages
                             val page =
                                 mergeHistoryPage(valid, prepend = true) { current ->
@@ -5731,13 +5684,7 @@ class ChatViewModel(
                                 } ?: return@launch
                             persistHistoryPage(page, sessionId)
                             if (!valid()) return@launch
-                            loadedMessageOffset = if (useLatest) returnedOffset + raw.size else returnedOffset
-                            serverHasOlder = raw.isNotEmpty() &&
-                                if (useLatest) {
-                                    loadedMessageOffset > oldOffset && raw.size >= limit
-                                } else {
-                                    returnedOffset < oldOffset && returnedOffset > 0
-                                }
+                            historyPager.loadedOlder(returnedOffset, raw.size)
                             publishHistoryAvailability()
                         }
 
@@ -5786,7 +5733,7 @@ class ChatViewModel(
         val generation = sessionGeneration
         val requestSequence = activeHydrationRequestSequence
         val valid = { isCurrentHydration(sessionId, generation, requestSequence) }
-        val useLatest = latestPaging
+        val useLatest = historyPager.latest
         // #1427: acceptance alone is normal live UX. Only a completed turn followed by
         // successful history verification can move its still-unmatched receipts into recovery.
         // Capture the rows before suspending so a later prompt/retry cannot be quarantined.
@@ -5808,12 +5755,12 @@ class ChatViewModel(
                     .mapNotNull { serverMessageIndex(it.canonicalRestId ?: it.id, sessionId) }
                     .maxOrNull()
                     ?.plus(1)
-                    ?: loadedMessageOffset
+                    ?: historyPager.offset
             }
-        // Apollo (#5): a session created in this app was never hydrated, so its paging protocol is
+        // Iris (#5): a session created in this app was never hydrated, so its paging protocol is
         // still unknown. Probe it once like hydration does: absolute positions would persist
         // rest-<sid>-<n> ids that never match the stable row ids a later cold start loads.
-        val probeLatest = !useLatest && !pagingProtocolProbed
+        val probeLatest = historyPager.needsProbe
         isSyncingMessages = true
         syncJob =
             viewModelScope.launch {
@@ -5829,15 +5776,8 @@ class ChatViewModel(
                     if (!valid()) return@launch
                     if (probeLatest) {
                         val probe = result
-                        val supportsLatest =
-                            probe is NetworkResult.Success &&
-                                probe.data.pagination?.order == "latest" &&
-                                probe.data.messages.all { it.id != null }
-                        if (probe is NetworkResult.Success) pagingProtocolProbed = true
-                        if (supportsLatest) {
-                            latestPaging = true
+                        if (probe is NetworkResult.Success && historyPager.acceptProbe(probe.data)) {
                             latestOrder = true
-                            loadedMessageOffset = probe.data.messages.size
                         } else {
                             // Legacy backend or a failed probe: sync exactly as before (absolute positions).
                             result = fetchMessagePage(sessionId, nextOffset, MESSAGE_PAGE_SIZE, null)
@@ -5845,7 +5785,7 @@ class ChatViewModel(
                         }
                     }
                     if (result is NetworkResult.Success) {
-                        val offset = result.data.pagination?.offset ?: result.data.offset ?: nextOffset
+                        val offset = result.data.effectiveOffset(if (latestOrder) 0 else nextOffset)
                         val page =
                             mergeHistoryPage(
                                 valid,
@@ -5865,7 +5805,12 @@ class ChatViewModel(
                                 )
                             } ?: return@launch
                         persistHistoryPage(page, sessionId)
-                        if (valid() && !mainTurnBusy && mainTurnEpoch == completedTurnEpoch) {
+                        if (!valid()) return@launch
+                        if (latestOrder) {
+                            historyPager.syncedLatest(result.data, offset)
+                            publishHistoryAvailability()
+                        }
+                        if (!mainTurnBusy && mainTurnEpoch == completedTurnEpoch) {
                             unverifiedAccepted.forEach { receipt ->
                                 // A gateway-issued user_row_id means the row is stored: never walk back to UNKNOWN.
                                 if (canDemoteAcceptedReceipt(receipt) && sendStore.all().any { it == receipt }) {
@@ -5873,9 +5818,6 @@ class ChatViewModel(
                                 }
                             }
                         }
-                        // Never derive the older cursor from displayed rows or reset it to this latest page.
-                        // Append-only growth shifts from-end offsets toward newer rows: the next older
-                        // request may overlap, but stable IDs remove echoes without skipping any history.
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -6000,7 +5942,7 @@ class ChatViewModel(
      * visible in the transcript.
      */
     fun dismissClarify() {
-        val sessionId = runtimeSessionId ?: _uiState.value.currentSessionId ?: return
+        val sessionId = sessionContext.effectiveSessionId ?: return
         val clarify = _uiState.value.clarifyRequest
         val clarifyId = clarify?.clarifyId
         val serverRequestId = clarify?.serverRequestId
