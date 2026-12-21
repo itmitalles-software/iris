@@ -886,4 +886,20 @@ class RpcChannelTest {
             assertTrue(deferred.await() is JsonObject)
             assertEquals(1, events.filterIsInstance<WsEvent.RpcResult>().size)
         }
+
+    @Test
+    fun rejectPendingExcept_keepsListedIdsAndFailsOthers() =
+        runTest {
+            val gateway = FakeGateway(this, testJson)
+            val queued = gateway.channel.request("session.list")
+            val queuedId = gateway.sentRequests.last().id
+            val sent = gateway.channel.request("prompt.submit")
+
+            gateway.channel.rejectPendingExcept(setOf(queuedId))
+
+            assertTrue(sent.isCancelled || sent.isCompleted)
+            assertTrue(runCatching { sent.getCompleted() }.isFailure)
+            assertTrue(!queued.isCompleted)
+            queued.cancel()
+        }
 }

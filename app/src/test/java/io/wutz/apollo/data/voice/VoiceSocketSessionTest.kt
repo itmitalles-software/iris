@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -320,5 +321,18 @@ class VoiceSocketSessionTest {
             assertTrue(session.hasFailed)
             assertTrue(session.wasRejected)
             assertNull(session.finish(100))
+        }
+
+    @Test
+    fun `cancelling finish cancels the live STT socket`() =
+        runBlocking {
+            val fakeWs = io.mockk.mockk<okhttp3.WebSocket>(relaxed = true)
+            val session = TranscribeStreamSession(scope, 16_000, {}, { _, _ -> fakeWs })
+            session.open()
+            val job = launch { session.finish(5_000) }
+            kotlinx.coroutines.delay(50)
+            job.cancel()
+            job.join()
+            io.mockk.verify(atLeast = 1) { fakeWs.close(1000, null) }
         }
 }

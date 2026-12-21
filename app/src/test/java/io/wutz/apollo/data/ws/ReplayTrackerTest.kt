@@ -291,6 +291,44 @@ class ReplayTrackerTest {
         }
 
     @Test
+    fun `live frame arriving while held frames drain is emitted after them in sequence order`() =
+        runTest {
+            val deferred = CompletableDeferred<SessionEventsSinceResult>()
+            val emitted = mutableListOf<WsEvent>()
+            val held7 = WsEvent.MessageToken(token = "held7", sessionId = "s1")
+            val held8 = WsEvent.MessageToken(token = "held8", sessionId = "s1")
+            val live9 = WsEvent.MessageToken(token = "live9", sessionId = "s1")
+            lateinit var tracker: ReplayTracker
+            tracker =
+                ReplayTracker(
+                    scope = this,
+                    fetchEventsSince = { deferred.await() },
+                    emitEvent = { event ->
+                        emitted.add(event)
+                        // A live frame from the socket thread lands while the held frames are drained.
+                        if (event === held7) tracker.acceptLiveEvent("s1", 9, live9)
+                    },
+                )
+
+            tracker.setSeqWatermark("s1", 6)
+            tracker.triggerReplay()
+            tracker.acceptLiveEvent("s1", 7, held7)
+            tracker.acceptLiveEvent("s1", 8, held8)
+            deferred.complete(SessionEventsSinceResult())
+            testScheduler.advanceUntilIdle()
+
+            // Before the fix live 9 overtook held 8, raised the watermark to 9 and held 8 was dropped.
+            assertEquals(listOf<WsEvent>(held7, held8, live9), emitted)
+            assertEquals(9, tracker.getSeqWatermarks()["s1"])
+            assertFalse(tracker.isReplayInFlight())
+
+            // Once drained, live frames flow directly again.
+            val live10 = WsEvent.MessageToken(token = "live10", sessionId = "s1")
+            tracker.acceptLiveEvent("s1", 10, live10)
+            assertEquals(live10, emitted.last())
+        }
+
+    @Test
     fun `epoch change clears all watermarks updates epoch and requests transcript resync`() =
         runTest {
             val emitted = mutableListOf<WsEvent>()
@@ -552,4 +590,32 @@ class ReplayTrackerTest {
         assertEquals(listOf(expectedEvent), emitted)
         assertEquals(11, tracker.getSeqWatermarks()["s1"])
     }
+
+    @Test
+    fun clearDuringReplay_doesNotEmitResyncOrLeaveInFlight() =
+        runTest {
+            val emitted = mutableListOf<WsEvent>()
+            val gate =
+                kotlinx.coroutines
+                    .CompletableDeferred<io.wutz.apollo.data.ws.contract.SessionEventsSinceResult>()
+            val tracker =
+                ReplayTracker(
+                    scope = this,
+                    fetchEventsSince = { gate.await() },
+                    emitEvent = { emitted += it },
+                )
+            tracker.setSeqWatermark("s1", 5)
+            tracker.triggerReplay()
+            assertTrue(tracker.isReplayInFlight())
+
+            tracker.clear()
+            gate.complete(
+                io.wutz.apollo.data.ws.contract
+                    .SessionEventsSinceResult(),
+            )
+            advanceUntilIdle()
+
+            assertFalse(tracker.isReplayInFlight())
+            assertTrue(emitted.none { it is WsEvent.TranscriptResyncRequired })
+        }
 }

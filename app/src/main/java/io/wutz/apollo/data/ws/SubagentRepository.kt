@@ -35,6 +35,8 @@ object SubagentRepository {
                     suppressErrorEvent = true,
                 )
             decode<SubagentListResponse>(result)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "subagent.list request failed for session $sessionId: ${e.message}")
             null

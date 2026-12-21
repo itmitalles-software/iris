@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 
 /**
  * Lightweight disk cache for the initial page of sessions.
@@ -24,6 +26,11 @@ import kotlinx.coroutines.launch
 object SessionListCacheStore {
     private const val PREFS_NAME = "hermes_sessions_cache"
     private const val KEY_PREFIX = "sessions_page_"
+    private const val MAX_STORED_KEYS = 20
+
+    /** Write order of the stored pages (oldest first); outside [KEY_PREFIX], so not a page itself. */
+    private const val KEY_ORDER = "sessions_order"
+    private val orderSerializer = ListSerializer(String.serializer())
 
     @Volatile
     private var prefs: SharedPreferences? = null
@@ -53,6 +60,11 @@ object SessionListCacheStore {
         }
     }
 
+    /**
+     * Stores [data] as the most recently written page. Beyond [MAX_STORED_KEYS] pages the least
+     * recently written ones are evicted (pages from before the order index count as the oldest),
+     * so the page just written, typically the one on screen, always survives.
+     */
     fun put(
         key: String,
         data: SessionListResponse,
@@ -61,7 +73,17 @@ object SessionListCacheStore {
         write {
             try {
                 val json = OkHttpProvider.json.encodeToString(SessionListResponse.serializer(), data)
-                p.edit().putString(KEY_PREFIX + key, json).apply()
+                val entryKey = KEY_PREFIX + key
+                val stored = p.all.keys.filterTo(LinkedHashSet()) { it.startsWith(KEY_PREFIX) && it != entryKey }
+                val ordered = readOrder(p).filter { it in stored }
+                val oldestFirst = (stored - ordered.toSet()).toList() + ordered
+                val evictCount = (oldestFirst.size - MAX_STORED_KEYS + 1).coerceAtLeast(0)
+                val editor = p.edit()
+                oldestFirst.take(evictCount).forEach(editor::remove)
+                editor
+                    .putString(entryKey, json)
+                    .putString(KEY_ORDER, encodeOrder(oldestFirst.drop(evictCount) + entryKey))
+                    .apply()
             } catch (_: Exception) {
                 // Ignore serialization issues on cache save
             }
@@ -70,13 +92,28 @@ object SessionListCacheStore {
 
     fun remove(key: String) {
         val p = prefs ?: return
-        write { p.edit().remove(KEY_PREFIX + key).apply() }
+        write {
+            val entryKey = KEY_PREFIX + key
+            p
+                .edit()
+                .remove(entryKey)
+                .putString(KEY_ORDER, encodeOrder(readOrder(p) - entryKey))
+                .apply()
+        }
     }
 
     fun clear() {
         val p = prefs ?: return
         write { p.edit().clear().apply() }
     }
+
+    private fun readOrder(p: SharedPreferences): List<String> =
+        p
+            .getString(KEY_ORDER, null)
+            ?.let { raw -> runCatching { OkHttpProvider.json.decodeFromString(orderSerializer, raw) }.getOrNull() }
+            .orEmpty()
+
+    private fun encodeOrder(order: List<String>): String = OkHttpProvider.json.encodeToString(orderSerializer, order)
 
     private fun write(block: () -> Unit) {
         writeScope.launch(writeDispatcher) { block() }
