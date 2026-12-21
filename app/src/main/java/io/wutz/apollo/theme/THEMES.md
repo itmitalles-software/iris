@@ -19,7 +19,7 @@ app/src/main/java/io/wutz/apollo/theme/
 ├── HermesStatusColors.kt          # semantic status color model (success/warning/error/info + on*)
 ├── Type.kt / Shapes.kt            # typography + shape tokens
 ├── IrisType.kt                  # Cinzel display styles + wordmark (Iris preset only)
-├── IrisAccents.kt                 # Iris accent mode, colorful hues, AccentScope
+├── IrisAccents.kt                 # Iris accent mode, colorful hues, AccentScope, rainbow fill
 ├── AccentPalette.kt               # hue -> contrast-checked accent families (OKLCH)
 ├── Spacing.kt / Motion.kt         # spacing + motion tokens
 ├── SystemBars.kt                  # system bar icons/scrims follow the in-app light/dark choice
@@ -136,20 +136,29 @@ documented in [docs/BRANDING.md](../../../../../../../../docs/BRANDING.md).
 
 ### Accent system (Iris only)
 
-`AccentMode` + `accentHue` live in `ServerStoreState` (defaults: `COLORFUL`,
-210) and reach `HermesControlTheme(accentMode, accentHue)` through
-`AuthManager` flows. Settings → Appearance shows a "Colorful (default)" chip
-and a rainbow hue slider while Iris is the preset and Material You is off.
+`AccentMode` + `accentHue` live in `ServerStoreState` (defaults:
+`DEFAULT_ACCENT_MODE` = `RAINBOW`, `DEFAULT_ACCENT_HUE` = 275, Iris purple) and
+reach `HermesControlTheme(accentMode, accentHue)` through `AuthManager` flows.
+Settings → Appearance shows "Rainbow (default)" and "Colorful" chips and a
+rainbow hue slider while Iris is the preset and Material You is off.
 
+- `RAINBOW` (default): one purple base accent for the whole app (also the IRIS
+  wordmark); the selected drawer destination is filled with the Iris rainbow
+  (`irisRainbowFill()`: a horizontal gradient of seven vivid stops, red, orange,
+  yellow, green, cyan, blue, violet, with one dark content color that holds AA
+  on every stop; `AccentPalette.kt`, `rainbowAccent()`). The same stops serve both modes.
+- `COLORFUL`: `ColorfulAccentHues` = cyan 180, yellow 60, purple 275,
+  green 120, orange 30 (HSV hues, the rainbow's own colors). `ScreenRegistry.accentSlotFor` assigns them
+  round-robin in drawer order, so every accent is used equally often (±1).
+  Chat is grey (`NEUTRAL_ACCENT_SLOT`, the palette of one hue turned into the
+  greys of equal luminance, `greyed()`), but still counts in the rotation, so
+  History is yellow and Cron cyan. Drill-downs take their owner's slot; screens
+  outside the drawer (landing, sign-in) keep the base purple (`BASE_ACCENT_SLOT`).
+  `Navigation.kt` wraps each entry in `AccentScope(slot)`, which re-provides
+  `MaterialTheme` with that accent's primary/secondary/tertiary families.
 - `CUSTOM`: one palette from the user's hue for the whole app.
-- `COLORFUL` (default): `ColorfulAccentHues` = cyan 187, yellow 48, purple 275,
-  green 140, orange 28 (HSV hues). `ScreenRegistry.accentSlotFor` assigns them
-  round-robin in drawer order (Chat first, so cyan), so every accent is used
-  equally often (±1); drill-downs take their owner's slot, every other screen
-  slot 0. `Navigation.kt` wraps each entry in `AccentScope(slot)`, which
-  re-provides `MaterialTheme` with that accent's primary/secondary/tertiary
-  families; the drawer tints each destination icon with its accent
-  (`colorfulAccentInk`). Everything outside a scope uses slot 0.
+- In every mode the drawer icons stay grey (`onSurfaceVariant`); only the selected
+  destination is colored (rainbow fill or its accent container).
 
 The generator converts the HSV hue to the OKLCH hue of the saturated sRGB
 color, builds every role in OKLCH at that hue (chroma reduced to the sRGB gamut)
@@ -161,10 +170,10 @@ near-black `onPrimaryContainer`. Dark: `primary` around OKLCH L 0.8 with a dark
 and its ink can be close in luminance, draw content on `primaryContainer` with
 `onPrimaryContainer`, not `primary`.
 
-`ThemeAccentPaletteTest` sweeps hues 0..355 (step 5) and the five colorful
-accents in both modes with the same pair lists as the preset tests
-(`ThemeContrastContracts.kt`); `ScreenAccentTest` checks the even, stable
-assignment.
+`ThemeAccentPaletteTest` sweeps hues 0..355 (step 5), the five colorful
+accents and the grey accent in both modes with the same pair lists as the preset
+tests (`ThemeContrastContracts.kt`) and checks the rainbow stops against their
+content color; `ScreenAccentTest` checks the even, stable assignment.
 
 ## Garnet
 

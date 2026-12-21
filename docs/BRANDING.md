@@ -25,8 +25,8 @@ licenses of Hermes Mobile and Hermes Agent cover code, not trademarks.
 ## Visual direction
 
 Classical meets technical: dark monumental surfaces (pure white in light
-mode), a colorful rainbow accent, Roman capitals, and fine technical linework (dial ticks, grid,
-Greek-key band) used sparingly. No fantasy chrome, no heavy textures, no
+mode), a purple accent with a rainbow highlight, Roman capitals, and fine technical linework
+(dial ticks, grid, Greek-key band) used sparingly. No fantasy chrome, no heavy textures, no
 decorative animation; readability and speed come first.
 
 The Hermes Agent / Nous Research references informed the mood only: dark
@@ -89,8 +89,8 @@ CairoSVG. FontTools and CairoSVG are asset-generation dependencies only.
 
 ## Colour
 
-Owner request 2026-12-21: light mode is white, the accent is colorful by
-default or freely chosen on a rainbow slider. Neutrals and status colors are
+Owner request 2026-12-21: light mode is white, the accent is purple with a
+rainbow highlight by default, colorful per screen or freely chosen on a rainbow slider. Neutrals and status colors are
 fixed in `theme/presets/IrisScheme.kt`; the accent families are generated per
 hue in `theme/AccentPalette.kt` (OKLCH with WCAG correction, see
 `theme/THEMES.md`). All text pairs are >= 4.5:1, graphics >= 3:1
@@ -106,17 +106,26 @@ used until then is superseded.
 | Outline / outline variant (hairline) | `#7D7972` / `#34343B` | `#737373` / `#E3E3E3` |
 | Success / warning / error / info | `#93C493` / `#DDAA5E` / `#E5857A` / `#94B9DE` | `#2D6A39` / `#805300` / `#B3261E` / `#2B5C8C` |
 
-Accents. "Colorful" (the default) assigns these five round-robin to the drawer
-destinations, Chat first; "Custom" generates the same roles from any hue
-(default slider position 210).
+Accents. "Rainbow" (the default) uses purple everywhere and fills the selected
+drawer destination with the rainbow gradient (red, orange, yellow, green, cyan,
+blue, violet; one near-black content color holds 4.5:1 on every stop). "Colorful"
+assigns the five accents below round-robin to the drawer destinations, with Chat in
+grey (the green palette turned into the greys of equal luminance) but still counted in
+the rotation; "Custom" generates the same roles from any hue (slider start 275, purple).
 
 | Accent (HSV hue) | Light ink (`primary`) | Light fill (`primaryContainer`) | Dark ink (`primary`) | Dark container |
 | --- | --- | --- | --- | --- |
-| Cyan (187) | `#008092` | `#00DFFD` | `#00D5F1` | `#003A43` |
-| Yellow (48) | `#8E7100` | `#FDCA00` | `#E5B816` | `#403100` |
+| Cyan (180) | `#008282` | `#00FDFD` | `#00D8D8` | `#003B3B` |
+| Yellow (60) | `#787800` | `#FCFC00` | `#C5C631` | `#353500` |
 | Purple (275) | `#9C39FF` | `#A05CF5` | `#CAACFF` | `#3A2855` |
-| Green (140) | `#008829` | `#5CF973` | `#72D97C` | `#113D17` |
-| Orange (28) | `#BE5700` | `#FF7806` | `#FFA472` | `#522405` |
+| Green (120) | `#008700` | `#6CF464` | `#7CD775` | `#163D14` |
+| Orange (30) | `#B95B00` | `#FE8000` | `#FFA56A` | `#512501` |
+| Grey (Chat in Colorful) | `#747474` | `#D8D8D8` | `#C2C2C2` | `#353535` |
+
+The rainbow stops, left to right: `#FF0B06`, `#FE8000`, `#FCFC00`, `#49F942`, `#00FDFD`,
+`#3D76FF`, `#A250FF`, with a near-black purple content color (about `#140E1D`). Each
+stop is the most saturated in-gamut tone of its hue, lightened only as far as that content
+color needs for 4.5:1; the same stops serve light and dark mode.
 
 Light fills carry near-black content (`onPrimaryContainer`), light inks white
 content. The brief's near-black `#0B0B0D` is the first dark container step; the
@@ -145,8 +154,9 @@ Only when `ThemePreset.APOLLO` is active, so upstream presets look as before:
   hairline instead of a solid `primary` fill (`ui/chat/UserBubble.kt`).
 - Tool calls: 2 dp accent edge, brighter while the tool runs
   (`ui/chat/ToolBubble.kt`).
-- Drawer: each destination icon in its colorful accent; the selected item uses
-  that accent's fill.
+- Drawer: icons and labels stay grey (`onSurfaceVariant`); the selected item is
+  filled with the rainbow gradient, or with its screen accent in the colorful mode.
+  The IRIS wordmark follows the base accent (purple by default).
 
 ## Illustrations
 

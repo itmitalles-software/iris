@@ -57,12 +57,18 @@ burying them in dated log entries.
   and dark mode's true-black base stay. Light Iris page, bars, panels, sheets and
   dialogs are `#FFFFFF`, separated by neutral hairlines; only the highest
   container tier and `surfaceVariant` keep `#F0F0F0` so default cards, filled
-  fields and switch tracks stay visible (pending owner confirmation). The accent is `COLORFUL` by default: cyan,
-  yellow, purple, green and orange go round-robin over the drawer destinations
-  (Chat first, so cyan), one accent per screen, drill-downs take their owner's
-  accent, everything else uses cyan. `CUSTOM` uses one hue from the rainbow
-  slider in Settings → Appearance everywhere; the hue is remembered while
-  colorful is active. Palettes are generated in OKLCH with WCAG correction
+  fields and switch tracks stay visible (pending owner confirmation). The accent mode is `RAINBOW` by default
+  (owner, same day, after the first review: "default akzentfarbe soll lila sein" /
+  "oder default akzentfarbe ist regebogenverlauf"): purple everywhere, the IRIS
+  wordmark purple, drawer icons dark grey again, and the selected drawer
+  destination filled with a seven-stop rainbow gradient. `COLORFUL` stays
+  selectable: cyan, yellow, purple, green and orange go round-robin over the drawer
+  destinations, with Chat grey but still counted in the rotation, drill-downs take
+  their owner's accent, other screens keep the purple base. `CUSTOM` uses one hue
+  from the rainbow slider in Settings → Appearance everywhere; the hue is
+  remembered while another mode is active. Vivid yellow, neon green or light
+  orange cannot be icon or text colors on white at 4.5:1, so they live in fills
+  with dark content only. Palettes are generated in OKLCH with WCAG correction
   (`theme/AccentPalette.kt`). This supersedes the gold palette of "Keep the gold
   Apollo theme" below; typography, emblem and illustrations stay.
 - **Dark theme by default** (2026-10-13, explicit owner requirement; kept
