@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.data.local.AuthManagerTest" tests="42" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:51:58.692Z" hostname="base" time="7.638">
+  <properties/>
+  <testcase name="testWsUrl_nullToken" classname="io.wutz.apollo.data.local.AuthManagerTest" time="1.15"/>
+  <testcase name="testGetToken_selectiveProfileTokens_areIsolatedWhenMissing" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.121"/>
+  <testcase name="failedKeystoreCanRetryWithoutClearingCredentials" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.122"/>
+  <testcase name="testActiveProfileId_persistedToPrefs" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.12"/>
+  <testcase name="testGetPort_usesProfilePortWhenSelected" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.133"/>
+  <testcase name="testSetToken_writesToProfileTokenWhenSelected" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.161"/>
+  <testcase name="testGetToken_switchesTokenWhenProfileChanges" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.114"/>
+  <testcase name="existingDatabaseKeyIsPreserved" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.124"/>
+  <testcase name="testGetToken_profileWithoutToken_doesNotFallBackToDefault" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.111"/>
+  <testcase name="testWsUrl" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.1"/>
+  <testcase name="testProfileTokenRoundTrip" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.112"/>
+  <testcase name="testBaseUrl" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.116"/>
+  <testcase name="testGetAndSetToken_null" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.114"/>
+  <testcase name="testActiveProfileId_blankAndNullClear" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.099"/>
+  <testcase name="aTransientKeystoreErrorOffersTheResetOnlyAfterTheRetryFailedToo" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.093"/>
+  <testcase name="testMigrateLegacyToken_foldsIntoDefaultProfile" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.101"/>
+  <testcase name="aSuccessfulStartClearsTheFailure" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.11"/>
+  <testcase name="testTokenCaching" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.113"/>
+  <testcase name="testEnsureDefaultProfile_createsDefaultWhenMissing" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.115"/>
+  <testcase name="testSetToken_switchingProfiles_maintainsSeparateTokens" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.107"/>
+  <testcase name="failedDatabaseKeyWriteDoesNotCacheUnsavedPassword" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.097"/>
+  <testcase name="testGetToken_usesProfileTokenWhenSelected" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.102"/>
+  <testcase name="testSetSelectedProfileId_refreshesBaseUrlFlow" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.09"/>
+  <testcase name="testGetHost_fallsBackToDefaultWhenSelectedProfileIdNotFound" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.083"/>
+  <testcase name="testGetHost_usesProfileHostWhenSelected" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.095"/>
+  <testcase name="undecryptableCredentialsOfferTheResetOnTheFirstFailure" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.103"/>
+  <testcase name="testGetAndSetToken" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.095"/>
+  <testcase name="testGetAndSetLastKnownLatestTag" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.107"/>
+  <testcase name="testEnsureDefaultProfile_doesNotDuplicateExisting" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.084"/>
+  <testcase name="databaseKeyIsCreatedOnceAndCacheReturnsDefensiveCopies" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.09"/>
+  <testcase name="testSetBaseUrl_updatesProfileWhenSelected" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.099"/>
+  <testcase name="testGetHostAndPortFromBaseUrl" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.093"/>
+  <testcase name="testGetToken_profileWithoutToken_doesNotFallBackToDefaultToken" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.113"/>
+  <testcase name="testConnectionProfiles_roundTrip" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.104"/>
+  <testcase name="testGetSelectedProfileId_returnsNullForEmptyString" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.088"/>
+  <testcase name="testGetAndSetAutoReconnect" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.097"/>
+  <testcase name="testSetToken_toNull_clearsProfileToken" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.094"/>
+  <testcase name="testActiveProfileId_notClampedByLocalConnectionProfiles" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.084"/>
+  <testcase name="testSetToken_writesToDefaultProfileWhenNoSelection" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.094"/>
+  <testcase name="delayedKeystoreDoesNotBlockCallerOrExpireAfterTwoSeconds" classname="io.wutz.apollo.data.local.AuthManagerTest" time="2.209"/>
+  <testcase name="testActiveProfileId_restoredFromPrefsAfterRestart" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.12"/>
+  <testcase name="defaultTokenUpdateDoesNotPopulateAnotherConnectionCache" classname="io.wutz.apollo.data.local.AuthManagerTest" time="0.145"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[WARNING: A Java agent has been loaded dynamically (/home/tim/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.18.2/62f38a6faf7f069d661b79a07d566f504b0b20c4/byte-buddy-agent-1.18.2.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+]]></system-err>
+</testsuite>
