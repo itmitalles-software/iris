@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" tests="52" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:23:31.835Z" hostname="base" time="63.875">
+  <properties/>
+  <testcase name="paging_syncAfterLargeBurstRepairsGapEvenWhenOlderPagesWereLoaded" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.435"/>
+  <testcase name="paging_restoredLegacyUserBlockBeforeRestDoesNotFollowNewestReply" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="0.945"/>
+  <testcase name="paging_coldLocalPendingOrphansBeforeRestKeepIdentityWithoutTailPlacement" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.325"/>
+  <testcase name="paging_restoredLegacyUserBlockAfterRestDoesNotFollowNewestReply" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.344"/>
+  <testcase name="testLoadOlderMessages_honorsServerReturnedOffset" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.07"/>
+  <testcase name="paging_coldRestoredAcceptedLegacyUuidBeforeRestWindow" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.346"/>
+  <testcase name="testInitialLoad_latestOrder_pagesFromNewest" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.274"/>
+  <testcase name="paging_syncAfterLargeBurstReopensExhaustedHistory" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.178"/>
+  <testcase name="paging_reusedToolPersistsCanonicalKeyWithoutReplacingLiveKey" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.407"/>
+  <testcase name="paging_cacheExhaustedOverlappingServerPageKeepsExistingOrder" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.217"/>
+  <testcase name="paging_syncNewestRestEcho_preservesLiveIdAndCompletionInOneBubble" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.323"/>
+  <testcase name="paging_serverFirst_cacheCursorStillAllowsOfflineHistory" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="0.973"/>
+  <testcase name="paging_coldRestartUnanchoredPendingLocalPrecedesCanonicalWindowWithoutConfirmation" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.21"/>
+  <testcase name="paging_rawHiddenRowsStillAdvanceServerCursor" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="0.98"/>
+  <testcase name="paging_reconnectInvalidatesPendingOlderRequestAndItsCursor" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.455"/>
+  <testcase name="testLoadOlderMessages_latestOrder_increasesOffset" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.04"/>
+  <testcase name="paging_coldRestoredAcceptedLegacyUuidAfterRestWindow" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.235"/>
+  <testcase name="paging_staleCacheAfterRestDoesNotBecomeTheLatestTail" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.24"/>
+  <testcase name="testSync_latestOrder_grownTranscript_keepsNewestMessage" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.379"/>
+  <testcase name="testLoadMessages_handlesJsonObjectToolResult" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="0.937"/>
+  <testcase name="paging_staleCacheDoesNotDemoteOptimisticIdentity" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.198"/>
+  <testcase name="paging_cacheFirst_serverHydrationDoesNotInflateInitialWindow" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.371"/>
+  <testcase name="paging_lateCacheCannotReclassifyObservedLivePendingRowAsColdOrphan" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.014"/>
+  <testcase name="paging_cacheEchoEnrichesExistingUuidBeforeEarlierRepeatedOccurrencesArrive" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.616"/>
+  <testcase name="paging_cacheAndServerCursorsAdvanceIndependently" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.053"/>
+  <testcase name="paging_coldLocalPendingOrphansAfterRestKeepIdentityWithoutTailPlacement" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.274"/>
+  <testcase name="paging_coldPendingReceiptStatesAndDurableAnchorDoNotUseOrphanPlacement" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.313"/>
+  <testcase name="sync_failedLatestProbeFallsBackToAbsolutePositions" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.345"/>
+  <testcase name="sync_newSessionProbesLatestPagingSoColdStartIdsMatch" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.363"/>
+  <testcase name="paging_largeCache_initialReadIsBoundedAtDao" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.208"/>
+  <testcase name="paging_coldRestartLegacyUnknownUserRemainsConservativelyUnconfirmed" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.397"/>
+  <testcase name="testInitialLoad_latestOrder_shortPage_hasNoOlder" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.166"/>
+  <testcase name="paging_oldSessionResponseCannotReplaceNewSession" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.086"/>
+  <testcase name="testLoadOlderMessages_oldServerFallback_stopsPaginationWhenOffsetDoesNotDecrease" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.293"/>
+  <testcase name="paging_cacheExhaustedOverlapWithEqualTimestampsKeepsExistingOrder" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.33"/>
+  <testcase name="paging_offlinePagesRetainEveryRowWithEqualTimestamps" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.369"/>
+  <testcase name="paging_queueAliasPromptsPersistPendingProvenanceAfterRestart" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="0.987"/>
+  <testcase name="paging_sessionSwitchDiscardsQueuedCpuResult" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.141"/>
+  <testcase name="paging_coldRestartPermanentLocalKeepsLocalOrdering" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.102"/>
+  <testcase name="paging_staleCacheBeforeRestDoesNotBecomeTheLatestTail" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.251"/>
+  <testcase name="paging_queuePromptsPersistPendingProvenanceAfterRestart" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.349"/>
+  <testcase name="paging_coldRestartLegacyCommandStaysOutsideHydratedTailWithoutInventedPlacement" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.194"/>
+  <testcase name="paging_latestGrowthBetweenPagesAndSyncNeverSkipsOlderRows" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.067"/>
+  <testcase name="paging_coldRestartAnchoredLocalCommandRetainsRecordedPositionAcrossRefresh" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.516"/>
+  <testcase name="paging_offlineCacheRemainsReadableAndFreshResumeRestoresSendReadiness" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.304"/>
+  <testcase name="paging_cacheReadExceptionSettlesAndAllowsRetry" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.249"/>
+  <testcase name="paging_coldRestartReceiptBackedUnknownUserRemainsLiveTail" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="0.933"/>
+  <testcase name="paging_pendingOlderPageIsSuppressedAndFailureAllowsRetry" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.426"/>
+  <testcase name="paging_emptyServerPageDoesNotHideOlderOfflineHistory" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.228"/>
+  <testcase name="paging_mapperExceptionSettlesAndRetriesSameServerOffset" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="0.919"/>
+  <testcase name="paging_liveMessageArrivingBeforeComputedSnapshotCommitSurvives" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.368"/>
+  <testcase name="testEmptyInitialRestPage_disablesOlderPagination" classname="io.wutz.apollo.ui.chat.ChatViewModelHistoryTest" time="1.012"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

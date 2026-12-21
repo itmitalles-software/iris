@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" tests="31" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:24:35.710Z" hostname="base" time="37.2">
+  <properties/>
+  <testcase name="testSwitchSession_ignoresLateResumeErrorBeforeReducerMutation" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.085"/>
+  <testcase name="testSwitchSession_opensSelectedHistorySessionInsteadOfLatestDescendant" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="0.923"/>
+  <testcase name="testSessionInfo_hydratesFastModeState" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="0.867"/>
+  <testcase name="testSessionResume_wsSuccessWaitsForRestRetry" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.272"/>
+  <testcase name="testSendReadiness_reconnectRejectsOldAckAndRequiresFreshHydration" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.167"/>
+  <testcase name="testCreateNewSession_invalidatesResumeAndClearsSessionStateBeforeSend" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.623"/>
+  <testcase name="testSendReadiness_pendingCreateAppliesBackpressure" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.249"/>
+  <testcase name="testGatewayReconnect_clearsResumeErrorAndRestartsCycle" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.305"/>
+  <testcase name="testReconnect_ignoresSupersededResumeForSameSession" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.39"/>
+  <testcase name="testSessionBranchResult_clearsSessionBoundUiState" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.398"/>
+  <testcase name="testSendReadiness_malformedAckNeverEnablesSend" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.271"/>
+  <testcase name="testSendReadiness_resumeBeforeRest_waitsForHydration" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.3"/>
+  <testcase name="testSessionReclaimed_forBoundRuntime_invalidatesRuntimeAndOffersRetry" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.132"/>
+  <testcase name="testSessionReclaimed_duplicateIsIdempotent" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.303"/>
+  <testcase name="testReconnectOnUnconfirmedSession_skipsDoomedResume" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.364"/>
+  <testcase name="testSwitchSession_paintsWarmCache_andKeepsItWhenResumeExhausted" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.474"/>
+  <testcase name="testSessionResume_rpcAndRestFailuresCountAsOneCycle" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.196"/>
+  <testcase name="testSessionResume_hydratesFastModeState" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="0.961"/>
+  <testcase name="testSwitchSession_ignoresLateResumeResultFromPreviousSelection" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.327"/>
+  <testcase name="testRetryResumeSession_clearsErrorAndResends" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.381"/>
+  <testcase name="testBranchResult_keepsStorageIdAsCurrentSession" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="0.945"/>
+  <testcase name="testSessionInfo_reconcilesRequestedAndWireReasoningEffort" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="0.972"/>
+  <testcase name="testSwitchSession_clearsSessionBoundUiState" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.167"/>
+  <testcase name="testResumeNotFound_recoversWithNewSession" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.129"/>
+  <testcase name="testInterruptSession_withSessionId_sendsRpc" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.12"/>
+  <testcase name="testSessionReclaimed_forOtherOrAmbiguousRuntime_isIgnored" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.044"/>
+  <testcase name="testSendReadiness_abandonedCreateCannotAcceptDraft" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.151"/>
+  <testcase name="testSwitchSession_ignoresLateRestHydrationFromPreviousGeneration" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.091"/>
+  <testcase name="testSessionResume_boundedRetry_thenExplicitError" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.423"/>
+  <testcase name="testInterruptSession_withoutSessionId_doesNotSendRpc" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="0.823"/>
+  <testcase name="testSendReadiness_restBeforeResume_preservesDraftUntilAck" classname="io.wutz.apollo.ui.chat.ChatViewModelSessionTest" time="1.313"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

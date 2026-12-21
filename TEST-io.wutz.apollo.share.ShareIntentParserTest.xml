@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.share.ShareIntentParserTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:22:54.661Z" hostname="base" time="4.39">
+  <properties/>
+  <testcase name="inbox hands content over exactly once" classname="io.wutz.apollo.share.ShareIntentParserTest" time="0.017"/>
+  <testcase name="keeps styled shared text" classname="io.wutz.apollo.share.ShareIntentParserTest" time="4.04"/>
+  <testcase name="rejects file uris and iris's own file provider" classname="io.wutz.apollo.share.ShareIntentParserTest" time="0.238"/>
+  <testcase name="parses a shared file and text" classname="io.wutz.apollo.share.ShareIntentParserTest" time="0.049"/>
+  <testcase name="ignores non-share intents" classname="io.wutz.apollo.share.ShareIntentParserTest" time="0.002"/>
+  <testcase name="composes subject and text without duplicates" classname="io.wutz.apollo.share.ShareIntentParserTest" time="0.0"/>
+  <testcase name="drops a self-referencing uri and returns null when nothing is left" classname="io.wutz.apollo.share.ShareIntentParserTest" time="0.007"/>
+  <testcase name="accepts content uris from other apps" classname="io.wutz.apollo.share.ShareIntentParserTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[WARNING: A Java agent has been loaded dynamically (/home/tim/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.18.2/62f38a6faf7f069d661b79a07d566f504b0b20c4/byte-buddy-agent-1.18.2.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+]]></system-err>
+</testsuite>

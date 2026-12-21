@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.wutz.apollo.ui.chat.ChatCompressRpcTest" tests="23" skipped="0" failures="0" errors="0" timestamp="2026-12-21T01:22:59.052Z" hostname="base" time="32.781">
+  <properties/>
+  <testcase name="isCompressing is reset to false on success" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="6.305"/>
+  <testcase name="malformed compression response reports error without claiming success" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.503"/>
+  <testcase name="duplicate compress while isCompressing is true is a no-op" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.17"/>
+  <testcase name="isCompressing is reset to false on generic exception" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.292"/>
+  <testcase name="compact alias targets runtime ID when stored history ID differs" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.223"/>
+  <testcase name="returned messages replace and reconcile visible live transcript" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.227"/>
+  <testcase name="bare and whitespace queue commands and usage survive compression and repository reload" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.297"/>
+  <testcase name="compress targets runtime ID and persists feedback under stored history ID" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.362"/>
+  <testcase name="compact behaves identically to compress omitting focus_topic when blank" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.2"/>
+  <testcase name="compress request parameters forward focus_topic when non-blank" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="0.89"/>
+  <testcase name="compact forwards focus_topic when non-blank" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.243"/>
+  <testcase name="compress calls SESSION_COMPRESS not command dispatch or slash exec" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.224"/>
+  <testcase name="compress request parameters contain session_id and omit focus_topic when blank" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.165"/>
+  <testcase name="final response summary headline token_line note added to messages" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.031"/>
+  <testcase name="local command appended after replacement transaction retains identity and anchor across cache and REST" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.191"/>
+  <testcase name="idless compression fallback preserves cached local command when REST refresh fails" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="0.913"/>
+  <testcase name="fetchContextUsage is triggered after successful compression" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.149"/>
+  <testcase name="compress accepts compressed status emitted by the real gateway" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.156"/>
+  <testcase name="compression does not erase an earlier durable local command" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.268"/>
+  <testcase name="compression replacement keeps command and feedback after refreshed history and cache reload" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.171"/>
+  <testcase name="confirmed UUID alias is archived rather than returned as an unconfirmed local after compression" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.503"/>
+  <testcase name="late compression result cannot modify another selected session" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.236"/>
+  <testcase name="isCompressing is reset to false on RPC error" classname="io.wutz.apollo.ui.chat.ChatCompressRpcTest" time="1.01"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
