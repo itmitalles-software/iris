@@ -22,23 +22,21 @@ import io.wutz.apollo.data.update.AppUpdateChecker
 import io.wutz.apollo.data.update.AppUpdateState
 import io.wutz.apollo.data.update.UpdateInfo
 import io.wutz.apollo.data.update.UpdateNoticeManager
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.io.IOException
@@ -49,7 +47,9 @@ import java.io.IOException
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppUpdateViewModelTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
     private lateinit var app: Application
     private lateinit var packageManager: PackageManager
     private lateinit var checker: AppUpdateChecker
@@ -76,7 +76,6 @@ class AppUpdateViewModelTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(testDispatcher)
         UpdateNoticeManager.resetForTests()
         UpdateNoticeManager.enabled = true
         AppUpdateCache.reset()
@@ -118,7 +117,6 @@ class AppUpdateViewModelTest {
         UpdateNoticeManager.enabled = false
         UpdateNoticeManager.selfUpdateAvailable = BuildConfig.SELF_UPDATE_ENABLED
         unmockkAll()
-        Dispatchers.resetMain()
     }
 
     private fun createViewModel(): AppUpdateViewModel =
