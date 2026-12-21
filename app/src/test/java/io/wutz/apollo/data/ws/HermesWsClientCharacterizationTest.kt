@@ -320,7 +320,7 @@ class HermesWsClientCharacterizationTest {
     }
 
     @Test
-    fun disconnectAndListenerClosed_doNotRejectAllPending_deferredRemainsPendingUntilTimeoutOrReject() {
+    fun listenerClosed_rejectsTransmittedPendingCallsImmediately() {
         val serverWs = connectClientToServer()
 
         val shortTimeoutMs = 300L
@@ -337,27 +337,28 @@ class HermesWsClientCharacterizationTest {
         currentListener.onClosed(activeClientSocket, 1000, "Normal closure")
         activeClientSocket.cancel()
 
-        // Deferred remains pending after active onClosed
-        assertFalse("Deferred should still remain pending after onClosed", deferred.isCompleted)
-        assertTrue("Request ID should still be in pendingCalls", HermesWsClient.pendingCallIdsForTest().contains(reqId))
+        // N3 fix: active onClosed rejects already-transmitted pending RPC calls immediately
+        assertTrue("Deferred should be rejected after active onClosed", deferred.isCompleted)
+        assertFalse(
+            "Request ID should be removed from pendingCalls",
+            HermesWsClient.pendingCallIdsForTest().contains(reqId),
+        )
 
-        // Calling disconnect() does NOT invoke rejectAllPending() either
         HermesWsClient.disconnect()
 
-        assertFalse("Deferred should NOT be completed immediately by disconnect() alone", deferred.isCompleted)
-        assertTrue("Request ID should still be in pendingCalls", HermesWsClient.pendingCallIdsForTest().contains(reqId))
+        assertTrue("Deferred remains completed after disconnect()", deferred.isCompleted)
+        assertFalse("Request ID stays absent from pendingCalls", HermesWsClient.pendingCallIdsForTest().contains(reqId))
 
-        // Eventually, the per-request timeout triggers and resolves it
         try {
             runBlocking {
                 withTimeout(2000) {
                     deferred.await()
                 }
             }
-            fail("Deferred should fail with timeout")
+            fail("Deferred should fail with connection lost")
         } catch (e: HermesWsClient.HermesRpcException) {
-            assertEquals(-1, e.code)
-            assertEquals("Request timed out: custom.deferred_call", e.message)
+            assertEquals(0, e.code)
+            assertEquals("Connection lost — request cancelled", e.message)
         }
     }
 

@@ -1,5 +1,6 @@
 package io.wutz.apollo.ui.settings
 
+import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -16,12 +17,14 @@ import io.wutz.apollo.data.model.StatusResponse
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
+import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.theme.ThemePreset
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -67,6 +70,39 @@ class SettingsViewModelTest {
         viewModel.onBusySendModeChange(BusySendMode.QUEUE)
         assertEquals(BusySendMode.QUEUE, viewModel.uiState.value.busySendMode)
         verify(exactly = 1) { AuthManager.setBusySendMode(BusySendMode.QUEUE) }
+    }
+
+    @Test
+    fun logoutWipesCachedUserDataOnceEvenAfterTheViewModelIsGone() {
+        mockkObject(HermesWsClient)
+        every { HermesWsClient.disconnect(any()) } returns Unit
+        every { AuthManager.setSessionCookie(any()) } returns Unit
+        every { AuthManager.setWsAuthParam(any()) } returns Unit
+        val viewModel = createViewModel()
+        var wipes = 0
+
+        viewModel.logout { wipes++ }
+        // Closing the page right after the logout must not cancel the wipe.
+        viewModel.viewModelScope.cancel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(1, wipes)
+        verify(exactly = 1) { AuthManager.setToken(null) }
+        verify(exactly = 1) { HermesWsClient.disconnect(true) }
+    }
+
+    @Test
+    fun failingWipeDoesNotBreakLogout() {
+        mockkObject(HermesWsClient)
+        every { HermesWsClient.disconnect(any()) } returns Unit
+        every { AuthManager.setSessionCookie(any()) } returns Unit
+        every { AuthManager.setWsAuthParam(any()) } returns Unit
+        val viewModel = createViewModel()
+
+        viewModel.logout { throw IllegalStateException("database locked") }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        verify(exactly = 1) { AuthManager.setToken(null) }
     }
 
     @Before

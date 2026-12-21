@@ -23,6 +23,7 @@ import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SessionActiveListParams
 import io.wutz.apollo.ui.chat.replyFailureFromPayload
+import io.wutz.apollo.util.SharedJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +33,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.serializer
 import java.util.concurrent.atomic.AtomicBoolean
@@ -125,7 +125,7 @@ internal fun parseActiveSessionLookup(
     return null
 }
 
-private val lookupJson = Json { ignoreUnknownKeys = true }
+private val lookupJson = SharedJson.ignoreUnknownKeys
 
 internal fun messageCompleteNotificationPlan(
     event: WsEvent.MessageComplete,

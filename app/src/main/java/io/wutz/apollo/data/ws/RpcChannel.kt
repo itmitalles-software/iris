@@ -218,15 +218,29 @@ internal class RpcChannel(
         error: HermesWsClient.HermesRpcException =
             HermesWsClient.HermesRpcException("Connection lost — request cancelled"),
     ) {
+        rejectPendingExcept(emptySet(), error, notifyIdle = false)
+    }
+
+    /**
+     * Fail and clear every in-flight [request] whose id is not in [keepIds].
+     */
+    fun rejectPendingExcept(
+        keepIds: Set<String>,
+        error: HermesWsClient.HermesRpcException =
+            HermesWsClient.HermesRpcException("Connection lost — request cancelled"),
+        notifyIdle: Boolean = true,
+    ) {
         if (pendingCalls.isEmpty()) return
-        val snapshot = pendingCalls.toList()
-        pendingCalls.clear()
+        val snapshot = pendingCalls.entries.filter { it.key !in keepIds }.map { it.key to it.value }
+        if (snapshot.isEmpty()) return
         for ((id, call) in snapshot) {
+            pendingCalls.remove(id, call)
             removeQueuedMessage(id)
             logRejected(call.method, id)
             call.timeoutJob?.cancel()
             call.deferred.completeExceptionally(error)
         }
+        if (notifyIdle) onIdleCheck()
     }
 
     /**

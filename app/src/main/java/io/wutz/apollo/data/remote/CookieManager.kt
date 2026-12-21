@@ -60,6 +60,7 @@ object CookieManager {
                         runCatching { AuthManager.getBaseUrl() }.getOrNull()?.toHttpUrlOrNull()?.host
                     },
                 )
+            jar!!.markLoading(initialServerId)
             // Eagerly load the initial scope off the caller thread so the
             // first REST call is instant without blocking app startup.
             scope.launch { jar!!.useStore(initialServerId) }

@@ -12,6 +12,7 @@ import okhttp3.HttpUrl
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -56,6 +57,19 @@ class PersistentCookieJar(
 
     /** Serializes store writes; see [persist]. */
     private val writeMutex = Mutex()
+
+    private val scopeGenerations = ConcurrentHashMap<String, AtomicLong>()
+    private val globalGeneration = AtomicLong(0L)
+
+    private fun scopeGeneration(serverId: String): AtomicLong =
+        scopeGenerations.computeIfAbsent(serverId) { AtomicLong(0L) }
+
+    /** Pre-registers the initial load latch before background [useStore] launches on cold start. */
+    internal fun markLoading(serverId: String) {
+        if (!loadedScopes.contains(serverId)) {
+            loadLatches.computeIfAbsent(serverId) { CountDownLatch(1) }
+        }
+    }
 
     /** Atomically switch the active server scope and ensure its cookies are loaded. */
     suspend fun useStore(serverId: String) {
@@ -147,6 +161,7 @@ class PersistentCookieJar(
             }
         }
         // Persist the whole server scope asynchronously.
+        scopeGeneration(serverId).incrementAndGet()
         persist(serverId)
     }
 
@@ -203,14 +218,20 @@ class PersistentCookieJar(
         val latch = loadLatches.computeIfAbsent(serverId) { CountDownLatch(1) }
         try {
             val persisted = store.load(serverId)
-            val byHost = ConcurrentHashMap<String, MutableList<Cookie>>()
+            // Merge into any existing in-memory cache so cookies saved before
+            // cold-start loading finished are never overwritten.
+            val target = cache.computeIfAbsent(serverId) { ConcurrentHashMap() }
             for (cookie in persisted) {
                 // Blank domain => host-only (e.g. legacy migrated session cookie).
                 // Bucket it under a wildcard "*" so it is returned for every host.
                 val host = cookie.domain.removePrefix(".").ifBlank { WILDCARD_HOST }
-                byHost.getOrPut(host) { mutableListOf() }.add(cookie)
+                val bucket = target.getOrPut(host) { mutableListOf() }
+                synchronized(bucket) {
+                    if (bucket.none { it.name == cookie.name && it.path == cookie.path }) {
+                        bucket.add(cookie)
+                    }
+                }
             }
-            cache[serverId] = byHost
             loadedScopes.add(serverId)
         } finally {
             latch.countDown()
@@ -245,11 +266,17 @@ class PersistentCookieJar(
             if (allScopes) cache.keys.toList() else listOf(currentServerId.get())
         for (scope in scopeKeys) {
             val hosts = cache[scope] ?: continue
-            for ((host, bucket) in hosts) {
-                synchronized(bucket) {
-                    bucket.removeAll { it.expiresAt <= now && !isSessionCookie(it) }
+            for (host in hosts.keys.toList()) {
+                hosts.compute(host) { _, bucket ->
+                    if (bucket == null) {
+                        null
+                    } else {
+                        synchronized(bucket) {
+                            bucket.removeAll { it.expiresAt <= now && !isSessionCookie(it) }
+                            if (bucket.isEmpty()) null else bucket
+                        }
+                    }
                 }
-                if (bucket.isEmpty()) hosts.remove(host)
             }
             persist(scope)
         }
@@ -258,18 +285,33 @@ class PersistentCookieJar(
     /** Clear the active server scope's in-memory + persisted cookies. */
     fun clearActive() {
         val scope = currentServerId.get()
+        val gen = scopeGeneration(scope).incrementAndGet()
         cache.remove(scope)
         loadedScopes.remove(scope)
         loadLatches.remove(scope)
-        storeScope.launch { writeMutex.withLock { store.clear(scope) } }
+        storeScope.launch {
+            writeMutex.withLock {
+                if (scopeGeneration(scope).get() == gen) {
+                    store.clear(scope)
+                }
+            }
+        }
     }
 
     /** Clear every server scope (logout / full reset). */
     fun clearAll() {
+        val globalGen = globalGeneration.incrementAndGet()
+        cache.keys.forEach { scopeGeneration(it).incrementAndGet() }
         cache.clear()
         loadedScopes.clear()
         loadLatches.clear()
-        storeScope.launch { writeMutex.withLock { store.clearAll() } }
+        storeScope.launch {
+            writeMutex.withLock {
+                if (globalGeneration.get() == globalGen) {
+                    store.clearAll()
+                }
+            }
+        }
     }
 
     companion object {

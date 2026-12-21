@@ -117,8 +117,19 @@ fun rememberChatMediaLaunchers(
         }
     }
 
-    DisposableEffect(voiceNoteRecorder) {
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(voiceNoteRecorder, lifecycleOwner) {
+        val observer =
+            androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && voiceNoteRecorder.isActive) {
+                    voiceNoteRecorder.cancel()
+                    isRecordingVoice = false
+                    isVoiceNoteLocked = false
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             voiceNoteRecorder.cancel()
         }
     }

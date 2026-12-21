@@ -257,7 +257,7 @@ class WsTransportDeviceTest {
         }
 
     @Test
-    fun authClosingDoesNotPrematurelyDropPendingRpcAndClosedHaltsReconnect() =
+    fun authClosingKeepsPendingRpcUntilClosedThenFailsItAndHaltsReconnect() =
         kotlinx.coroutines.runBlocking {
             val fixture = TestFixture()
             try {
@@ -280,13 +280,16 @@ class WsTransportDeviceTest {
                 listener.onClosed(fakeWs, 4401, "AUTH_EXPIRED")
                 assertFalse(fixture.transport.isConnected)
                 assertNull(fixture.transport.reconnectJobForTest)
-                assertTrue(fixture.rpc.hasPendingCalls())
-                assertFalse(pendingDeferred.isCompleted)
+                // A terminal auth close ends the session: the pending call fails instead of waiting for a reconnect.
+                assertFalse(fixture.rpc.hasPendingCalls())
+                assertTrue(pendingDeferred.isCompleted)
+                val failure = runCatching { pendingDeferred.await() }.exceptionOrNull()
+                assertNotNull("the pending call fails with an auth error", failure)
+                assertTrue(failure?.message.orEmpty().contains("Authentication expired"))
 
+                // A later explicit disconnect has nothing left to reject.
                 fixture.transport.disconnect(clearPendingMessages = true)
-                assertFalse(pendingDeferred.isCompleted)
-
-                pendingDeferred.cancel()
+                assertFalse(fixture.rpc.hasPendingCalls())
             } finally {
                 fixture.close()
             }

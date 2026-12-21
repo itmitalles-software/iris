@@ -2,8 +2,8 @@
 
 Step 1 of [#65](https://github.com/itmitalles-software/iris/issues/65): what the code base looks like today, measured, and the
 small steps that follow from it. Behavior stays unchanged; every step is one PR with CI green. This is a snapshot of
-`origin/main` at `c7050710` (2026-12-21). Re-measure before acting on a number, and update the status column of the plan when a
-step lands.
+`origin/main` at `c7050710` (2026-12-21). Re-measure before acting on a number, and update the status of the plan when a
+step lands. Sections 3, 4 and 8 describe the state before steps 1-3 and 11; each plan step below carries its status.
 
 How to read it: counts come from `wc`, `grep`, `find` and small scripts over `app/src`. Function lengths and clone detection are
 heuristics (indentation and brace matching, 8-line windows). Unreferenced-code findings are grep-based, not compiler-based, so
@@ -42,6 +42,7 @@ Intended order is `ui → data`, `ui → theme/util`, `notification → data`. M
 | `ui → data` | 924 / 202 | expected |
 | `ui → theme` / `util` / `notification` | 151/100, 23/22, 12/8 | expected |
 | `notification → data` | 29 / 8 | expected |
+| `data → theme` / `util` | 6/3, 2/2 | tolerated: `ThemePreference`/`ThemePreset` in `data/config` + `AuthManager`, `ConnectorUrlValidator` in two `data/model` files (missing from the first version of this table; re-measured 2026-12-21) |
 | `root → ui` / `data` | 53/4, 15/4 | expected (wiring) |
 | **`data → ui`** | **13 / 8** | **reverse**: `data/ws/WsEvent.kt` + `EventParser.kt` → `ui.chat.TodoItem`/`extractTodosFromMap`; `data/local/ChatMessageMapper.kt` + `ChatMessageEntity.kt` + `ChatMessageDao.kt` → `ui.chat.ChatMessage/MessageRole/MessageProvenance/ToolStatus/SystemNotice/normalizedGatewayNotice/isPermanentlyLocal`; `data/model/Attachment.kt` → `ui.chat.MediaKind/classifyMedia`; `data/update/AppUpdateState.kt`, `UpdateNoticeManager.kt` → `ui.common.UiText` |
 | **`data → notification`** | 1 | `data/remote/ClientCertificates.kt` → `notification.NotificationHelper` |
@@ -225,27 +226,30 @@ ViewModels do take an `ioDispatcher` (22 of 38) but resolve everything else thro
 
 ---
 
-## 8. Docs: what is stale
+## 8. Docs: what was stale
 
-Status: the `docs/ARCHITECTURE.md` items below (model count, missing packages, test count, NavigationKeys count) were corrected
-together with this document. The rest stays open. The `CONTRIBUTING.md` file name was a false positive: `gateway-contract.openrpc.json`
-is the upstream name of the vendored file.
+Status: all findings below were re-verified against `origin/main` at `c139b41f` and fixed in the docs-refresh PR (plan step 11),
+except where noted. The `docs/ARCHITECTURE.md` items about the model count, missing packages, test count and the `NavigationKeys` count
+were corrected earlier together with this inventory; the layer and dependency rules are now section "Layers and dependency rules" in
+`docs/ARCHITECTURE.md`. The `CONTRIBUTING.md` file name was a false positive: `gateway-contract.openrpc.json` is the upstream name of the
+vendored file, and the path next to it (`app/src/test/resources/gateway-contract/`) is correct.
 
 Method: a small script checks every backticked file name / CamelCase symbol in `docs/ARCHITECTURE.md`, `AGENTS.md`, `DESIGN.md`, `BUILD.md`, `CONTRIBUTING.md`, `docs/*.md`, `.agent/*.md` against files and Kotlin/XML identifiers; plus manual checks of claims.
 (The `.github/workflows/*.yml` hits were false positives of the script and exist.)
 
-- **`.agent/ARCHITECTURE.md` does not exist** on `origin/main`: `.agent/` has only `STATE.md` (218 lines) and `DECISIONS.md` (98). The architecture text lives in `docs/ARCHITECTURE.md` (476 lines, "Inherited from the Hermes Mobile `AGENTS.md`"). Decide where the new section goes (suggestion: a "Layers and dependency rules" section in `docs/ARCHITECTURE.md`, short pointer from `.agent/`).
-- Stale/inaccurate in `docs/ARCHITECTURE.md` (Project Layout `:440-470`, Testing `:395-430`):
-  - `data/model/ 40+ data classes` → 76 files (5,403 lines).
-  - Layout omits packages that exist: `applock/` (4 files), `shortcuts/` (3), `data/ws/contract/` (20 files, 1,236 lines), `ui/chat/{components,fullbleed,markdown,tool,tool/render,voice}` (≈ 23,600 lines, 51% of ui/chat); `data/repository` lists 3 files (correct); `util/` list is fine.
-  - `NavigationKeys.kt … (32 screens + 4 detail keys + 7 settings sub-pages)` = 43; file has 44 `data object|data class` declarations (40 objects + 4 classes) — recount.
-  - "about 3,700 JVM tests" → 3,921 `@Test` in `app/src/test`.
-  - "ChatViewModel delegates" paragraph names 6 delegates; there are 17 `Chat*Delegate.kt` files (`ls ui/chat | grep Delegate`) plus `ChatSessionContext`, `ChatHistoryPager`; it still says send-pipeline extraction "remains a follow-up under #31 and #65" — consistent, but `ChatViewModel` is still 6,201 lines, so the "thin forwarders" rule is not met.
-  - Testing rules vs code: "Replace `Thread.sleep`" while 15 remain in 3 test files; "`MainDispatcherRule` or by hand" while 55 files use it by hand.
-  - `CONTRIBUTING.md:128` names the vendored file `gateway-contract.openrpc.json`; the actual path is `app/src/test/resources/gateway-contract/openrpc.json` (`docs/ARCHITECTURE.md` has it right).
-- `.agent/STATE.md:32` "Latest: v0.1.6 (versionCode 106)" is stale: tags are `v0.2.0` (newest), `v0.1.6`, …; `CHANGELOG.md` has `## 0.2.0 — 2026-10-14` (its "Unreleased" section follows). Section header at `:89` already describes v0.2.0.
-- `docs/ARCHITECTURE.md` still carries inherited Hermes Mobile wording ("Hermes Mobile `AGENTS.md`"); symbols named in it (`ChatViewModelHarness`, `ChatTimingConfig.TEST`, `RawRpcParamsRatchetTest`, `MockWebSocketCleanup`, `HermesScaffold`, `safeLaunchLoad`, `WsProfileParams.decorate`) all exist.
-- `.agent/DECISIONS.md:57` mentions `ApolloScheme` (no longer exists, historical context, acceptable). `theme/THEMES.md` references `buildThemeLightOnly` which has no caller (section 4).
+- **`.agent/ARCHITECTURE.md` does not exist** (`.agent/` has `STATE.md` and `DECISIONS.md`). Decision: the architecture text stays in
+  `docs/ARCHITECTURE.md`, where the new layer section lives; no duplicate under `.agent/`.
+- `docs/ARCHITECTURE.md` (fixed): `data/model` now says "about 75 files" (75 files, 5,386 lines); the Project Layout lists `applock/`,
+  `shortcuts/`, `data/ws/contract/` and the `ui/chat` subpackages; `NavigationKeys.kt` is described without a count (44 declarations: 40 `data object`,
+  4 `data class`); the test count reads "about 3,900" (3,941 `@Test` in `app/src/test`); the delegate paragraph names the delegates that exist (17 `Chat*Delegate.kt`
+  files plus `ChatSessionContext`, `ChatHistoryPager`) and the "thin forwarders" rule stays as a rule.
+- Testing rules vs code (fixed by stating the debt): `Thread.sleep` is still to be replaced, with the 13 remaining calls (2 files:
+  `HermesWsClientTest` 9, `VoiceSocketSessionTest` 4; the 2 in `SystemViewModelActionPollingTest` are gone) named; `MainDispatcherRule` is
+  documented as the rule for new tests while about 55 older files still set Main by hand (plan step 6).
+- `.agent/STATE.md` "Latest" line now names v0.2.0 (versionCode 200 = 0·10000 + 2·100 + 0), the newest tag and GitHub release; v0.1.6 stays as the previous release.
+- `docs/ARCHITECTURE.md` still carries inherited Hermes Mobile wording ("Hermes Mobile `AGENTS.md`") on purpose: the file says so and
+  `ORIGIN.md` explains it. Symbols named in it (`ChatViewModelHarness`, `ChatTimingConfig.TEST`, `RawRpcParamsRatchetTest`, `MockWebSocketCleanup`, `HermesScaffold`, `safeLaunchLoad`, `WsProfileParams.decorate`) all exist.
+- `.agent/DECISIONS.md:57` mentions `ApolloScheme` (no longer exists, historical context, acceptable). `theme/THEMES.md` documents `buildThemeLightOnly`, which still exists and has no caller (kept by plan step 1, so the docs are consistent with the code).
 - `docs/ARCHITECTURE.md` theme text says 8 presets: matches `theme/presets` (8 files). "30+ screens", "30 feature packages" match (30 dirs under `ui/` excluding `common`).
 
 ---
@@ -255,8 +259,11 @@ Method: a small script checks every backticked file name / CamelCase symbol in `
 Order = (risk low → high) × (value high → low). Safety nets name existing tests; every PR must pass `./gradlew gate` (not run here).
 
 1. **Delete verified-unreferenced code (tier A of section 4).** Files: `data/remote/HermesApiService.kt` (+ `data/model/HealthStatus.kt`), `ui/common/SharedComponents.kt` (`ToggleRow`), `data/ws/WsMethods.kt` (3 consts), `data/local/AuthManager.kt` (2 consts), `KanbanPreferencesStore.kt`, `ui/chat/ChatMessage.kt`, `ChatViewModel.kt:352`, `SystemViewModel.kt:75`, `ProfileContext.kt:17`, `NavigationController.kt:61`, `util/BidiUtils.kt`, `theme/Spacing.kt` (+ fix KDoc 48 vs 36 dp), `theme/PaletteTemplate.kt` + `THEMES.md`. Scope ≈ 14 files, −120 to −200 lines. Net: compiler is the proof (single module + `compileDebugAndroidTestKotlin`), `GatewayContractTest` for `WsMethods`. Risk: low. Re-run a small script-style grep immediately before the PR.
+   **Status: done, PR #142** (11 files, −107 lines). Deliberately kept: `Spacing.xxl` (KDoc says 48 dp, value is 36 dp; needs a decision), `buildThemeLightOnly` (documented in `THEMES.md`), and the two private `AuthManager` key constants `KEY_SELECTED_PROFILE_ID`/`KEY_SESSION_COOKIE` (still declaration-only; check the preference migration code before removing them).
 2. **Consolidate WS JSON normalization.** One internal `anyToJsonElement` + `inline fun <reified T> decodeRpcResult(result: Any?, json: Json): T?` next to `Any?.toJsonElement()` in `data/ws/JsonRpcModels.kt`; replace 4 + 3 copies in `BillingRepository`, `SubagentRepository`, `SessionLiveStatusSource`, `VaultRepository`. Diff the four bodies first (Billing/Vault differ after line 13). Scope ≈ 5 files, −90 lines. Net: `HermesWsClientBillingVaultTest`, `SubagentRepositoryTest`, `SessionLiveStatusSourceTest`, `ConnectorParserTest`. Risk: low–medium (subtle null/number handling per copy).
+   **Status: done, PR #141.**
 3. **Scope-guard helpers in `ui/common/ViewModelExt.kt`.** Add `currentDataScopeOrNull()` (replaces 52× `runCatching { AuthManager.currentDataScope() }.getOrNull()` in 12 files) and an `isScopeCurrent(requestScope)` check for the 17 `currentScope != requestScope` guards; no signature change to public VM API. Scope ≈ 12 files, mostly one-line edits. Net: `ViewModelExtTest`, `RefreshOnChangeTest`, `SessionsViewModelTest`, `CronJobsViewModelTest`, `PluginsViewModelTest`, `ConfigViewModelTest`. Risk: low (keep the "requestScope == null ⇒ do not guard" semantics: `CronJobsViewModel:124` vs `MemoryViewModel:131` differ — only fold identical forms).
+   **Status: done, PR #143.**
 4. **Move value types out of `ui` that `data`/`util` depend on (removes 13+3 reverse imports).** (a) `UiText` (`ui/common/UiText.kt`) → `util/` (`data/update` ×2, `util/CronExpressionFormatter`, `applock`); (b) `MediaKind`/`classifyMedia` and `TodoItem`/`extractTodosFromMap` → `data/model`; (c) leave `ChatMessage` mapping (`ChatMessageMapper`, `ChatMessageEntity`, `ChatMessageDao`) for a later step. Pure package moves; `UiText` touches 71 main + 67 test files (imports only), so do (b) first and `UiText` as its own PR. Net: compiler + `UiTextTest`, `EventParserTest`, `ChatMessageMapper*` tests. Risk: low (mechanical) but large diff; use IDE/`sed` on imports only, watch ktlint import ordering (#1 CI failure per docs).
 5. **Move `ServerEndpoint`, `CleartextPolicy`, `ServerHeaders` from `data/remote` to `data/config`** (18/7/3 main files, 12/9/1 test files). Cuts `data.config → data.remote` (9 imports), `data.local → data.remote` partially, and takes the `AuthManager ↔ remote` cycle from 4 type imports to `CookieManager` only. Net: `ServerEndpointTest`, `ServerStoreMigrationTest`, `ConnectionAuthIsolationTest`, `AuthManagerTest`. Risk: low–medium (serialized names are unaffected by package; check no `@Serializable` class is persisted by FQN — grep `ServerEndpoint` in prefs migration code first).
 6. **Migrate hand-rolled `Dispatchers.setMain/resetMain` to `MainDispatcherRule` (test-only).** 55 files, ~8–12 lines each (≈ −500 lines); start with the 10 largest listed in section 6, one PR per directory group (kanban, system+authlogin, settings+mcp+plugins). Also replace the 15 `Thread.sleep` in 3 test files with virtual time/latches. Net: the tests themselves; run the touched classes in the 2-fork configuration. Risk: low; watch tests that keep a shared `TestDispatcher` instance across `@Before`, and rule ordering with other `@get:Rule`s.
@@ -265,6 +272,7 @@ Order = (risk low → high) × (value high → low). Safety nets name existing t
 9. **Extract shared bot form** from `ui/bots/CreateBotDialog.kt` (254) and `EditBotBottomSheet.kt` (294): 60 shared 8-line windows → one `BotForm` composable + state class; same approach for `ChatLoadingOverlay`/`ChatResumeErrorOverlay` (13 windows) as a second small PR. Scope 2–3 files, ≈ −150 lines. Net: `BotsViewModelTest` covers state only; **no unit tests cover these composables** — add a `BotFormTest` (Compose test on androidTest, compile-checked by the gate) or accept visual verification on a device. Risk: medium (Compose recomposition/state hoisting), so keep the PR purely structural.
 10. **Break up the two largest screens into private sub-composables, no state change:** `ProfilesScreen` (915 lines, `ui/profiles/ProfilesScreen.kt:82`) first, then `ChatScreen` (1,026, `ui/chat/ChatScreen.kt:197`), `ComposerToolbar` (619), `KanbanCreateTaskDialog` (548). Pure extract-function of existing `item {}`/dialog blocks that already take explicit params. Net: `NavigationControllerTest`/`E2eIntegrationTest` (reference only), `androidTest/ui/chat/ChatScreenTest`; for Profiles/Kanban there is essentially no UI test → compare screenshots on device before/after. Risk: medium; keep `remember`/`rememberSaveable` keys and `LaunchedEffect` keys in the same composable.
 11. **Docs refresh (docs-only PR, can ship first).** Fix the stale statements of section 8 (`data/model` count, missing `applock`/`shortcuts`/`contract`/`ui/chat` subpackages, NavigationKeys count, 3,921 tests, delegate list, CONTRIBUTING contract path, `STATE.md` release line) and add the layer/dependency-rule section produced from sections 1 and 7 (allowed edges, the 5 known reverse edges, the 3 known cycles as tracked exceptions). Risk: none; no code.
+    **Status: done, in this PR (`docs/refactoring-refresh`).** The inventory itself got one correction (section 1 lacked the `data → theme`/`util` edge).
 12. **Audit the 21 `Json { … }` builders and unify configs that are byte-identical** (`ignoreUnknownKeys = true` only): candidates `SessionTransferViewModel.kt:61`, `ChatNotificationService.kt:128`, `McpJsonParser.kt:25`, `ServerStore.kt:58`, `SubagentRepository.kt:24`, `SessionLiveStatusSource.kt:34`, `ConnectorParser.kt:26` → one shared instance in `data/ws` or `OkHttpProvider.json`. Net: the repository/parser tests above. Risk: low–medium (differences such as `encodeDefaults`, `explicitNulls`, naming strategy must be preserved — leave non-identical ones untouched).
 
 Not proposed here (belongs to other issues): making `HermesWsClient`/`ApiClient`/`AuthManager` instantiable (#32, large), the `@VisibleForTesting` hooks, replacing `WsMethods` consts by typed `RpcMethods` in `ChatViewModel` (41 raw uses, guarded by `RawRpcParamsRatchetTest`), any `ui → data.remote` repository-layer introduction (64 `ui` files).

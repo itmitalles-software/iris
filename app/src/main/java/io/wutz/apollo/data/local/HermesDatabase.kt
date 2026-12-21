@@ -145,8 +145,8 @@ abstract class HermesDatabase : RoomDatabase() {
                     // unencrypted DB exists (v1), delete it so Room + SQLCipher can
                     // create an encrypted replacement from scratch.
                     val dbFile = context.getDatabasePath("hermes_control.db")
-                    if (dbFile.exists() && !isSqlCipherDatabase(dbFile)) {
-                        dbFile.delete()
+                    if (dbFile.exists() && isPlaintextSqliteDatabase(dbFile)) {
+                        context.deleteDatabase("hermes_control.db")
                     }
 
                     // Load SQLCipher native library before creating the driver
@@ -180,18 +180,32 @@ abstract class HermesDatabase : RoomDatabase() {
                 }
             }
 
-        /** Returns true if the database file starts with the SQLCipher magic header. */
-        private fun isSqlCipherDatabase(file: File): Boolean =
+        private val PLAINTEXT_SQLITE_HEADER = "SQLite format 3\u0000".toByteArray()
+
+        /**
+         * Returns true only when [file] positively starts with the 16-byte plaintext
+         * SQLite header. Read errors return false so transient I/O errors never delete
+         * an encrypted database.
+         */
+        internal fun isPlaintextSqliteDatabase(file: File): Boolean =
             try {
-                val header = ByteArray(16)
-                file.inputStream().use { it.read(header) }
-                // SQLCipher 4.x databases start with bytes that differ from
-                // the plaintext SQLite header "SQLite format 3\0"
-                val plaintextHeader = "SQLite format 3\u0000"
-                !header.contentEquals(plaintextHeader.toByteArray())
+                if (!file.exists()) {
+                    false
+                } else {
+                    val header = ByteArray(16)
+                    val bytesRead = file.inputStream().use { it.read(header) }
+                    bytesRead == 16 && header.contentEquals(PLAINTEXT_SQLITE_HEADER)
+                }
             } catch (_: Exception) {
-                false // if we can't read it, treat as plaintext and delete
+                false
             }
+
+        /** Removes all cached chat messages (e.g. on logout). */
+        suspend fun clearAllMessages(context: Context) {
+            val dbFile = context.getDatabasePath("hermes_control.db")
+            if (instance == null && !dbFile.exists()) return
+            get(context).chatMessageDao().deleteAll()
+        }
 
         /** For testing — inject a custom instance. */
         fun setForTest(db: HermesDatabase?) {

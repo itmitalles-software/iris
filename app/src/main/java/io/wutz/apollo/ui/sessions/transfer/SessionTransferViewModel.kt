@@ -11,6 +11,7 @@ import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.SharedJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +21,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -58,7 +58,7 @@ class SessionTransferViewModel(
     private val _uiState = MutableStateFlow(SessionTransferUiState())
     val uiState: StateFlow<SessionTransferUiState> = _uiState.asStateFlow()
 
-    private val exportJson = Json { ignoreUnknownKeys = true }
+    private val exportJson = SharedJson.ignoreUnknownKeys
 
     /** Loads the export of [sessionId] and turns it into a Markdown transcript for the share sheet. */
     fun share(
