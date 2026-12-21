@@ -8,10 +8,7 @@ import androidx.compose.ui.unit.LayoutDirection
  */
 object BidiUtils {
     const val LRI = "\u2066" // Left-to-Right Isolate
-    const val RLI = "\u2067" // Right-to-Left Isolate
-    const val FSI = "\u2068" // First-Strong Isolate
     const val PDI = "\u2069" // Pop Directional Isolate
-    const val LRM = "\u200E" // Left-to-Right Mark
     const val RLM = "\u200F" // Right-to-Left Mark
 
     enum class BidiDirection {

@@ -349,7 +349,6 @@ data class SessionUi(
     val id: String,
     val title: String,
     val messageCount: Int = 0,
-    val parentSessionId: String? = null,
     val depth: Int = 0,
 )
 
