@@ -209,11 +209,9 @@ class AndroidVoiceEngine(
             liveStream?.cancel()
             liveStream = null
         }
-        val activeMic = mic
+        // Off the main thread; the next capture's start() waits for this release.
+        mic?.stopAsync(LEASE_SCOPE)
         mic = null
-        if (activeMic != null) {
-            LEASE_SCOPE.launch { activeMic.stop() }
-        }
         speech?.cancel()
         speech = null
         scope.cancel()
@@ -407,7 +405,7 @@ class AndroidVoiceEngine(
         const val LIVE_FINAL_TIMEOUT_MS = 15_000L
         const val WAV_MIME_TYPE = "audio/wav"
 
-        /** Lease calls outlive the conversation's scope so the release still reaches the server. */
+        /** Lease calls and the microphone teardown outlive the conversation's scope (the release still happens). */
         val LEASE_SCOPE = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

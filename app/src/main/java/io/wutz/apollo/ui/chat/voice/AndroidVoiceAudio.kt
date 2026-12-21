@@ -14,7 +14,10 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresPermission
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicBoolean
 
 private const val TAG = "VoiceAudio"
 
@@ -211,21 +214,31 @@ class MicCapture(
     var sampleRate: Int = 0
         private set
 
-    @Volatile
-    private var running = false
-    private var record: AudioRecord? = null
-    private var echoCanceler: AcousticEchoCanceler? = null
-    private var noiseSuppressor: NoiseSuppressor? = null
-    private var thread: Thread? = null
+    /** One running capture. Its own run flag keeps a lingering reader from acting for a later one. */
+    private class Capture(
+        val record: AudioRecord,
+        val running: AtomicBoolean,
+        val reader: Thread,
+        val echoCanceler: AcousticEchoCanceler?,
+        val noiseSuppressor: NoiseSuppressor?,
+    )
 
-    /** Starts capturing; false when the permission is missing or no configuration works. */
+    private val stateLock = Any()
+    private var active: Capture? = null
+
+    /**
+     * Starts capturing; false when the permission is missing or no configuration works. Waits
+     * (bounded) until the teardown of an earlier capture released its AudioRecord, so a quick
+     * restart of voice mode does not race the previous microphone session.
+     */
     fun start(): Boolean {
-        if (running) return true
+        synchronized(stateLock) { if (active != null) return true }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
             return false
         }
+        if (!TEARDOWNS.awaitIdle(TEARDOWN_WAIT_MS)) Log.w(TAG, "Previous microphone capture is still releasing")
         var created: Pair<AudioRecord, Int>? = null
         for (candidate in SAMPLE_RATES) {
             created = createRecord(candidate)
@@ -243,38 +256,49 @@ class MicCapture(
             audioRecord.release()
             return false
         }
-        record = audioRecord
         sampleRate = rate
-        attachEffects(audioRecord.audioSessionId)
-        running = true
-        thread =
-            Thread({ readLoop(audioRecord, rate / FRAMES_PER_SECOND) }, "iris-voice-mic")
+        val running = AtomicBoolean(true)
+        val reader =
+            Thread({ readLoop(audioRecord, rate / FRAMES_PER_SECOND, running) }, "iris-voice-mic")
                 .apply { isDaemon = true }
-                .also { it.start() }
+        val capture =
+            Capture(
+                record = audioRecord,
+                running = running,
+                reader = reader,
+                echoCanceler = createEchoCanceler(audioRecord.audioSessionId),
+                noiseSuppressor = createNoiseSuppressor(audioRecord.audioSessionId),
+            )
+        synchronized(stateLock) { active = capture }
+        reader.start()
         return true
     }
 
-    fun stop() {
-        running = false
-        record?.let { audioRecord -> runCatching { audioRecord.stop() } }
-        val reader = thread
-        thread = null
-        if (reader != null) {
-            runCatching { reader.join(READER_JOIN_MS) }
-            if (reader.isAlive) {
-                reader.interrupt()
-                runCatching { reader.join(READER_JOIN_MS) }
+    /**
+     * Stops capturing on [scope] (which must outlive the call) so the bounded reader joins never
+     * block the caller. The teardown is registered before this returns: a following [start] of
+     * any capture waits until the old AudioRecord is released.
+     */
+    fun stopAsync(scope: CoroutineScope) {
+        val capture = synchronized(stateLock) { active.also { active = null } } ?: return
+        capture.running.set(false)
+        TEARDOWNS.begin()
+        scope.launch {
+            try {
+                val readerExited =
+                    stopCapture(
+                        stopRecord = { capture.record.stop() },
+                        reader = capture.reader,
+                        joinMs = READER_JOIN_MS,
+                        release = { capture.record.release() },
+                    )
+                if (!readerExited) Log.w(TAG, "Microphone reader did not exit; released the recorder anyway")
+            } finally {
+                runCatching { capture.echoCanceler?.release() }
+                runCatching { capture.noiseSuppressor?.release() }
+                TEARDOWNS.end()
             }
         }
-        val activeRecord = record
-        record = null
-        if (reader?.isAlive != true) {
-            runCatching { activeRecord?.release() }
-        }
-        echoCanceler?.release()
-        echoCanceler = null
-        noiseSuppressor?.release()
-        noiseSuppressor = null
     }
 
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
@@ -306,35 +330,40 @@ class MicCapture(
         }
     }
 
-    private fun attachEffects(sessionId: Int) {
+    private fun createEchoCanceler(sessionId: Int): AcousticEchoCanceler? =
         if (AcousticEchoCanceler.isAvailable()) {
-            echoCanceler = runCatching { AcousticEchoCanceler.create(sessionId)?.apply { enabled = true } }.getOrNull()
+            runCatching { AcousticEchoCanceler.create(sessionId)?.apply { enabled = true } }.getOrNull()
+        } else {
+            null
         }
+
+    private fun createNoiseSuppressor(sessionId: Int): NoiseSuppressor? =
         if (NoiseSuppressor.isAvailable()) {
-            noiseSuppressor = runCatching { NoiseSuppressor.create(sessionId)?.apply { enabled = true } }.getOrNull()
+            runCatching { NoiseSuppressor.create(sessionId)?.apply { enabled = true } }.getOrNull()
+        } else {
+            null
         }
-    }
 
     private fun readLoop(
         audioRecord: AudioRecord,
         frameSamples: Int,
+        running: AtomicBoolean,
     ) {
         val buffer = ShortArray(frameSamples)
-        while (running) {
+        while (running.get()) {
             var filled = 0
-            while (filled < frameSamples && running) {
+            while (filled < frameSamples && running.get()) {
                 val read = audioRecord.read(buffer, filled, frameSamples - filled)
                 if (read < 0) {
-                    if (running) {
+                    if (running.getAndSet(false)) {
                         Log.w(TAG, "Microphone read failed: $read")
-                        running = false
                         onError()
                     }
                     return
                 }
                 filled += read
             }
-            if (running && filled == frameSamples) onFrame(buffer, filled)
+            if (running.get() && filled == frameSamples) onFrame(buffer, filled)
         }
     }
 
@@ -344,7 +373,88 @@ class MicCapture(
 
         private const val READER_JOIN_MS = 250L
 
+        /** Longest wait of [start] for an earlier capture's teardown (two reader joins plus release). */
+        private const val TEARDOWN_WAIT_MS = 1_000L
+
+        /** Teardowns of all captures in the process: a new capture starts after the old one is released. */
+        private val TEARDOWNS = CaptureTeardownGate()
+
         /** 16 kHz suits STT best; the others are fallbacks for unusual microphones. */
         private val SAMPLE_RATES = listOf(16_000, 48_000, 44_100)
+    }
+}
+
+/**
+ * Stops one capture: [stopRecord] first (it ends a blocking read), then bounded joins of [reader],
+ * interrupting it after the first one, and [release] in every case, also when the reader is still
+ * alive: AudioRecord's native read keeps its own reference to the recorder, while skipping the
+ * release would hold the microphone until the process dies. Returns whether the reader exited.
+ */
+internal fun stopCapture(
+    stopRecord: () -> Unit,
+    reader: Thread?,
+    joinMs: Long,
+    release: () -> Unit,
+): Boolean {
+    var exited = reader == null
+    try {
+        runCatching(stopRecord)
+        if (reader != null) {
+            exited = joinBounded(reader, joinMs)
+            if (!exited) {
+                reader.interrupt()
+                exited = joinBounded(reader, joinMs)
+            }
+        }
+    } finally {
+        runCatching(release)
+    }
+    return exited
+}
+
+private fun joinBounded(
+    thread: Thread,
+    timeoutMs: Long,
+): Boolean {
+    try {
+        thread.join(timeoutMs)
+    } catch (_: InterruptedException) {
+        Thread.currentThread().interrupt()
+    }
+    return !thread.isAlive
+}
+
+/** Counts capture teardowns still in progress; [awaitIdle] blocks until none is left or it times out. */
+internal class CaptureTeardownGate {
+    private val lock = Object()
+    private var pending = 0
+
+    fun begin() {
+        synchronized(lock) { pending++ }
+    }
+
+    fun end() {
+        synchronized(lock) {
+            pending = (pending - 1).coerceAtLeast(0)
+            lock.notifyAll()
+        }
+    }
+
+    /** True when no teardown is pending (anymore); false after [timeoutMs] or when interrupted. */
+    fun awaitIdle(timeoutMs: Long): Boolean {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        synchronized(lock) {
+            while (pending > 0) {
+                val leftMs = (deadline - System.nanoTime()) / 1_000_000L
+                if (leftMs <= 0L) return false
+                try {
+                    lock.wait(leftMs)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return false
+                }
+            }
+            return true
+        }
     }
 }
