@@ -138,6 +138,8 @@ class MainActivity : ComponentActivity() {
             val themePreference by AuthManager.themePreferenceFlow.collectAsState()
             val useDynamicColors by AuthManager.useDynamicColorsFlow.collectAsState()
             val themePreset by AuthManager.themePresetFlow.collectAsState()
+            val accentMode by AuthManager.accentModeFlow.collectAsState()
+            val accentHue by AuthManager.accentHueFlow.collectAsState()
             val chatFontScale by AuthManager.chatFontScaleFlow.collectAsState()
             SystemBarsForTheme(darkTheme = themePreference.resolvesToDark())
             HermesControlTheme(
@@ -145,6 +147,8 @@ class MainActivity : ComponentActivity() {
                 useDynamicColors = useDynamicColors,
                 themePreset = themePreset,
                 chatFontScale = chatFontScale,
+                accentMode = accentMode,
+                accentHue = accentHue,
             ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),

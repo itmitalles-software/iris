@@ -397,6 +397,15 @@
     <string name="settings_item_use_dynamic_colors">Dynamische Farben</string>
     <string name="settings_desc_use_dynamic_colors">Farbschema aus dem Hintergrundbild ableiten (Android 12+)</string>
     <string name="settings_item_theme_preset">Design-Vorlage</string>
+    <string name="settings_item_accent">Akzentfarbe</string>
+    <string name="settings_desc_accent">Regenbogen behält einen lila Akzent und markiert das gewählte Ziel mit dem Iris-Regenbogen. Bunt gibt jedem Bildschirm eine eigene Farbe. Mit dem Regler gilt eine Farbe überall.</string>
+    <string name="accent_rainbow">Regenbogen (Standard)</string>
+    <string name="accent_colorful">Bunt</string>
+    <string name="accent_hue_slider">Akzent-Farbton</string>
+    <string name="accent_hue_state">Farbton %1$d Grad</string>
+    <string name="accent_preview_title">Akzent-Vorschau</string>
+    <string name="accent_preview_button">Schaltfläche</string>
+    <string name="accent_preview_chip">Chip</string>
     <string name="theme_preset_default">Standard</string>
     <string name="theme_preset_monochrome">Monochrom</string>
     <string name="theme_preset_gruvbox">Gruvbox</string>
