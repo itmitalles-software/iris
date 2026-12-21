@@ -207,8 +207,9 @@ class SessionsScreenTest(
         )
 
         composeTestRule.onNodeWithTag("history_all_profiles_chip").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("session_profile_s1").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("session_profile_s2").assertIsDisplayed()
+        // The badge sits inside the card, which merges its descendants: look it up in the unmerged tree.
+        composeTestRule.onNodeWithTag("session_profile_s1", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("session_profile_s2", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("session_card_s2").performClick()
 
         assertEquals(1, toggled)
@@ -220,7 +221,7 @@ class SessionsScreenTest(
         setScreen(state = SessionsUiState(sessions = listOf(alpha), total = 1, profileCount = 1))
 
         composeTestRule.onNodeWithTag("history_all_profiles_chip").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("session_profile_s1").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("session_profile_s1", useUnmergedTree = true).assertDoesNotExist()
     }
 
     companion object {
