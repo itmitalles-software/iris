@@ -2,31 +2,19 @@ package io.wutz.apollo.ui.system
 
 import android.app.Application
 import io.mockk.mockk
-import kotlinx.coroutines.Dispatchers
+import io.wutz.apollo.testutil.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
-import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SystemViewModelTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
     private val mockApp = mockk<Application>(relaxed = true)
-
-    @Before
-    fun setup() {
-        Dispatchers.setMain(testDispatcher)
-    }
-
-    @After
-    fun teardown() {
-        Dispatchers.resetMain()
-    }
 
     @Test
     fun `openUpdateConfirm sets updateConfirmOpen to true`() {

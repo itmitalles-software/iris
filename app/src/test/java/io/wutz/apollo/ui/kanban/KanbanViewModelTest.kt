@@ -23,13 +23,10 @@ import io.wutz.apollo.data.ws.KanbanEvent
 import io.wutz.apollo.data.ws.KanbanEventsClient
 import io.wutz.apollo.data.ws.KanbanEventsEnvelope
 import io.wutz.apollo.data.ws.KanbanLiveStatus
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,12 +34,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class KanbanViewModelTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
     private val mockApi = mockk<KanbanApiService>(relaxed = true)
     private val mockEventsClient = mockk<KanbanEventsClient>(relaxed = true)
 
@@ -84,7 +84,6 @@ class KanbanViewModelTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(testDispatcher)
         mockkObject(ApiClient)
         every { ApiClient.kanbanApi } returns mockApi
         stubBoard()
@@ -92,7 +91,6 @@ class KanbanViewModelTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
         unmockkAll()
     }
 

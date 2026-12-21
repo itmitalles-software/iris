@@ -11,11 +11,8 @@ import io.wutz.apollo.data.model.ConfigUpdateRequest
 import io.wutz.apollo.data.model.RawConfigResponse
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
-import kotlinx.coroutines.Dispatchers
+import io.wutz.apollo.testutil.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -23,13 +20,16 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
 
 /** Review U10: a reload must never hide unsaved edits that the next Save still sends. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConfigViewModelTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
     private val mockApi = mockk<HermesApiService>(relaxed = true)
 
     private fun config(vararg sections: Pair<String, Map<String, String>>): Map<String, JsonElement> =
@@ -39,7 +39,6 @@ class ConfigViewModelTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(testDispatcher)
         mockkObject(ApiClient)
         every { ApiClient.hermesApi } returns mockApi
         mockkObject(AuthManager)
@@ -52,7 +51,6 @@ class ConfigViewModelTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
         unmockkAll()
     }
 

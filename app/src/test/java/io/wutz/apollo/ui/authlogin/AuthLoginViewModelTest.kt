@@ -23,6 +23,7 @@ import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.remote.ServerEndpoint
 import io.wutz.apollo.data.remote.await
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.testutil.drainViewModelScope
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CompletableDeferred
@@ -31,8 +32,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -42,18 +41,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthLoginViewModelTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule(UnconfinedTestDispatcher())
     private lateinit var viewModel: AuthLoginViewModel
     private val app = mockk<Application>(relaxed = true)
     private val mockProbeClient = mockk<OkHttpClient>(relaxed = true)
 
     @Before
     fun setup() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
         mockkObject(AuthManager)
         every { AuthManager.getBaseUrl() } returns "https://127.0.0.1:9119/"
         every { AuthManager.getConnectionProfiles() } returns emptyList()
@@ -77,10 +78,9 @@ class AuthLoginViewModelTest {
     @After
     fun teardown() {
         viewModel.clearConnectionState()
-        // The view model runs on the real Dispatchers.IO. Let its in-flight work end before Main is reset, or the
+        // The view model runs on the real Dispatchers.IO. Let its in-flight work end before the rule resets Main, or the
         // result resumes on an unset Main and fails an unrelated test later in the same JVM (#60).
         viewModel.drainViewModelScope()
-        Dispatchers.resetMain()
         unmockkAll()
     }
 
