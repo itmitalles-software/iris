@@ -2,6 +2,7 @@ package io.wutz.apollo.ui.chat
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
@@ -70,7 +71,8 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -79,7 +81,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -879,7 +880,7 @@ fun ChatScreen(
                         replyErrorContent =
                             state.replyFailure?.takeUnless { timelineState.isHistorical }?.let { failure ->
                                 {
-                                    val clipboard = LocalClipboardManager.current
+                                    val clipboard = LocalClipboard.current
                                     val copiedMessage = stringResource(R.string.chat_reply_failed_copied)
                                     val shareTitle = stringResource(R.string.chat_reply_failed_share)
                                     val shareUnavailable = stringResource(R.string.chat_reply_failed_share_unavailable)
@@ -888,8 +889,10 @@ fun ChatScreen(
                                         onDismiss = { viewModel.dismissReplyFailure(failure.id) },
                                         onOpenLogs = { NavigationController.navigateTo(LogsScreen) },
                                         onCopy = { details ->
-                                            clipboard.setText(AnnotatedString(details))
-                                            scrollScope.launch { snackbarHostState.showSnackbar(copiedMessage) }
+                                            scrollScope.launch {
+                                                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, details)))
+                                                snackbarHostState.showSnackbar(copiedMessage)
+                                            }
                                         },
                                         onShare = { details ->
                                             val report = "Iris ${BuildConfig.VERSION_NAME}\n\n$details"

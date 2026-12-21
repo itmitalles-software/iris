@@ -25,10 +25,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipboardManager
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -42,6 +43,7 @@ import io.wutz.apollo.ui.common.rememberSyncedTextFieldState
 import io.wutz.apollo.ui.common.toDetailRows
 import io.wutz.apollo.ui.mcp.McpServersUiState
 import io.wutz.apollo.ui.mcp.McpServersViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun McpDialogs(
@@ -51,8 +53,9 @@ fun McpDialogs(
     selectedServerDetail: McpServer?,
     onDismissDetail: () -> Unit,
     context: Context = LocalContext.current,
-    clipboardManager: ClipboardManager = LocalClipboardManager.current,
+    clipboard: Clipboard = LocalClipboard.current,
 ) {
+    val scope = rememberCoroutineScope()
     selectedServerDetail?.let { server ->
         DetailDialog(
             title = server.name,
@@ -145,9 +148,18 @@ fun McpDialogs(
                     ) {
                         OutlinedButton(
                             onClick = {
-                                val clip = clipboardManager.getText()?.text
-                                if (!clip.isNullOrBlank()) {
-                                    viewModel.updateImportJsonInput(clip)
+                                scope.launch {
+                                    val clip =
+                                        clipboard
+                                            .getClipEntry()
+                                            ?.clipData
+                                            ?.takeIf { it.itemCount > 0 }
+                                            ?.getItemAt(0)
+                                            ?.text
+                                            ?.toString()
+                                    if (!clip.isNullOrBlank()) {
+                                        viewModel.updateImportJsonInput(clip)
+                                    }
                                 }
                             },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
