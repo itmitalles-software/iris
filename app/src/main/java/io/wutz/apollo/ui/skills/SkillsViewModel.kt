@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.wutz.apollo.R
-import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.local.SwrCache
 import io.wutz.apollo.data.model.HubSkill
@@ -20,6 +19,7 @@ import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.safeLaunchLoad
 import io.wutz.apollo.ui.common.safeLaunchSwrLoad
 import io.wutz.apollo.ui.common.toUiText
@@ -443,7 +443,7 @@ class SkillsViewModel(
     fun toggleSkill(skill: Skill) {
         val originalEnabled = skill.enabled
         val targetEnabled = !originalEnabled
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
 
         // Optimistically update
         _uiState.update { state ->
@@ -460,7 +460,7 @@ class SkillsViewModel(
                 withContext(ioDispatcher) {
                     safeApiCall { ApiClient.hermesApi.toggleSkill(ToggleSkillRequest(skill.name, targetEnabled)) }
                 }
-            val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+            val currentScope = currentDataScopeOrNull()
             if (requestScope != null && currentScope != requestScope) return@launch
             if (result is NetworkResult.Success) {
                 val updated = _uiState.value.skills

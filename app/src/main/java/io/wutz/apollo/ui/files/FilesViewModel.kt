@@ -211,7 +211,7 @@ class FilesViewModel(
             _uiState.update { it.copy(toastMessage = UiText.res(R.string.files_msg_folder_name_required)) }
             return
         }
-        if (name.contains("/")) {
+        if (name.contains("/") || name.contains("\\") || name == "." || name == "..") {
             _uiState.update { it.copy(toastMessage = UiText.res(R.string.files_msg_folder_name_slash)) }
             return
         }
@@ -495,6 +495,7 @@ internal fun uploadFileName(
         .firstNotNullOfOrNull { candidate ->
             candidate
                 ?.substringAfterLast('/')
+                ?.substringAfterLast('\\')
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() && it != "." && it != ".." }
         } ?: "upload.bin"

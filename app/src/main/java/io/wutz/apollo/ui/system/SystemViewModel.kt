@@ -72,7 +72,6 @@ data class SystemUiState(
     val activeAction: String? = null,
     val actionLog: ActionStatusResponse? = null,
     val backupArchive: String? = null,
-    val downloadableBackup: String? = null,
     val debugShare: DebugShareResponse? = null,
     val errorMessage: UiText? = null,
     val toastMessage: UiText? = null,

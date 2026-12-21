@@ -5,15 +5,13 @@ import io.wutz.apollo.data.model.LiveSessionSnapshot
 import io.wutz.apollo.data.model.SessionLiveStatus
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SessionActiveListParams
+import io.wutz.apollo.util.SharedJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.serializer
 
 /**
@@ -30,12 +28,7 @@ interface SessionLiveStatusSource {
  * Decodes untyped RPC responses from `session.active_list` into a [LiveSessionSnapshot].
  */
 object SessionLiveStatusDecoder {
-    private val json =
-        Json {
-            ignoreUnknownKeys = true
-            isLenient = true
-            coerceInputValues = true
-        }
+    private val json = SharedJson.lenientCoercing
 
     fun decodeSnapshot(rawResult: Any?): LiveSessionSnapshot? {
         if (rawResult == null) return null
@@ -106,44 +99,6 @@ object SessionLiveStatusDecoder {
         }
         return json.decodeFromJsonElement(serializer<ActiveSessionsResponse>(), element)
     }
-
-    @Suppress("UNCHECKED_CAST")
-    internal fun anyToJsonElement(value: Any?): JsonElement =
-        when (value) {
-            null -> {
-                JsonNull
-            }
-
-            is JsonElement -> {
-                value
-            }
-
-            is Map<*, *> -> {
-                JsonObject(
-                    (value as Map<String, Any?>).mapValues { (_, v) -> anyToJsonElement(v) },
-                )
-            }
-
-            is List<*> -> {
-                JsonArray(value.map { anyToJsonElement(it) })
-            }
-
-            is String -> {
-                JsonPrimitive(value)
-            }
-
-            is Boolean -> {
-                JsonPrimitive(value)
-            }
-
-            is Number -> {
-                JsonPrimitive(value)
-            }
-
-            else -> {
-                JsonPrimitive(value.toString())
-            }
-        }
 }
 
 /**

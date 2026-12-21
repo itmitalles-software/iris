@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -85,18 +86,33 @@ fun isNewerVersion(
 fun selectLatestUpdate(
     releases: List<UpdateInfo>,
     includeReleaseCandidates: Boolean = false,
+    isTrustedDownloadUrl: (HttpUrl) -> Boolean = ::isTrustedApkDownloadUrl,
 ): UpdateInfo? =
     releases
-        .filter(::hasUsableApk)
+        .filter { hasUsableApk(it, isTrustedDownloadUrl) }
         .filter { isEligibleRelease(it, includeReleaseCandidates) }
         .reduceOrNull { best, candidate ->
             if (isNewerVersion(candidate.tagName, best.tagName)) candidate else best
         }
 
-private fun hasUsableApk(release: UpdateInfo): Boolean =
-    !release.draft && release.apkAsset?.browserDownloadUrl?.toHttpUrlOrNull()?.let {
-        it.scheme == "http" || it.scheme == "https"
-    } == true
+internal val TRUSTED_APK_DOWNLOAD_HOSTS: Set<String> =
+    setOf(
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+    )
+
+internal fun isTrustedApkDownloadUrl(url: HttpUrl): Boolean =
+    url.scheme == "https" && url.host.lowercase() in TRUSTED_APK_DOWNLOAD_HOSTS
+
+private fun hasUsableApk(
+    release: UpdateInfo,
+    isTrustedDownloadUrl: (HttpUrl) -> Boolean,
+): Boolean =
+    !release.draft && release.apkAsset
+        ?.browserDownloadUrl
+        ?.toHttpUrlOrNull()
+        ?.let(isTrustedDownloadUrl) == true
 
 private fun isEligibleRelease(
     release: UpdateInfo,
@@ -168,6 +184,8 @@ open class AppUpdateChecker(
     private val apiBaseUrl: String = "https://api.github.com/repos/itmitalles-software/iris",
     /** Client for release metadata requests; the app passes the cached [OkHttpProvider.githubApi]. */
     private val apiClient: OkHttpClient = client,
+    /** Download URL allowlist (strict HTTPS + GitHub release hosts in production). */
+    private val isTrustedDownloadUrl: (HttpUrl) -> Boolean = ::isTrustedApkDownloadUrl,
 ) {
     /**
      * Fetch the newest installable release metadata.
@@ -183,11 +201,18 @@ open class AppUpdateChecker(
     open suspend fun fetchLatestRelease(includeReleaseCandidates: Boolean = false): UpdateInfo? =
         withContext(Dispatchers.IO) {
             val latest = get("$apiBaseUrl/releases/latest")?.let(::parseRelease)
-            if (!includeReleaseCandidates && latest != null && selectLatestUpdate(listOf(latest)) != null) {
+            if (!includeReleaseCandidates &&
+                latest != null &&
+                selectLatestUpdate(listOf(latest), isTrustedDownloadUrl = isTrustedDownloadUrl) != null
+            ) {
                 return@withContext latest
             }
             val releases = fetchReleasePages() ?: return@withContext null
-            selectLatestUpdate(releases + listOfNotNull(latest), includeReleaseCandidates)
+            selectLatestUpdate(
+                releases + listOfNotNull(latest),
+                includeReleaseCandidates,
+                isTrustedDownloadUrl = isTrustedDownloadUrl,
+            )
         }
 
     /** GET a GitHub URL. 404 means absent; other HTTP/network failures stay visible. */
@@ -230,7 +255,11 @@ open class AppUpdateChecker(
         val expectedReposPath = base.encodedPath.trimEnd('/') + "/releases"
         val isReposPath = next.encodedPath == expectedReposPath
         val isRepositoriesPath = REPOSITORIES_RELEASES_PATH.matches(next.encodedPath)
-        if (next.host != base.host || (!isReposPath && !isRepositoriesPath)) {
+        if (next.scheme != base.scheme ||
+            next.host != base.host ||
+            next.port != base.port ||
+            (!isReposPath && !isRepositoriesPath)
+        ) {
             throw IOException("GitHub returned an untrusted pagination URL")
         }
         return next.toString()
@@ -255,7 +284,7 @@ open class AppUpdateChecker(
             val request =
                 try {
                     val httpUrl =
-                        url.toHttpUrlOrNull()?.takeIf { it.scheme == "http" || it.scheme == "https" }
+                        url.toHttpUrlOrNull()?.takeIf(isTrustedDownloadUrl)
                             ?: run {
                                 failDownload(continuation, dest)
                                 return@suspendCancellableCoroutine
@@ -292,7 +321,7 @@ open class AppUpdateChecker(
                         var succeeded = false
                         try {
                             response.use {
-                                if (response.isSuccessful) {
+                                if (response.isSuccessful && isTrustedDownloadUrl(response.request.url)) {
                                     val body = response.body
                                     val total = body.contentLength()
                                     dest.outputStream().use { out ->

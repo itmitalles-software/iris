@@ -66,6 +66,52 @@ class AnalyticsCacheStoreTest {
             assertNull(store.load(7, null, serverB))
         }
 
+    @Test
+    fun `putNewestWindow evicts the least recently written window and a rewrite becomes newest`() {
+        var windows: Map<String, CachedWindow> = emptyMap()
+        for (key in listOf("a", "b", "c")) {
+            windows = putNewestWindow(windows, key, CachedWindow(usageJson = key), max = 3)
+        }
+
+        // Same content: still the newest write afterwards.
+        windows = putNewestWindow(windows, "a", CachedWindow(usageJson = "a"), max = 3)
+        windows = putNewestWindow(windows, "d", CachedWindow(usageJson = "d"), max = 3)
+
+        // Before the fix the rewritten "a" kept its first slot and was evicted as if it were old.
+        assertEquals(setOf("c", "a", "d"), windows.keys)
+        assertEquals(listOf("c", "a", "d"), windows.entries.sortedBy { it.value.writeSeq }.map { it.key })
+    }
+
+    @Test
+    fun `windows without a write sequence are evicted first in stored order`() {
+        val legacy = linkedMapOf("old1" to CachedWindow(), "old2" to CachedWindow())
+
+        val updated = putNewestWindow(legacy, "new", CachedWindow(usageJson = "n"), max = 2)
+
+        assertEquals(setOf("old2", "new"), updated.keys)
+    }
+
+    @Test
+    fun `a freshly rewritten window survives eviction and clear removes everything`() =
+        runBlocking {
+            val store = AnalyticsCacheStore(context, scopeProvider = { serverA })
+            store.clear()
+            for (days in 1..30) store.save(days, "evict", AnalyticsResponse(period_days = days), null)
+
+            // Rewrite the oldest window, then add one more: the next-oldest is evicted instead.
+            store.save(1, "evict", AnalyticsResponse(period_days = 1), null)
+            store.save(31, "evict", AnalyticsResponse(period_days = 31), null)
+
+            assertNotNull(store.load(1, "evict"))
+            assertNull(store.load(2, "evict"))
+            assertNotNull(store.load(3, "evict"))
+            assertNotNull(store.load(31, "evict"))
+
+            store.clear()
+            assertNull(store.load(1, "evict"))
+            assertNull(store.load(31, "evict"))
+        }
+
     companion object {
         // The dataStore delegate keeps one instance per process, so all tests share one directory.
         private val filesDir = Files.createTempDirectory("analytics-cache-test").toFile()

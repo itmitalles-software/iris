@@ -1,7 +1,7 @@
 package io.wutz.apollo.ui.kanban
 
 import io.wutz.apollo.data.model.KanbanDetailEvent
-import kotlinx.serialization.json.Json
+import io.wutz.apollo.util.SharedJson
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -48,11 +48,7 @@ data class FormattedKanbanEvent(
 )
 
 object KanbanEventFormatter {
-    private val json =
-        Json {
-            ignoreUnknownKeys = true
-            isLenient = true
-        }
+    private val json = SharedJson.lenient
 
     fun format(event: KanbanDetailEvent): FormattedKanbanEvent {
         val payloadMap = extractPayloadMap(event.payload)

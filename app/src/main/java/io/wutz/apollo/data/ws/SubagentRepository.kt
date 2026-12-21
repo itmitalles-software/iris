@@ -6,11 +6,9 @@ import io.wutz.apollo.data.model.SubagentTailResponse
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SessionIdParams
 import io.wutz.apollo.data.ws.contract.SubagentTailParams
-import kotlinx.serialization.json.Json
+import io.wutz.apollo.util.SharedJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.serializer
 
@@ -20,12 +18,7 @@ import kotlinx.serialization.serializer
 object SubagentRepository {
     private const val TAG = "SubagentRepository"
 
-    private val json =
-        Json {
-            ignoreUnknownKeys = true
-            isLenient = true
-            coerceInputValues = true
-        }
+    private val json = SharedJson.lenientCoercing
 
     /**
      * Request the current active subagent roster for a given [sessionId].
@@ -42,6 +35,8 @@ object SubagentRepository {
                     suppressErrorEvent = true,
                 )
             decode<SubagentListResponse>(result)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "subagent.list request failed for session $sessionId: ${e.message}")
             null
@@ -97,42 +92,4 @@ object SubagentRepository {
             }
         return json.decodeFromJsonElement(serializer<T>(), element)
     }
-
-    @Suppress("UNCHECKED_CAST")
-    internal fun anyToJsonElement(value: Any?): JsonElement =
-        when (value) {
-            null -> {
-                JsonNull
-            }
-
-            is JsonElement -> {
-                value
-            }
-
-            is Map<*, *> -> {
-                JsonObject(
-                    (value as Map<String, Any?>).mapValues { (_, v) -> anyToJsonElement(v) },
-                )
-            }
-
-            is List<*> -> {
-                JsonArray(value.map { anyToJsonElement(it) })
-            }
-
-            is String -> {
-                JsonPrimitive(value)
-            }
-
-            is Boolean -> {
-                JsonPrimitive(value)
-            }
-
-            is Number -> {
-                JsonPrimitive(value)
-            }
-
-            else -> {
-                JsonPrimitive(value.toString())
-            }
-        }
 }

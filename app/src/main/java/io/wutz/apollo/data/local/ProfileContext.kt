@@ -12,8 +12,4 @@ data class ProfileContext(
     val baseUrl: String,
     val token: String?,
     val profileId: String?,
-) {
-    /** True when a non-default profile is explicitly selected. */
-    val isProfileScoped: Boolean
-        get() = profileId != null && profileId != AuthManager.DEFAULT_PROFILE_ID
-}
+)

@@ -185,4 +185,11 @@ class KanbanEventsClientTest {
         assertNull(parseKanbanEventsFrame("""{"events": 42}"""))
         assertNull(parseKanbanEventsFrame(""))
     }
+
+    @Test
+    fun `null run_id decodes as null instead of literal string null`() {
+        val envelope = parseKanbanEventsFrame("""{"events":[{"id":1,"kind":"edited","run_id":null}],"cursor":2}""")
+        assertNotNull(envelope)
+        assertNull(envelope!!.events.first().runId)
+    }
 }

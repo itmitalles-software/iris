@@ -4,6 +4,8 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import okhttp3.Call
 import okhttp3.Callback
@@ -58,5 +60,22 @@ class CallExtTest {
             } catch (e: Exception) {
                 assertEquals("Failed", e.message)
             }
+        }
+
+    @Test
+    fun `onResponse after cancellation closes response body`() =
+        runTest {
+            val call = mockk<Call>(relaxed = true)
+            val response = mockk<Response>(relaxed = true)
+            val callbackSlot = slot<Callback>()
+            every { call.enqueue(capture(callbackSlot)) } returns Unit
+            every { call.cancel() } returns Unit
+
+            val deferred = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { call.await() }
+            deferred.cancel()
+            runCurrent()
+
+            callbackSlot.captured.onResponse(call, response)
+            io.mockk.verify(exactly = 1) { response.close() }
         }
 }

@@ -167,11 +167,14 @@ class ApprovalActionReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun responder(context: Context) =
-        ApprovalNotificationResponder(
+    private fun responder(context: Context): ApprovalNotificationResponder {
+        val appLockActive =
+            io.wutz.apollo.applock.AppLock
+                .isEnforced()
+        return ApprovalNotificationResponder(
             isConnected = { HermesWsClient.isConnected },
             isDeviceLocked = {
-                context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked ?: true
+                (context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked ?: true) || appLockActive
             },
             isRequestWithdrawn = { id ->
                 ChatNotificationService.activeServiceInstance?.isServerRequestWithdrawn(id) == true
@@ -181,6 +184,7 @@ class ApprovalActionReceiver : BroadcastReceiver() {
                 HermesWsClient.call(RpcMethods.APPROVAL_RESPOND, params, timeoutMs = LEGACY_TIMEOUT_MS)
             },
         )
+    }
 
     private fun cancelIfShowing(
         context: Context,
@@ -230,7 +234,10 @@ class ApprovalActionReceiver : BroadcastReceiver() {
                         target.serverRequestId?.let { putString(EXTRA_SERVER_REQUEST_ID, it) }
                     },
                 )
-        if (outcome == ApprovalNotificationOutcome.LOCKED) {
+        if (outcome == ApprovalNotificationOutcome.LOCKED &&
+            !io.wutz.apollo.applock.AppLock
+                .isEnforced()
+        ) {
             approvalActions(context, target).forEach(builder::addAction)
         }
         ReplyNotificationTracker.postActionNotification(context, builder.build())

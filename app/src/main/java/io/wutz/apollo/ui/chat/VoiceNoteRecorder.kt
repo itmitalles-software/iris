@@ -47,15 +47,17 @@ class VoiceNoteRecorder(
             runCatching { File.createTempFile("voice_", ".m4a", context.cacheDir) }
                 .getOrNull()
                 ?: return false
+        var mediaRecorder: MediaRecorder? = null
         return try {
-            val mediaRecorder =
+            val created =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     MediaRecorder(context)
                 } else {
                     @Suppress("DEPRECATION")
                     MediaRecorder()
                 }
-            mediaRecorder.apply {
+            mediaRecorder = created
+            created.apply {
                 setAudioSource(MediaRecorder.AudioSource.MIC)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
@@ -66,13 +68,14 @@ class VoiceNoteRecorder(
                 prepare()
                 start()
             }
-            recorder = mediaRecorder
+            recorder = created
             outputFile = file
             startedAtMs = SystemClock.elapsedRealtime()
             Log.i(TAG, "Voice note recording started: ${file.name}")
             true
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start voice note recording", e)
+            runCatching { mediaRecorder?.release() }
             releaseQuietly()
             file.delete()
             false
@@ -101,11 +104,12 @@ class VoiceNoteRecorder(
 
     /** Aborts the recording and deletes the clip. */
     fun cancel() {
+        val file = outputFile
         if (recorder != null) {
             runCatching { recorder?.stop() }
         }
         releaseQuietly()
-        outputFile?.delete()
+        file?.delete()
     }
 
     /** Peak amplitude of the current recording window — 0 when idle. */

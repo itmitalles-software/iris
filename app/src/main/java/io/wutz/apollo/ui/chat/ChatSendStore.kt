@@ -4,8 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import io.wutz.apollo.data.model.Attachment
 import io.wutz.apollo.data.model.BusySendMode
+import io.wutz.apollo.util.SharedJson
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 
 /** The receipt stays on device until REST confirms a user row; a gateway queue is only volatile. */
 @Serializable
@@ -101,7 +101,7 @@ class ChatSendStore(
         context.applicationContext.getSharedPreferences("chat_send_outbox", Context.MODE_PRIVATE),
     )
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = SharedJson.ignoreUnknownKeys
     private var rows: List<PendingSend> =
         prefs?.getString("rows", null)?.let { raw ->
             runCatching { json.decodeFromString<List<PendingSend>>(raw) }.getOrDefault(emptyList())
