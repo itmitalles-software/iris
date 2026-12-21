@@ -64,6 +64,7 @@ private fun String.isEscaped(index: Int): Boolean {
 private fun tryParseDisplayMath(
     lines: List<String>,
     start: Int,
+    trace: MarkdownParseTrace? = null,
 ): Pair<MdBlock.Math, Int>? {
     val first = lines[start].trim()
     if (first.startsWith("\\[")) {
@@ -72,7 +73,11 @@ private fun tryParseDisplayMath(
             return latex.takeIf { it.isNotEmpty() }?.let { MdBlock.Math(it) to start + 1 }
         }
         if (first != "\\[") return null
-        val end = (start + 1 until lines.size).firstOrNull { lines[it].trim() == "\\]" } ?: return null
+        val end = (start + 1 until lines.size).firstOrNull { lines[it].trim() == "\\]" }
+        if (end == null) {
+            trace?.onUnclosedDisplayMath(start)
+            return null
+        }
         val latex = lines.subList(start + 1, end).joinToString("\n").trim()
         return latex.takeIf { it.isNotEmpty() }?.let { MdBlock.Math(it) to end + 1 }
     }
@@ -83,7 +88,11 @@ private fun tryParseDisplayMath(
     }
     if (first != "$$") return null
 
-    val end = (start + 1 until lines.size).firstOrNull { lines[it].trim() == "$$" } ?: return null
+    val end = (start + 1 until lines.size).firstOrNull { lines[it].trim() == "$$" }
+    if (end == null) {
+        trace?.onUnclosedDisplayMath(start)
+        return null
+    }
     val latex = lines.subList(start + 1, end).joinToString("\n").trim()
     return latex.takeIf { it.isNotEmpty() }?.let { MdBlock.Math(it) to end + 1 }
 }
@@ -92,24 +101,37 @@ private fun tryParseDisplayMath(
  * Splits source text into Markdown blocks. Fenced code blocks (```...```) are extracted first;
  * everything else is grouped into headings, lists, tables, rules, footnotes, or paragraphs.
  */
-fun parseBlocks(src: String): List<MdBlock> {
+fun parseBlocks(src: String): List<MdBlock> = parseBlocks(src, trace = null)
+
+/**
+ * [parseBlocks] that also reports its scan to [trace] (see [MarkdownParseTrace]); the
+ * returned blocks are identical. The incremental streaming parser uses the trace to find
+ * where the already parsed part of a growing text can no longer change.
+ */
+internal fun parseBlocks(
+    src: String,
+    trace: MarkdownParseTrace?,
+): List<MdBlock> {
     val lines = src.lines()
+    trace?.lines = lines
     val blocks = mutableListOf<MdBlock>()
     val footnotes = mutableListOf<Footnote>()
     var i = 0
 
     while (i < lines.size) {
+        trace?.onBlockStart(i, blocks.size)
         val line = lines[i]
 
         // Footnote definition: [^id]: text  (collected, not rendered inline)
         val fnMatch = FN_DEF_RE.matchAt(line, 0)
         if (fnMatch != null) {
+            trace?.onFootnote(i)
             footnotes.add(Footnote(fnMatch.groupValues[1], fnMatch.groupValues[2]))
             i++
             continue
         }
 
-        val displayMath = tryParseDisplayMath(lines, i)
+        val displayMath = tryParseDisplayMath(lines, i, trace)
         if (displayMath != null) {
             blocks.add(displayMath.first)
             i = displayMath.second
@@ -127,6 +149,7 @@ fun parseBlocks(src: String): List<MdBlock> {
                             language = codeFence.language,
                         ),
                     )
+                    trace?.onClosedFence(i)
                     i = end + 1
                 } else {
                     blocks.add(
@@ -200,7 +223,7 @@ fun parseBlocks(src: String): List<MdBlock> {
             }
 
             else -> {
-                i = fallthroughToParagraph(lines, i, blocks)
+                i = fallthroughToParagraph(lines, i, blocks, trace)
             }
         }
     }
@@ -531,6 +554,7 @@ private fun fallthroughToParagraph(
     lines: List<String>,
     start: Int,
     blocks: MutableList<MdBlock>,
+    trace: MarkdownParseTrace?,
 ): Int {
     var i = start
     val para = mutableListOf<String>()
@@ -544,7 +568,7 @@ private fun fallthroughToParagraph(
         !isHorizontalRule(lines[i]) &&
         !isTableStart(lines, i) &&
         !isDefListStart(lines, i) &&
-        tryParseDisplayMath(lines, i) == null &&
+        tryParseDisplayMath(lines, i, trace) == null &&
         FN_DEF_RE.matchAt(lines[i], 0) == null
     ) {
         para.add(lines[i])

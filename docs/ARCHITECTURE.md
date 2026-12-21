@@ -236,6 +236,29 @@ cache updates and save routing. Creating a monitored job still runs create,
 monitor update and, on update failure, rollback in that order. Public ViewModel
 methods remain the screen's entry points; the form model performs no I/O.
 
+### Markdown pipeline
+
+`MarkdownText` renders the blocks of the batch parser `parseBlocks`
+(`ui/chat/markdown/MarkdownParser.kt`), which stays the single source of truth;
+`coalesceBulletRuns` only merges long plain bullet runs for rendering.
+
+- Settled text is read through `MarkdownBlockCache.shared`, a bounded LRU
+  (entries and total characters, thread-safe) keyed by the exact text. When a
+  session's history is shown, `FullBleedChatList` prewarms it on
+  `Dispatchers.Default` for the assistant replies around the viewport
+  (`markdownPrewarmTexts`), so the first scroll does not parse on the main thread.
+- Streaming text goes through `IncrementalMarkdownParser`: it keeps the blocks
+  before the last split point that later text cannot change (a block start after
+  a blank line or after a closed code fence, see
+  `MarkdownParseTrace.lastStableBoundary`) and re-parses only the tail with
+  `parseBlocks`. Anything that is not a pure extension of the committed lines
+  (an edit, another message) is parsed in full. Footnote definitions and
+  unclosed `$$`/`\[` openers stop the split point from moving past them.
+- `RecentMarkdownParses` keeps the last two results per `MarkdownText` so the
+  blinking typing caret does not parse at all.
+- Any parser change must keep `IncrementalMarkdownParserGoldenTest` green: it
+  checks every streamed prefix of a corpus against the batch parse.
+
 ### Shared Components
 
 - **`HermesScaffold`** — drawer-aware Scaffold + TopAppBar with refresh slot,
