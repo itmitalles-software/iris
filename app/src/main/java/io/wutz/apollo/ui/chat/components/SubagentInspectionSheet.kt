@@ -74,10 +74,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.ProcessInfo
+import io.wutz.apollo.data.model.TodoItem
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.ui.chat.SubagentIndicator
 import io.wutz.apollo.ui.chat.SubagentTranscriptUiState
-import io.wutz.apollo.ui.chat.TodoItem
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.common.expandToggleLabels
 import io.wutz.apollo.ui.common.expandToggleSemantics

@@ -100,6 +100,7 @@ import io.wutz.apollo.applock.LocalAppLocked
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.Attachment
 import io.wutz.apollo.data.model.AttachmentSource
+import io.wutz.apollo.data.model.TodoItem
 import io.wutz.apollo.data.model.reasoningSupport
 import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.ws.ConnectionStatus

@@ -1,5 +1,6 @@
 package io.wutz.apollo.ui.chat
 
+import io.wutz.apollo.data.model.TodoItem
 import io.wutz.apollo.data.ws.WsEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

@@ -5,6 +5,9 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.Attachment
 import io.wutz.apollo.data.model.AttachmentSource
+import io.wutz.apollo.data.model.gatewayPathFromUrl
+import io.wutz.apollo.data.model.mediaMimeForPath
+import io.wutz.apollo.data.model.mediaNameFromPath
 import io.wutz.apollo.data.remote.GatewayFile
 import io.wutz.apollo.data.remote.GatewayFileClient
 import io.wutz.apollo.data.remote.GatewayFileResult
