@@ -86,6 +86,8 @@ The Play build is a separate build type (`play`, a copy of `release`), not a
 product flavor, so every existing task name and output path stays the same.
 It sets `BuildConfig.SELF_UPDATE_ENABLED = false` and its manifest
 (`app/src/play/AndroidManifest.xml`) removes `REQUEST_INSTALL_PACKAGES`.
+The same updater-free build is the one an F-Droid submission would build
+(`assemblePlay`); see [docs/FDROID.md](docs/FDROID.md).
 
 ### Cutting a release
 
