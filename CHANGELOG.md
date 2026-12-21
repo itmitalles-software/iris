@@ -7,6 +7,15 @@ other change. The entries below keep the names used at the time.
 
 ## Unreleased
 
+### New
+
+- Chat composer: typing `@` completes context references. The suggestions come
+  from the server (`complete.path`: `@file:`, `@folder:`, `@diff`, `@staged`,
+  `@git:`, `@url:`, agent profiles and plugin providers); tapping one replaces
+  only the `@` word under the cursor, and Hermes expands the reference when the
+  message is sent. File names with spaces are quoted. A server without the
+  method simply shows no suggestions (#37).
+
 ### Changed
 
 - Apollo is now **Iris**: new app name and launcher label, brand line "IRIS —

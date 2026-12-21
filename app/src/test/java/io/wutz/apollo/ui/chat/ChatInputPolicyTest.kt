@@ -200,4 +200,94 @@ class ChatInputPolicyTest {
 
         assertEquals(listOf("/help", "/model"), names)
     }
+
+    @Test
+    fun extractAtToken_findsTheWholeTokenAroundTheCursor() {
+        val text = "see @file:src/a.kt now"
+        val atEnd = ChatInputPolicy.extractAtToken(text, TextRange(18))
+        assertEquals(ChatInputPolicy.AtToken(4, 18, "@file:src/a.kt"), atEnd)
+        // A cursor in the middle still returns the whole word, so a completion replaces all of it.
+        assertEquals("@file:src/a.kt", ChatInputPolicy.extractAtToken(text, TextRange(10))?.word)
+        assertEquals("@", ChatInputPolicy.extractAtToken("@", TextRange(1))?.word)
+        assertEquals("@diff", ChatInputPolicy.extractAtToken("@diff", TextRange(5))?.word)
+    }
+
+    @Test
+    fun extractAtToken_ignoresEmailsPlainWordsAndCursorsOutsideTheToken() {
+        org.junit.Assert.assertNull(ChatInputPolicy.extractAtToken("mail me@host.de", TextRange(15)))
+        org.junit.Assert.assertNull(ChatInputPolicy.extractAtToken("no token here", TextRange(5)))
+        org.junit.Assert.assertNull(ChatInputPolicy.extractAtToken("", TextRange(0)))
+        // Cursor right before the @, and after the token plus a space: not inside any token.
+        org.junit.Assert.assertNull(ChatInputPolicy.extractAtToken("a @b", TextRange(2)))
+        org.junit.Assert.assertNull(ChatInputPolicy.extractAtToken("a @b ", TextRange(5)))
+        // A range selection and an out-of-range cursor never produce a token.
+        org.junit.Assert.assertNull(ChatInputPolicy.extractAtToken("@file:a", TextRange(1, 4)))
+        org.junit.Assert.assertNull(ChatInputPolicy.extractAtToken("@a", TextRange(9)))
+    }
+
+    @Test
+    fun extractAtToken_handlesTokensAfterNewlinesAndUnicode() {
+        val text = "first line\n@folder:src/ü"
+        assertEquals("@folder:src/ü", ChatInputPolicy.extractAtToken(text, TextRange(text.length))?.word)
+    }
+
+    @Test
+    fun atInsertion_addsASpaceOnlyToFinishedReferences() {
+        assertEquals("@diff ", ChatInputPolicy.atInsertion("@diff", ""))
+        assertEquals("@file:src/a.kt ", ChatInputPolicy.atInsertion("@file:src/a.kt", ""))
+        // Continuations keep the cursor inside the token so the next query refines them.
+        assertEquals("@file:", ChatInputPolicy.atInsertion("@file:", ""))
+        assertEquals("@folder:src/", ChatInputPolicy.atInsertion("@folder:src/", ""))
+        // Whitespace already follows: never add a second one.
+        assertEquals("@diff", ChatInputPolicy.atInsertion("@diff", " and more"))
+        assertEquals("@diff", ChatInputPolicy.atInsertion("@diff", "\nnext"))
+    }
+
+    @Test
+    fun applyAtCompletion_replacesOnlyTheTokenAndPlacesTheCursorBehindIt() {
+        val text = "compare @fi with @git:main please"
+        val current = TextFieldValue(text, TextRange(11))
+        val token = requireNotNull(ChatInputPolicy.extractAtToken(text, current.selection))
+        val updated = ChatInputPolicy.applyAtCompletion(current, token, "@file:src/a.kt")
+        assertEquals("compare @file:src/a.kt with @git:main please", updated.text)
+        // The existing space after the token is reused, the cursor sits right behind the reference.
+        assertEquals(22, updated.selection.start)
+        assertEquals(22, updated.selection.end)
+    }
+
+    @Test
+    fun applyAtCompletion_atEndOfTextAppendsOneSpace() {
+        val current = TextFieldValue("look at @di", TextRange(11))
+        val token = requireNotNull(ChatInputPolicy.extractAtToken(current.text, current.selection))
+        val updated = ChatInputPolicy.applyAtCompletion(current, token, "@diff")
+        assertEquals("look at @diff ", updated.text)
+        assertEquals(14, updated.selection.end)
+    }
+
+    @Test
+    fun applyAtCompletion_ignoresAStaleToken() {
+        val current = TextFieldValue("short", TextRange(5))
+        val stale = ChatInputPolicy.AtToken(start = 2, end = 40, word = "@x")
+        assertEquals(current, ChatInputPolicy.applyAtCompletion(current, stale, "@diff"))
+    }
+
+    @Test
+    fun quoteAtCompletion_quotesValuesTheWayHermesReadsThemBack() {
+        assertEquals("@file:src/a.kt", ChatInputPolicy.quoteAtCompletion("@file:src/a.kt"))
+        assertEquals("@diff", ChatInputPolicy.quoteAtCompletion("@diff"))
+        assertEquals("@file:", ChatInputPolicy.quoteAtCompletion("@file:"))
+        assertEquals("@file:`my file.txt`", ChatInputPolicy.quoteAtCompletion("@file:my file.txt"))
+        assertEquals("@file:\"it`s here.txt\"", ChatInputPolicy.quoteAtCompletion("@file:it`s here.txt"))
+        assertEquals("@file:`a (1).txt`", ChatInputPolicy.quoteAtCompletion("@file:a (1).txt"))
+        // Already quoted values and values that contain every quote kind are left alone.
+        assertEquals("@file:\"my file.txt\"", ChatInputPolicy.quoteAtCompletion("@file:\"my file.txt\""))
+        assertEquals("@file:a \"b\" 'c' `d`", ChatInputPolicy.quoteAtCompletion("@file:a \"b\" 'c' `d`"))
+        assertEquals("@scout", ChatInputPolicy.quoteAtCompletion("@scout"))
+    }
+
+    @Test
+    fun atInsertion_quotesFinishedReferencesWithSpacesAndAddsTheTrailingSpace() {
+        assertEquals("@file:`my file.txt` ", ChatInputPolicy.atInsertion("@file:my file.txt", ""))
+        assertEquals("@file:`my file.txt`", ChatInputPolicy.atInsertion("@file:my file.txt", " tail"))
+    }
 }

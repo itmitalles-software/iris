@@ -734,6 +734,19 @@ class ChatViewModel(
             applyModelInfo = { info -> modelSwitchDelegate.applyModelInfo(info, AuthManager.currentDataScope()) },
         )
 
+    /** `@` context completion for the composer (`complete.path`), see [ChatAtContextDelegate]. */
+    private val atContextDelegate: ChatAtContextDelegate =
+        ChatAtContextDelegate(
+            scope = viewModelScope,
+            ioDispatcher = ioDispatcher,
+            sessionGeneration = { sessionGeneration },
+            runtimeSessionId = { runtimeSessionId },
+        )
+    internal val atContextState: StateFlow<AtContextState> = atContextDelegate.state
+
+    /** The composer's cursor entered, left or moved inside an `@` token ([word] is the whole token). */
+    fun onAtWordChanged(word: String?) = atContextDelegate.onWordChanged(word)
+
     private val wsClient = HermesWsClient
 
     // ── Session persistence ──────────────────────────────────────────────
@@ -5289,6 +5302,7 @@ class ChatViewModel(
         lastMainCompletionAt = 0L
         cancelResumeRetry()
         contextUsageDelegate.reset()
+        atContextDelegate.reset()
         modelSwitchDelegate.reset()
         resumedGeneration = -1L
         hydratedGeneration = -1L

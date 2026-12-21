@@ -205,6 +205,7 @@ fun ChatScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val timelineState by viewModel.timelineState.collectAsStateWithLifecycle()
+    val atContext by viewModel.atContextState.collectAsStateWithLifecycle()
     // Streaming flushes (~30 per second) only change the transcript. Its State is read inside
     // ObservedTranscript and TranscriptTailFollower, so a flush recomposes the list and the tail
     // follower instead of this whole screen; the message list itself is derived below.
@@ -1060,6 +1061,8 @@ fun ChatScreen(
                     fastSupported = state.currentModelCapabilities?.fast == true,
                     isFastModeChanging = state.isFastModeChanging,
                     onToggleFastMode = { viewModel.toggleFastMode() },
+                    atSuggestions = atContext.items,
+                    onAtWordChange = viewModel::onAtWordChanged,
                 )
             }
         }

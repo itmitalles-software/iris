@@ -242,6 +242,16 @@
     <string name="chat_input_placeholder_waiting">Waiting for response\u2026</string>
     <string name="chat_input_placeholder_queue">Queued \u2014 sends when agent is free\u2026</string>
     <string name="chat_input_placeholder_type_message">Type a message\u2026</string>
+    <!-- Composer @-context completion (complete.path) -->
+    <string name="chat_at_suggestions_description">Context reference suggestions</string>
+    <string name="chat_at_suggestion_description">Insert %1$s</string>
+    <string name="chat_at_meta_folder">Folder</string>
+    <string name="chat_at_hint_diff">Working-tree git diff</string>
+    <string name="chat_at_hint_staged">Staged git diff</string>
+    <string name="chat_at_hint_file">Attach a file</string>
+    <string name="chat_at_hint_folder">Attach a folder</string>
+    <string name="chat_at_hint_url">Fetch a web page</string>
+    <string name="chat_at_hint_git">Recent git log</string>
     <string name="chat_busy_mode_title">While the agent is working</string>
     <string name="chat_busy_mode_desc">Choose how a new message reaches the current chat. Idle messages send normally.</string>
     <string name="chat_busy_correct">Correct current turn</string>
