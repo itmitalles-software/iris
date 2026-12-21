@@ -155,6 +155,7 @@ class AppUpdateViewModel(
         if (_state.value is AppUpdateState.Downloading || _state.value is AppUpdateState.Installing) return
         val available = updateAvailableForInstall() ?: return
         lastAvailable = available
+        if (!canInstallReleaseApk()) return
         if (!canRequestInstalls()) {
             _state.value = AppUpdateState.NeedsUnknownSourcesPermission
             return
@@ -189,7 +190,7 @@ class AppUpdateViewModel(
                         }
                         if (!apkVerifier(dest)) {
                             dest.delete()
-                            _state.value = AppUpdateState.Error(DOWNLOAD_ERROR)
+                            _state.value = AppUpdateState.Error(VERIFICATION_ERROR)
                             return@launch
                         }
                         _state.value = AppUpdateState.Installing(available.latestTag)
@@ -243,23 +244,43 @@ class AppUpdateViewModel(
         AppUpdateCache.hideDialog()
     }
 
-    /** Resume install when returning from Unknown Sources permission screen. */
+    /**
+     * Resume install when returning from Unknown Sources permission screen. An APK that is
+     * already downloaded is verified on [ioDispatcher] (it parses and hashes the whole APK).
+     */
     fun resumeInstallAfterPermission() {
-        if (canRequestInstalls()) {
-            val available = updateAvailableForInstall()
-            val dest = available?.let { updateApkFile(it.latestTag) }
-            if (dest != null && dest.exists() && dest.length() > 0L) {
-                if (!apkVerifier(dest)) {
+        if (!canRequestInstalls()) return
+        if (downloadJob?.isActive == true) return
+        val available = updateAvailableForInstall()
+        val dest = available?.let { updateApkFile(it.latestTag) }
+        if (available == null || dest == null || !dest.exists() || dest.length() == 0L) {
+            startUpdate()
+            return
+        }
+        if (!canInstallReleaseApk()) return
+        val generation = ++downloadGeneration
+        downloadJob =
+            viewModelScope.launch(ioDispatcher) {
+                val verified = apkVerifier(dest)
+                if (generation != downloadGeneration) return@launch
+                if (!verified) {
                     dest.delete()
-                    _state.value = AppUpdateState.Error(DOWNLOAD_ERROR)
-                    return
+                    _state.value = AppUpdateState.Error(VERIFICATION_ERROR)
+                    return@launch
                 }
                 _state.value = AppUpdateState.Installing(available.latestTag)
                 launchInstaller(dest)
-            } else {
-                startUpdate()
             }
-        }
+    }
+
+    /**
+     * Release APKs carry the release package id; a debug build (`.dev` suffix) would reject every
+     * one after the download, so it says so up front instead of reporting a failed download.
+     */
+    private fun canInstallReleaseApk(): Boolean {
+        if (getApplication<Application>().packageName == RELEASE_APPLICATION_ID) return true
+        _state.value = AppUpdateState.Error(DEBUG_BUILD_ERROR)
+        return false
     }
 
     /** Returning from the external installer is not proof that installation succeeded. */
@@ -303,13 +324,19 @@ class AppUpdateViewModel(
         const val UPDATES_CACHE_DIR = "updates"
         val DOWNLOAD_ERROR = UiText.res(R.string.update_msg_download_failed)
         val INSTALLER_ERROR = UiText.res(R.string.update_msg_installer_failed)
+        val VERIFICATION_ERROR = UiText.res(R.string.update_msg_verification_failed)
+        val DEBUG_BUILD_ERROR = UiText.res(R.string.update_msg_debug_build)
     }
 }
 
+/** Package id of the GitHub release build; debug builds (`.dev` suffix) cannot install its APKs. */
+internal const val RELEASE_APPLICATION_ID = "io.wutz.apollo"
+
 /**
  * Verifies a downloaded update APK before handing it to the system installer:
- * matching package name, strictly higher versionCode, and identical signing
- * certificate digests. Prevents fresh-install bypass with a spoofed package ID.
+ * matching package name, a versionCode that is not lower (release candidates of one
+ * version share their versionCode; the tag comparison decides what is newer), and a
+ * trusted signer ([isTrustedUpdate]). Prevents fresh-install bypass with a spoofed package ID.
  */
 internal fun verifyDownloadedApk(
     context: Context,
@@ -317,61 +344,122 @@ internal fun verifyDownloadedApk(
 ): Boolean =
     runCatching {
         val pm = context.packageManager
-        val flags =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                PackageManager.GET_SIGNING_CERTIFICATES
-            } else {
-                @Suppress("DEPRECATION")
-                PackageManager.GET_SIGNATURES
-            }
-        val installed =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getPackageInfo(context.packageName, flags)
-            }
-        val archive =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getPackageArchiveInfo(apkFile.path, PackageManager.PackageInfoFlags.of(flags.toLong()))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getPackageArchiveInfo(apkFile.path, flags)
-            } ?: return false
-        verifyApkPackageInfo(
+        val installed = packageInfo(pm, context.packageName, archivePath = null) ?: return false
+        val archive = packageInfo(pm, context.packageName, archivePath = apkFile.path) ?: return false
+        isTrustedUpdate(
             installedPackageName = context.packageName,
-            installed = installed,
-            archive = archive,
+            installedVersionCode = PackageInfoCompat.getLongVersionCode(installed),
+            installed = signingIdentityOf(installed),
+            archivePackageName = archive.packageName,
+            archiveVersionCode = PackageInfoCompat.getLongVersionCode(archive),
+            archive = signingIdentityOf(archive),
         )
     }.getOrDefault(false)
 
-internal fun verifyApkPackageInfo(
-    installedPackageName: String,
-    installed: PackageInfo,
-    archive: PackageInfo,
-): Boolean {
-    if (archive.packageName != installedPackageName) return false
-    if (PackageInfoCompat.getLongVersionCode(archive) <= PackageInfoCompat.getLongVersionCode(installed)) {
-        return false
+/** Installed package info ([archivePath] null) or the archive's, with its signing certificates. */
+@Suppress("DEPRECATION")
+private fun packageInfo(
+    pm: PackageManager,
+    packageName: String,
+    archivePath: String?,
+): PackageInfo? {
+    val flags =
+        when {
+            // Android 9 collects archive certificates only for GET_SIGNATURES; ask for both there.
+            Build.VERSION.SDK_INT == Build.VERSION_CODES.P && archivePath != null -> {
+                PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+            }
+
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            }
+
+            else -> {
+                PackageManager.GET_SIGNATURES
+            }
+        }
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val of = PackageManager.PackageInfoFlags.of(flags.toLong())
+        if (archivePath == null) pm.getPackageInfo(packageName, of) else pm.getPackageArchiveInfo(archivePath, of)
+    } else {
+        if (archivePath == null) pm.getPackageInfo(packageName, flags) else pm.getPackageArchiveInfo(archivePath, flags)
     }
-    val installedDigests = signingCertSha256Digests(installed)
-    val archiveDigests = signingCertSha256Digests(archive)
-    return installedDigests.isNotEmpty() && archiveDigests == installedDigests
 }
 
-private fun signingCertSha256Digests(info: PackageInfo): Set<String> {
-    val signatures =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            info.signingInfo?.apkContentsSigners
-        } else {
-            @Suppress("DEPRECATION")
-            info.signatures
-        } ?: return emptySet()
-    val digest = MessageDigest.getInstance("SHA-256")
-    return signatures
-        .map { sig -> digest.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) } }
-        .toSet()
+/** Raw signing certificates of [info], handed to the pure [signingIdentity]. */
+@Suppress("DEPRECATION")
+private fun signingIdentityOf(info: PackageInfo): SigningIdentity {
+    val legacySignatures = info.signatures?.map { it.toByteArray() }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+        return signingIdentity(null, null, legacySignatures, multipleSigners = false)
+    }
+    val signingInfo = info.signingInfo
+    val multipleSigners = signingInfo?.hasMultipleSigners() == true
+    return signingIdentity(
+        contentsSigners = signingInfo?.apkContentsSigners?.map { it.toByteArray() },
+        history = if (multipleSigners) null else signingInfo?.signingCertificateHistory?.map { it.toByteArray() },
+        legacySignatures = legacySignatures,
+        multipleSigners = multipleSigners,
+    )
 }
+
+/**
+ * SHA-256 digests of a package's signing certificates.
+ *
+ * [current] is the signer set the APK is signed with now; [history] is the key-rotation lineage
+ * (APK Signature Scheme v3, oldest first, current last) and is empty for multiple signers or
+ * before Android 9.
+ */
+internal data class SigningIdentity(
+    val current: Set<String>,
+    val history: Set<String>,
+    val multipleSigners: Boolean,
+)
+
+/**
+ * Pure digest extraction. Uses the API 28+ [contentsSigners] and [history]; when they are null or
+ * empty (Android 8, or an Android 9 archive read that left `signingInfo` empty) it falls back to the
+ * deprecated [legacySignatures], which on a rotated package hold the original certificate.
+ */
+internal fun signingIdentity(
+    contentsSigners: List<ByteArray>?,
+    history: List<ByteArray>?,
+    legacySignatures: List<ByteArray>?,
+    multipleSigners: Boolean,
+): SigningIdentity {
+    val current = contentsSigners?.takeIf { it.isNotEmpty() } ?: legacySignatures.orEmpty()
+    return SigningIdentity(
+        current = current.map(::sha256Hex).toSet(),
+        history = if (multipleSigners) emptySet() else history.orEmpty().map(::sha256Hex).toSet(),
+        multipleSigners = multipleSigners,
+    )
+}
+
+/**
+ * Whether the archive may replace the installed app: same package, versionCode not lower (an equal
+ * code is a release candidate or the final of the same version; Android's installer accepts it),
+ * and the same signer set, or (single signer only) a rotated key whose lineage contains the
+ * installed certificate. A different signer is always rejected.
+ */
+internal fun isTrustedUpdate(
+    installedPackageName: String,
+    installedVersionCode: Long,
+    installed: SigningIdentity,
+    archivePackageName: String?,
+    archiveVersionCode: Long,
+    archive: SigningIdentity,
+): Boolean {
+    if (archivePackageName != installedPackageName) return false
+    if (archiveVersionCode < installedVersionCode) return false
+    if (installed.current.isEmpty() || archive.current.isEmpty()) return false
+    if (archive.current == installed.current) return true
+    if (installed.multipleSigners || archive.multipleSigners) return false
+    if (installed.current.size != 1) return false
+    return installed.current.single() in archive.history
+}
+
+private fun sha256Hex(bytes: ByteArray): String =
+    MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
 /** MIME type of an installable APK (issue #867). */
 internal const val APK_MIME = "application/vnd.android.package-archive"

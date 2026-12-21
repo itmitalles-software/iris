@@ -651,11 +651,67 @@ class AppUpdateViewModelTest {
 
             val state = vm.state.value
             assertTrue(state is AppUpdateState.Error)
-            assertEquals(UiText.res(R.string.update_msg_download_failed), (state as AppUpdateState.Error).message)
+            assertEquals(UiText.res(R.string.update_msg_verification_failed), (state as AppUpdateState.Error).message)
             verify(exactly = 0) { app.startActivity(any()) }
             val expectedApk =
                 File(File(app.cacheDir, AppUpdateViewModel.UPDATES_CACHE_DIR), "hermes-update-v1.22.0.apk")
             assertFalse(expectedApk.exists())
+        }
+
+    @Test
+    fun startUpdate_debugBuildExplainsInsteadOfDownloading() =
+        runTest {
+            every { app.packageName } returns "io.wutz.apollo.dev"
+            val vm = createViewModel()
+            advanceUntilIdle()
+            assertTrue(vm.state.value is AppUpdateState.UpdateAvailable)
+
+            vm.startUpdate()
+            advanceUntilIdle()
+
+            assertEquals(AppUpdateState.Error(UiText.res(R.string.update_msg_debug_build)), vm.state.value)
+            coVerify(exactly = 0) { checker.downloadApk(any(), any(), any()) }
+            verify(exactly = 0) { app.startActivity(any()) }
+        }
+
+    @Test
+    fun resumeInstallAfterPermission_verifiesDownloadedApkOnIoDispatcher() =
+        runTest {
+            mockkStatic(FileProvider::class)
+            every { FileProvider.getUriForFile(any(), any(), any()) } returns mockk<Uri>()
+            every { app.startActivity(any()) } returns Unit
+            var verifierCalls = 0
+            val vm =
+                AppUpdateViewModel(
+                    application = app,
+                    checker = checker,
+                    currentVersion = currentVersion,
+                    ioDispatcher = testDispatcher,
+                    installIntentFactory = { mockk() },
+                    apkVerifier = {
+                        verifierCalls++
+                        true
+                    },
+                )
+            advanceUntilIdle()
+            val apk =
+                File(File(app.cacheDir, AppUpdateViewModel.UPDATES_CACHE_DIR), "hermes-update-v1.22.0.apk")
+            apk.parentFile!!.mkdirs()
+            apk.writeBytes(byteArrayOf(1, 2, 3))
+            try {
+                vm.resumeInstallAfterPermission()
+                // Nothing ran on the caller (main) thread: the check waits for the IO dispatcher.
+                assertEquals(0, verifierCalls)
+
+                advanceUntilIdle()
+
+                assertEquals(1, verifierCalls)
+                assertEquals(AppUpdateState.Installing("v1.22.0"), vm.state.value)
+                verify(exactly = 1) { app.startActivity(any()) }
+                coVerify(exactly = 0) { checker.downloadApk(any(), any(), any()) }
+            } finally {
+                apk.delete()
+            }
         }
 
     // ── Play build without the self-updater (issue #7) ──────────────────

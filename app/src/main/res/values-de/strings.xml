@@ -3100,5 +3100,7 @@
     <string name="update_msg_no_apk">Das Release enthält keine APK-Datei</string>
     <string name="update_msg_download_failed">Download fehlgeschlagen – tippe, um es erneut zu versuchen</string>
     <string name="update_msg_installer_failed">Installationsprogramm konnte nicht geöffnet werden</string>
+    <string name="update_msg_verification_failed">Das heruntergeladene Update konnte nicht geprüft werden und wurde gelöscht</string>
+    <string name="update_msg_debug_build">Entwicklungs-Builds können keine Release-Updates installieren – installiere die Release-APK manuell</string>
     <string name="server_cleartext_warning">Unverschlüsseltes HTTP legt Zugangsdaten und Nachrichten offen. Nutze HTTPS, außer in einem vertrauenswürdigen Entwicklungsnetz.</string>
 </resources>

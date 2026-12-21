@@ -3099,5 +3099,7 @@
     <string name="update_msg_no_apk">Release has no APK asset</string>
     <string name="update_msg_download_failed">Download failed — tap to retry</string>
     <string name="update_msg_installer_failed">Couldn\'t open the installer</string>
+    <string name="update_msg_verification_failed">The downloaded update could not be verified and was deleted</string>
+    <string name="update_msg_debug_build">Development builds can\'t install release updates — install the release APK manually</string>
     <string name="server_cleartext_warning">Cleartext HTTP exposes credentials and messages. Use HTTPS unless this is a trusted development network.</string>
 </resources>
