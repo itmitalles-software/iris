@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -315,24 +316,28 @@ class PersistentCookieJarTest {
                 }
 
             val testScope = CoroutineScope(Dispatchers.IO)
-            val jar =
-                PersistentCookieJar(
-                    store = store,
-                    storeScope = testScope,
-                    initialServerId = "cold-server",
-                )
+            try {
+                val jar =
+                    PersistentCookieJar(
+                        store = store,
+                        storeScope = testScope,
+                        initialServerId = "cold-server",
+                    )
 
-            val job =
-                testScope.launch {
-                    jar.useStore("cold-server")
-                }
+                val job =
+                    testScope.launch {
+                        jar.useStore("cold-server")
+                    }
 
-            // Wait for useStore to complete hydration
-            job.join()
+                // Wait for useStore to complete hydration
+                job.join()
 
-            val loaded = jar.loadForRequest("http://dash.local/api/status".toHttpUrl())
-            assertEquals(1, loaded.size)
-            assertEquals("cold-cookie-xyz", loaded[0].value)
+                val loaded = jar.loadForRequest("http://dash.local/api/status".toHttpUrl())
+                assertEquals(1, loaded.size)
+                assertEquals("cold-cookie-xyz", loaded[0].value)
+            } finally {
+                testScope.cancel()
+            }
         }
 
     /** Records the last saved set; the first save is slow so an unordered writer would land it last. */
@@ -442,4 +447,23 @@ class PersistentCookieJarTest {
     fun wrapSessionCookie_rejectsBlankValues() {
         assertNull(wrapSessionCookie("  ", "http://127.0.0.1:9119/".toHttpUrl()))
     }
+
+    @Test
+    fun ensureLoaded_mergesWithoutOverwritingNewerInMemoryCookie() =
+        runTest {
+            val store = FakeEncryptedCookieStore()
+            val url = "http://dashboard.local/".toHttpUrl()
+            store.save("server-a", listOf(plainCookie("dashboard.local", "persisted")))
+            val jar =
+                PersistentCookieJar(
+                    store = store,
+                    storeScope = CoroutineScope(Dispatchers.Unconfined),
+                    initialServerId = "server-a",
+                )
+            jar.saveFromResponse(url, listOf(plainCookie("dashboard.local", "fresh")))
+            jar.useStore("server-a")
+
+            val loaded = jar.loadForRequest("http://dashboard.local/api/status".toHttpUrl())
+            assertEquals(listOf("fresh"), loaded.map { it.value })
+        }
 }

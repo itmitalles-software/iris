@@ -24,6 +24,7 @@ import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.toUiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -156,7 +157,7 @@ class ProfilesViewModel(
     }
 
     fun loadProfiles(forceRefresh: Boolean = false) {
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val requestScope = currentDataScopeOrNull()
         val scopedKey = requestScope?.inMemoryKey("default")
         if (forceRefresh && scopedKey != null) profilesCache.remove(scopedKey)
         val cached = if (!forceRefresh && scopedKey != null) profilesCache.get(scopedKey) else null
@@ -183,7 +184,7 @@ class ProfilesViewModel(
                     val profilesResult = profilesDeferred.await()
                     val activeResult = activeDeferred.await()
 
-                    val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                    val currentScope = currentDataScopeOrNull()
                     if (currentScope != requestScope) return@coroutineScope
 
                     if (profilesResult is NetworkResult.Success && activeResult is NetworkResult.Success) {
@@ -221,7 +222,7 @@ class ProfilesViewModel(
                     }
                 }
             } catch (e: Exception) {
-                val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                val currentScope = currentDataScopeOrNull()
                 if (currentScope == requestScope && (cached == null || forceRefresh)) {
                     _uiState.update {
                         it.copy(

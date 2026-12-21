@@ -114,6 +114,11 @@ class FakeChatMessageDao : ChatMessageDao {
             )
     }
 
+    override suspend fun deleteAll() {
+        messages.clear()
+        insertionSequence = 0L
+    }
+
     /** Reset all stored messages. */
     fun clear() {
         messages.clear()

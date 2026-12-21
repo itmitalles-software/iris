@@ -5,7 +5,7 @@ import io.wutz.apollo.data.model.AddMcpServerRequest
 import io.wutz.apollo.data.model.McpServerTestResponse
 import io.wutz.apollo.data.model.McpServerToolInfo
 import io.wutz.apollo.ui.common.UiText
-import kotlinx.serialization.json.Json
+import io.wutz.apollo.util.SharedJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -21,11 +21,7 @@ import kotlin.math.ceil
  * Issue #1029.
  */
 object McpJsonParser {
-    private val json =
-        Json {
-            ignoreUnknownKeys = true
-            isLenient = true
-        }
+    private val json = SharedJson.lenient
 
     /**
      * Parses pasted JSON text into a list of [AddMcpServerRequest] models.

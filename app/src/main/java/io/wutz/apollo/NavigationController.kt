@@ -58,8 +58,6 @@ object NavigationController {
     var chatReturnScreen: NavKey? by mutableStateOf(null)
         private set
 
-    val pendingSessionId: String? get() = pendingChatNavigation?.sessionId
-
     private var nextChatNavigationRequestId = 0L
     private var nextNewChatNavigationRequestId = 0L
 

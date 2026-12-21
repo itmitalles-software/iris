@@ -28,6 +28,7 @@ import io.wutz.apollo.data.ws.toJsonElement
 import io.wutz.apollo.ui.chat.tool.ToolResultSummary
 import io.wutz.apollo.ui.chat.tool.ToolText
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.SharedJson
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -77,7 +78,7 @@ private const val HISTORY_LIMIT = 10
 class GroupChatViewModel(
     private var groupName: String = "",
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val json: Json = Json { ignoreUnknownKeys = true },
+    private val json: Json = SharedJson.ignoreUnknownKeys,
     /** Localizes structured tool-result summaries; null keeps the English nouns (tests). */
     private val toolText: ToolText? = null,
 ) : ViewModel() {

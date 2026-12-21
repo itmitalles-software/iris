@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <cache-path name="camera" path="." />
+    <cache-path name="camera" path="camera/" />
+    <cache-path name="updates" path="updates/" />
+    <cache-path name="pasted_images" path="pasted_images/" />
+    <cache-path name="shared_media" path="shared_media/" />
+    <cache-path name="gateway_files" path="gateway_files/" />
+    <cache-path name="managed_files" path="managed_files/" />
 </paths>

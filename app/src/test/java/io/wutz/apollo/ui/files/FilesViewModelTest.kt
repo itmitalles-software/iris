@@ -166,7 +166,20 @@ class FilesViewModelTest {
         assertEquals("msf:1000123", uploadFileName(null, "msf:1000123"))
         assertEquals("b.txt", uploadFileName("  ", "a/b.txt"))
         assertEquals("evil", uploadFileName("../evil", null))
+        assertEquals("evil", uploadFileName("..\\evil", null))
         assertEquals("upload.bin", uploadFileName("..", null))
         assertEquals("upload.bin", uploadFileName(null, null))
+    }
+
+    @Test
+    fun `createDir rejects traversal segments and backslashes`() {
+        val vm = FilesViewModel(ioDispatcher = testDispatcher)
+        for (bad in listOf(".", "..", "a/b", "a\\b")) {
+            vm.setNewDirName(bad)
+            vm.createDir()
+            settle()
+            assertEquals(UiText.res(R.string.files_msg_folder_name_slash), vm.uiState.value.toastMessage)
+        }
+        coVerify(exactly = 0) { mockApi.createManagedDirectory(any()) }
     }
 }

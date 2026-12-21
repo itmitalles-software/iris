@@ -145,8 +145,12 @@ class AndroidVoiceEngine(
                 listener.onTranscribed("")
                 return@launch
             }
-            val live = stream?.takeUnless { it.hasFailed }?.finish(LIVE_FINAL_TIMEOUT_MS)
-            stream?.cancel()
+            val live =
+                try {
+                    stream?.takeUnless { it.hasFailed }?.finish(LIVE_FINAL_TIMEOUT_MS)
+                } finally {
+                    stream?.cancel()
+                }
             if (stream?.wasRejected == true) {
                 // The server refused live STT: upload the rest of this conversation's utterances.
                 synchronized(lock) { liveTranscription = false }
@@ -205,7 +209,8 @@ class AndroidVoiceEngine(
             liveStream?.cancel()
             liveStream = null
         }
-        mic?.stop()
+        // Off the main thread; the next capture's start() waits for this release.
+        mic?.stopAsync(LEASE_SCOPE)
         mic = null
         speech?.cancel()
         speech = null
@@ -352,16 +357,27 @@ class AndroidVoiceEngine(
         focusRequest = null
     }
 
+    private var leaseApi: io.wutz.apollo.data.remote.HermesApiService? = null
+    private val leaseDispatcher = Dispatchers.IO.limitedParallelism(1)
+
     /**
      * Warm-up / release of the server's STT and TTS (`/api/audio/stt-lease`, `/api/audio/tts-lease`),
      * so a local model is loaded before the first utterance. Failures only cost the warm-up.
      */
     private fun setLeases(active: Boolean) {
-        leasesHeld = active
-        LEASE_SCOPE.launch {
+        val api =
+            synchronized(lock) {
+                leasesHeld = active
+                if (active) {
+                    runCatching { ApiClient.hermesApi }.getOrNull().also { leaseApi = it }
+                } else {
+                    leaseApi.also { leaseApi = null }
+                }
+            } ?: return
+        LEASE_SCOPE.launch(leaseDispatcher) {
             val body = AudioLeaseRequest(lease = leaseId, active = active)
-            runCatching { ApiClient.hermesApi.setSttLease(body) }
-            runCatching { ApiClient.hermesApi.setTtsLease(body) }
+            runCatching { api.setSttLease(body) }
+            runCatching { api.setTtsLease(body) }
         }
     }
 
@@ -389,7 +405,7 @@ class AndroidVoiceEngine(
         const val LIVE_FINAL_TIMEOUT_MS = 15_000L
         const val WAV_MIME_TYPE = "audio/wav"
 
-        /** Lease calls outlive the conversation's scope so the release still reaches the server. */
+        /** Lease calls and the microphone teardown outlive the conversation's scope (the release still happens). */
         val LEASE_SCOPE = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

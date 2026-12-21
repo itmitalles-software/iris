@@ -44,7 +44,6 @@ import io.wutz.apollo.data.model.EnvVarRevealResponse
 import io.wutz.apollo.data.model.EnvVarUpdate
 import io.wutz.apollo.data.model.GatewayMigrationPlan
 import io.wutz.apollo.data.model.GatewayMigrationStartResponse
-import io.wutz.apollo.data.model.HealthStatus
 import io.wutz.apollo.data.model.HookCreateRequest
 import io.wutz.apollo.data.model.HookDeleteRequest
 import io.wutz.apollo.data.model.HookResponse
@@ -188,9 +187,6 @@ interface HermesApiService : KanbanApiService {
 
     @GET("api/status")
     suspend fun getStatus(): Response<StatusResponse>
-
-    @GET("api/health")
-    suspend fun getHealth(): Response<HealthStatus>
 
     @GET("api/sessions")
     suspend fun getSessions(

@@ -47,6 +47,7 @@ internal fun ImageViewerContent(
     onDismissRequest: () -> Unit,
     title: String?,
     mimeType: String?,
+    allowLocalFiles: Boolean = true,
 ) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
@@ -55,7 +56,7 @@ internal fun ImageViewerContent(
         remember(mediaUri, title) {
             title?.takeIf { it.isNotBlank() } ?: mediaNameFromPath(mediaUri)
         }
-    val export = rememberMediaExportActions(mediaUri, mimeType, displayName)
+    val export = rememberMediaExportActions(mediaUri, mimeType, displayName, allowLocalFiles)
 
     Dialog(
         onDismissRequest = onDismissRequest,

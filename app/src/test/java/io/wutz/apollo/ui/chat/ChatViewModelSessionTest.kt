@@ -1020,7 +1020,7 @@ class ChatViewModelSessionTest : ChatViewModelTestBase() {
                 if (call < 3) {
                     retrofit2.Response.error(
                         500,
-                        okhttp3.ResponseBody.create(null, "{\"detail\":\"boom\"}"),
+                        "{\"detail\":\"boom\"}".toResponseBody(),
                     )
                 } else {
                     retrofit2.Response.success(

@@ -2,7 +2,11 @@ package io.wutz.apollo.data.ws
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -514,5 +518,120 @@ class ConnectionHealthTest {
             } finally {
                 fixture.health.stop()
             }
+        }
+
+    @Test
+    fun cancellingTransportOrWakeProbe_doesNotCancelHealthySocket() =
+        runTest {
+            val fixture = Fixture(scope = this, pingDelayMs = 1_000L)
+            try {
+                fixture.health.probeLivenessOnTransportChange(timeoutMs = 5_000L)
+                runCurrent()
+                // Rapid second transport event cancels the first probe while ping() is in flight.
+                fixture.health.probeLivenessOnTransportChange(timeoutMs = 5_000L)
+                runCurrent()
+                assertEquals(0, fixture.cancelCalls.get())
+
+                fixture.health.probeLivenessOnWake()
+                runCurrent()
+                fixture.health.stop()
+                runCurrent()
+                assertEquals(0, fixture.cancelCalls.get())
+            } finally {
+                fixture.health.stop()
+            }
+        }
+
+    /**
+     * Runs [startJob] on an unconfined dispatcher so the new job's body executes inside the
+     * launch call; [hooks] calls [ConnectionHealth.stop] from there. That is the window between
+     * launching a job and registering it under the job lock: the job must not outlive stop().
+     */
+    private fun TestScope.assertStopDuringLaunchWins(startJob: (ConnectionHealth) -> Unit) {
+        val unconfined = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job())
+        val pings = AtomicInteger(0)
+        val cancels = AtomicInteger(0)
+        var stopInjected = false
+        lateinit var health: ConnectionHealth
+
+        fun stopOnce() {
+            if (!stopInjected) {
+                stopInjected = true
+                health.stop()
+            }
+        }
+        health =
+            ConnectionHealth(
+                scope = unconfined,
+                isConnected = { true },
+                pingRequest = {
+                    pings.incrementAndGet()
+                    stopOnce()
+                    delay(1_000L)
+                    throw IllegalStateException("no pong")
+                },
+                cancelSocket = { cancels.incrementAndGet() },
+                pendingReply = { false },
+                nowMs = { testScheduler.currentTime },
+                debugLog = { stopOnce() },
+            )
+        try {
+            startJob(health)
+            advanceTimeBy(60_000L)
+            runCurrent()
+
+            assertTrue(stopInjected)
+            // The stopped job never reaches its failure action or another heartbeat ping.
+            assertEquals(0, cancels.get())
+            assertTrue(pings.get() <= 1)
+        } finally {
+            unconfined.cancel()
+        }
+    }
+
+    @Test
+    fun stopRacingHeartbeatLaunch_cancelsTheNewJob() =
+        runTest {
+            val unconfined = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job())
+            val pings = AtomicInteger(0)
+            var stopInjected = false
+            lateinit var health: ConnectionHealth
+            health =
+                ConnectionHealth(
+                    scope = unconfined,
+                    isConnected = {
+                        if (!stopInjected) {
+                            stopInjected = true
+                            health.stop()
+                        }
+                        true
+                    },
+                    pingRequest = { pings.incrementAndGet() },
+                    cancelSocket = {},
+                    pendingReply = { false },
+                    nowMs = { testScheduler.currentTime },
+                )
+            try {
+                health.start()
+                advanceTimeBy(ConnectionHealth.HEARTBEAT_INTERVAL_MS * 3)
+                runCurrent()
+
+                assertTrue(stopInjected)
+                assertEquals(0, pings.get())
+            } finally {
+                unconfined.cancel()
+            }
+        }
+
+    @Test
+    fun stopRacingTransportProbeLaunch_cancelsTheNewJob() =
+        runTest {
+            assertStopDuringLaunchWins { it.probeLivenessOnTransportChange(timeoutMs = 5_000L) }
+        }
+
+    @Test
+    fun stopRacingWakeProbeLaunch_cancelsTheNewJob() =
+        runTest {
+            assertStopDuringLaunchWins { it.probeLivenessOnWake() }
         }
 }

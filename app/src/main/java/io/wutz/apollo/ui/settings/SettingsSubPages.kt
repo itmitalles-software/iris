@@ -30,6 +30,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.clearCachedUserDataOnLogout
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.common.resolve
@@ -67,6 +68,7 @@ internal fun SettingsConnectionPage(
     viewModel: SettingsViewModel = viewModel { SettingsViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val appContext = LocalContext.current.applicationContext
     var passwordVisible by remember { mutableStateOf(false) }
 
     DisposableEffect(viewModel) {
@@ -113,7 +115,7 @@ internal fun SettingsConnectionPage(
 
             if (showLogout) {
                 LogoutButton {
-                    viewModel.logout()
+                    viewModel.logout { clearCachedUserDataOnLogout(appContext) }
                     onLogout()
                 }
             }

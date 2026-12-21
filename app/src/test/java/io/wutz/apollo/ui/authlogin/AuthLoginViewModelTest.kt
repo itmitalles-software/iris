@@ -60,6 +60,11 @@ class AuthLoginViewModelTest {
 
         mockkObject(OkHttpProvider)
         every { OkHttpProvider.probe } returns mockProbeClient
+        // A sign-in attempt derives its own client (own cookie jar) from the probe client.
+        val attemptBuilder = mockk<OkHttpClient.Builder>()
+        every { mockProbeClient.newBuilder() } returns attemptBuilder
+        every { attemptBuilder.cookieJar(any()) } returns attemptBuilder
+        every { attemptBuilder.build() } returns mockProbeClient
 
         mockkStatic(Log::class)
         mockkStatic("io.wutz.apollo.data.remote.CallExtKt")

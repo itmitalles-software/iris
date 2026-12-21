@@ -253,9 +253,13 @@ internal class WsTransport(
             // restart. Refresh it before each WebSocket handshake so automatic
             // reconnect does not get stuck in AUTH_EXPIRED with a stale token.
             val token =
-                runCatching {
+                try {
                     DashboardSessionTokenRefresher.refreshAsync()
-                }.getOrNull()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
             synchronized(outboundLock) {
                 if (isCurrentGeneration(generation) && token != null) {
                     runCatching { AuthManager.setToken(token) }
@@ -342,6 +346,8 @@ internal class WsTransport(
                     TicketRequestResult(null, null, exception = true)
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             // Include the stack: the exception class alone (e.g.
             // NetworkOnMainThreadException) can't show WHICH caller on what
@@ -388,6 +394,7 @@ internal class WsTransport(
                 pendingPromptSubmits.clear()
                 pendingReply = false
                 replayTracker.clear()
+                rpcChannel.rejectAllPending(HermesWsClient.HermesRpcException("Disconnected"))
             }
             connected.set(false)
             _connectionStatus.value = ConnectionStatus.DISCONNECTED
@@ -419,18 +426,17 @@ internal class WsTransport(
         }
         var reconnect = false
         synchronized(outboundLock) {
-            if (method == WsMethods.PROMPT_SUBMIT) {
-                pendingPromptSubmits.add(id)
-                pendingReply = true
-            }
+            var accepted = false
             val ws = webSocket
             if (ws != null && connected.get()) {
                 // Never replay send(true): the server may have executed it even if its response is lost.
                 if (ws.send(json)) {
+                    accepted = true
                     onSent?.invoke(id)
                 } else {
                     if (webSocket !== ws || !acceptQueuedMessages.get()) return@synchronized
                     if (queueIfDisconnected && isRetryableMessage(json)) {
+                        accepted = true
                         onSent?.invoke(id)
                         Log.w(TAG, "WS rejected outgoing message — queuing for reconnect")
                         queueMessage(id, json)
@@ -441,6 +447,7 @@ internal class WsTransport(
                 }
             } else if (acceptQueuedMessages.get() && queueIfDisconnected) {
                 if (isRetryableMessage(json)) {
+                    accepted = true
                     onSent?.invoke(id)
                     Log.d(TAG, "WS disconnected — queuing message")
                     queueMessage(id, json)
@@ -448,6 +455,10 @@ internal class WsTransport(
                 } else {
                     Log.w(TAG, "WS disconnected with oversized outgoing message — not queueing")
                 }
+            }
+            if (accepted && method == WsMethods.PROMPT_SUBMIT) {
+                pendingPromptSubmits.add(id)
+                pendingReply = true
             }
         }
         if (reconnect) connect()
@@ -587,7 +598,9 @@ internal class WsTransport(
                 }
                 if (!isCurrentGeneration(generation)) return@launch
                 val url = AuthManager.wsUrl()
-                val safeUrl = url.replace(Regex("token=[^&]+"), "token=REDACTED")
+                val safeUrl =
+                    io.wutz.apollo.data.remote.ServerEndpoint
+                        .redactWebSocketUrlForLog(url)
                 if (BuildConfig.DEBUG) Log.d(TAG, "Connecting to $safeUrl")
 
                 val request = Request.Builder().url(url).build()
@@ -760,8 +773,10 @@ internal class WsTransport(
                 rpcChannel.clearCapabilityRequests()
                 if (isTerminalAuthClose(code, reason)) {
                     _connectionStatus.value = ConnectionStatus.AUTH_EXPIRED
+                    rpcChannel.rejectAllPending(HermesWsClient.HermesRpcException("Authentication expired"))
                 } else if (_connectionStatus.value != ConnectionStatus.AUTH_EXPIRED) {
                     _connectionStatus.value = ConnectionStatus.RECONNECTING
+                    rpcChannel.rejectPendingExcept(queuedMessagesById.keys.toSet())
                     scheduleReconnect()
                 }
             }
@@ -791,8 +806,10 @@ internal class WsTransport(
                 // Auth close codes (4401/4403) arrive through onClosing/onClosed.
                 if (response?.code == HTTP_UNAUTHORIZED) {
                     _connectionStatus.value = ConnectionStatus.AUTH_EXPIRED
+                    rpcChannel.rejectAllPending(HermesWsClient.HermesRpcException("Authentication expired"))
                 } else if (_connectionStatus.value != ConnectionStatus.AUTH_EXPIRED) {
                     _connectionStatus.value = ConnectionStatus.RECONNECTING
+                    rpcChannel.rejectPendingExcept(queuedMessagesById.keys.toSet())
                     scheduleReconnect()
                 }
             }
