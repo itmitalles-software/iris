@@ -6,9 +6,7 @@ import io.wutz.apollo.data.ws.contract.SessionEventsSinceResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -204,28 +202,48 @@ internal class ReplayTracker(
                 }
             }
         } finally {
-            withContext(NonCancellable) {
-                val heldBySession =
-                    synchronized(replayLock) {
-                        if (replayGeneration != generation) {
-                            return@withContext
-                        }
-                        val drained =
-                            sessionsToReplay.mapNotNull { sid ->
-                                replayHold.remove(sid)?.let { sid to it.toList() }
+            drainHeld(sessionsToReplay, generation)
+        }
+    }
+
+    /**
+     * Emits the live frames held during replay. Replay stays in flight (so new live frames keep
+     * queueing behind the held ones) until a pass under [replayLock] finds every hold empty; only
+     * then is the hold disarmed. Frames are emitted outside the lock, and nothing here suspends.
+     */
+    private fun drainHeld(
+        sessionsToReplay: List<String>,
+        generation: Long,
+    ) {
+        while (true) {
+            val batch =
+                synchronized(replayLock) {
+                    if (replayGeneration != generation) return
+                    val drained =
+                        sessionsToReplay.mapNotNull { sid ->
+                            val held = replayHold[sid]
+                            if (held.isNullOrEmpty()) {
+                                null
+                            } else {
+                                replayHold[sid] = mutableListOf()
+                                sid to held
                             }
-                        replayInFlight = false
-                        drained
-                    }
-                for ((sid, held) in heldBySession) {
-                    for ((heldSeq, heldEvent) in held) {
-                        if (heldSeq != null) {
-                            val prev = lastSeenSeq[sid] ?: 0
-                            if (heldSeq <= prev) continue
-                            lastSeenSeq[sid] = heldSeq
                         }
-                        emitEvent(heldEvent)
+                    if (drained.isEmpty()) {
+                        sessionsToReplay.forEach(replayHold::remove)
+                        replayInFlight = false
+                        return
                     }
+                    drained
+                }
+            for ((sid, held) in batch) {
+                for ((heldSeq, heldEvent) in held) {
+                    if (heldSeq != null) {
+                        val prev = lastSeenSeq[sid] ?: 0
+                        if (heldSeq <= prev) continue
+                        lastSeenSeq[sid] = heldSeq
+                    }
+                    emitEvent(heldEvent)
                 }
             }
         }

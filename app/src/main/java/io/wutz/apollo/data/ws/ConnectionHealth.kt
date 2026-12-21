@@ -3,6 +3,7 @@ package io.wutz.apollo.data.ws
 import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,8 +44,9 @@ internal class ConnectionHealth(
 
     fun start() {
         lastPongTimestamp = nowMs()
+        // LAZY: the job is registered under [jobLock] before it runs, so a racing [stop] always cancels it.
         val job =
-            scope.launch {
+            scope.launch(start = CoroutineStart.LAZY) {
                 while (isConnected()) {
                     delay(HEARTBEAT_INTERVAL_MS)
                     if (isConnected()) {
@@ -63,6 +65,7 @@ internal class ConnectionHealth(
             healthJob?.cancel()
             healthJob = job
         }
+        job.start()
     }
 
     fun stop() {
@@ -113,7 +116,7 @@ internal class ConnectionHealth(
     fun probeLivenessOnWake(deferredOnce: Boolean = false) {
         if (!isConnected()) return
         val job =
-            scope.launch {
+            scope.launch(start = CoroutineStart.LAZY) {
                 val alive =
                     try {
                         ping(LIVENESS_PROBE_TIMEOUT_MS)
@@ -136,6 +139,7 @@ internal class ConnectionHealth(
             foregroundProbeJob?.cancel()
             foregroundProbeJob = job
         }
+        job.start()
     }
 
     fun cancelForegroundProbe() {
@@ -151,7 +155,7 @@ internal class ConnectionHealth(
     ) {
         if (!isConnected()) return
         val job =
-            scope.launch {
+            scope.launch(start = CoroutineStart.LAZY) {
                 debugLog("Network transport changed — probing WebSocket liveness")
                 val alive =
                     try {
@@ -173,5 +177,6 @@ internal class ConnectionHealth(
             transportProbeJob?.cancel()
             transportProbeJob = job
         }
+        job.start()
     }
 }
