@@ -97,8 +97,10 @@ class ChatScrollController(
         }
     }
 
-    /** An upward user gesture takes ownership from auto-follow immediately. */
-    fun onUserScrollUp() = pauseFollowing()
+    /** An upward user gesture takes ownership from auto-follow, unless there is nothing above to read. */
+    fun onUserScrollUp() {
+        if (listState.canScrollBackward) pauseFollowing()
+    }
 
     /**
      * Call on every tail-content change (new message, streaming token, thinking

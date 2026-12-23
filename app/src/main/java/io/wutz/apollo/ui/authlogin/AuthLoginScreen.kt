@@ -319,12 +319,13 @@ fun AuthLoginScreen(
                 enter = fadeIn(),
                 exit = fadeOut(),
             ) {
+                // No autofill type: next to a password field, password managers would fill the password in here.
                 OutlinedTextField(
                     value = state.token,
                     onValueChange = viewModel::onTokenChange,
                     label = { Text(stringResource(R.string.auth_login_token_label)) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
+                    modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { submit() }),
                     visualTransformation =

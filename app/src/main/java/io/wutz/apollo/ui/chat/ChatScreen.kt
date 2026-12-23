@@ -159,6 +159,7 @@ import io.wutz.apollo.ui.common.ActionProgressDialog
 import io.wutz.apollo.ui.common.AutoScrollingTitleText
 import io.wutz.apollo.ui.common.CredentialWarningBanner
 import io.wutz.apollo.ui.common.HermesScaffold
+import io.wutz.apollo.ui.common.LocalDrawerGestureController
 import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.model.components.ModelPickerDialog
@@ -763,7 +764,8 @@ fun ChatScreen(
             // newer release exists. Tapping "Update" opens the in-place dialog.
             ChatAppUpdateSection()
 
-            BackHandler(enabled = searchState.isActive) { viewModel.clearSearch() }
+            val drawer = LocalDrawerGestureController.current
+            BackHandler(enabled = searchState.isActive && drawer?.isDrawerOpen != true) { viewModel.clearSearch() }
             AnimatedVisibility(
                 visible = searchState.isActive,
                 enter = expandVertically() + fadeIn(),

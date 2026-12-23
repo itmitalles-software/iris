@@ -659,6 +659,9 @@ class ChatViewModel(
      */
     private var sessionHasServerPresence = false
 
+    /** Chats left before the gateway stored them: nothing can be opened or resumed under these ids. */
+    private val unstoredSessionIds = mutableSetOf<String>()
+
     /** Dedupe guard for [recoverGoneSession] (WS reject + REST 404 land together). */
     private var sessionGoneRecoveryInFlight = false
 
@@ -1169,7 +1172,9 @@ class ChatViewModel(
         modelSwitchDelegate.preloadModelOptions()
         val currentId = _uiState.value.currentSessionId
         if (currentId != null) {
-            if (sessionHasServerPresence) {
+            if (sessionHasServerPresence || mayHaveReachedGateway(currentId)) {
+                // Also when the first prompt went out right before the drop: only the gateway knows
+                // whether it arrived. If it did not, [recoverGoneSession] offers it again.
                 resumeSession(currentId, sessionGeneration)
             } else {
                 // Issue #969: No server-side row yet — the gateway dropped the
@@ -2118,6 +2123,10 @@ class ChatViewModel(
                 compressionStatus = null,
             )
         }
+        sendStore
+            .all()
+            .filter { it.scope == sendScope() && it.sessionId == UNSENT_NEW_CHAT_ID }
+            .forEach { unsent -> sendStore.update(unsent.id) { it.copy(sessionId = storageId) } }
         publishPendingSends()
         // A gone-session recovery just landed — announce it now that
         // the message list has been reset by the create.
@@ -2719,10 +2728,74 @@ class ChatViewModel(
             restoreKnownUnsentReceipt(attempted, rollback, deleteSnapshot)
             return
         }
-        sendStore.put(attempted.copy(state = PendingSendState.REJECTED))
+        val moved = sendStore.all().firstOrNull { it.id == attempted.id && it.sessionId != attempted.sessionId }
+        when {
+            moved == null -> {
+                val isUnstored = attempted.sessionId in unstoredSessionIds
+                sendStore.put(
+                    attempted.copy(
+                        state = PendingSendState.REJECTED,
+                        sessionId = if (isUnstored) unsentPromptChatId() else attempted.sessionId,
+                    ),
+                )
+            }
+
+            // Already offered again in a newer chat; only the attachment copies made meanwhile are news.
+            moved.state == PendingSendState.REJECTED -> {
+                sendStore.put(
+                    moved.copy(
+                        attachments = attempted.attachments,
+                        requiresAttachmentRecovery = attempted.requiresAttachmentRecovery,
+                    ),
+                )
+            }
+        }
         publishPendingSends()
         _uiState.update { state -> state.copy(messages = state.messages.filterNot { it.id == attempted.id }) }
         viewModelScope.launch(ioDispatcher) { repo.deleteMessage(attempted.id) }
+    }
+
+    /** Where a prompt of a chat that was never stored is offered again: the open new chat, else the next one. */
+    private fun unsentPromptChatId(): String =
+        _uiState.value.currentSessionId?.takeUnless { sessionHasServerPresence } ?: UNSENT_NEW_CHAT_ID
+
+    private fun unsentRows(sessionId: String): List<PendingSend> =
+        sendStore.all().filter { it.scope == sendScope() && it.sessionId == sessionId }
+
+    private fun mayHaveReachedGateway(sessionId: String): Boolean =
+        unsentRows(sessionId).any {
+            it.state == PendingSendState.ACCEPTED ||
+                it.state == PendingSendState.UNKNOWN ||
+                (it.state == PendingSendState.SENDING && it.id in outgoingRequestById.values)
+        }
+
+    /**
+     * Call before leaving the open chat. The gateway stores a chat only with its first prompt; until then
+     * the chat is not in the history, so prompts kept under its id could never be reached again. They
+     * wait for the next new chat as "not sent" instead.
+     */
+    private fun keepPromptsOfUnstoredChat(provenGone: Boolean = false) {
+        pendingInitialPrompt?.let { pending ->
+            pendingInitialPrompt = null
+            sendStore.put(
+                PendingSend(
+                    id = pending.userMessage.id,
+                    scope = sendScope(),
+                    sessionId = UNSENT_NEW_CHAT_ID,
+                    text = pending.text,
+                    attachments = pending.attachments,
+                    mode = BusySendMode.CORRECT,
+                    state = PendingSendState.REJECTED,
+                    createdAt = pending.createdAt,
+                ),
+            )
+        }
+        val leaving = _uiState.value.currentSessionId ?: return
+        if (sessionHasServerPresence || (!provenGone && mayHaveReachedGateway(leaving))) return
+        unstoredSessionIds += leaving
+        unsentRows(leaving).forEach { row ->
+            sendStore.put(row.copy(sessionId = UNSENT_NEW_CHAT_ID, state = PendingSendState.REJECTED))
+        }
     }
 
     /** Commit/claim and enqueue the first RPC without releasing Main ownership. */
@@ -4659,6 +4732,7 @@ class ChatViewModel(
      */
     private fun remintUnpromptedSession(project: ProjectInfo?) {
         val unsent = pendingInitialPrompt
+        pendingInitialPrompt = null
         val attachments = unsent?.attachments.orEmpty() + _uiState.value.pendingAttachments
         createNewSession(setLoading = false, project = project)
         _uiState.update { state ->
@@ -4675,6 +4749,7 @@ class ChatViewModel(
         setLoading: Boolean = true,
         project: ProjectInfo? = null,
     ) {
+        keepPromptsOfUnstoredChat()
         // A fresh create has no persisted row until the first prompt.
         sessionHasServerPresence = false
         val generation = resetSessionState(sessionId = null, title = DEFAULT_CHAT_TITLE, isLoading = setLoading)
@@ -4833,6 +4908,7 @@ class ChatViewModel(
     fun switchSession(sessionId: String) {
         if (sessionId == _uiState.value.currentSessionId) return
 
+        keepPromptsOfUnstoredChat()
         // The id came from the gateway's own session list / picker — its row
         // is expected to exist, so resume it optimistically on reconnect even
         // before the REST page confirms (a transient 500 must not strand the
@@ -5550,7 +5626,8 @@ class ChatViewModel(
     private fun recoverGoneSession(sessionId: String) {
         if (_uiState.value.currentSessionId != sessionId) return
         if (sessionGoneRecoveryInFlight) return
-        if (_uiState.value.messages.isNotEmpty()) {
+        // A chat the gateway never stored has no transcript worth keeping, only its unsent prompt.
+        if (_uiState.value.messages.isNotEmpty() && sessionHasServerPresence) {
             cancelResumeRetry()
             _uiState.update {
                 it.copy(
@@ -5576,6 +5653,7 @@ class ChatViewModel(
         // createNewSession() clears messages immediately — queue the notice
         // until its result lands so the user actually sees it.
         pendingGoneSessionNotice = true
+        keepPromptsOfUnstoredChat(provenGone = true)
         createNewSession(setLoading = false)
     }
 
@@ -6244,6 +6322,9 @@ class ChatViewModel(
 
     fun clearSearch() = searchDelegate.clearSearch()
 
+    /** Changes with every page, also with a server page that only repeats rows loaded from the cache. */
+    private fun olderHistoryPosition() = Triple(_uiState.value.messages.size, cacheCursor, historyPager.offset)
+
     /** Loads older pages until the open search gains a match, the history ends or the user moves on. */
     fun searchOlderMessages() {
         if (searchOlderJob?.isActive == true) return
@@ -6258,14 +6339,14 @@ class ChatViewModel(
                 try {
                     val matchesBefore = searchState.matchTotal
                     while (stillWanted() && _uiState.value.hasOlderMessages) {
-                        val loadedBefore = _uiState.value.messages.size
+                        val positionBefore = olderHistoryPosition()
                         loadOlderMessages()
                         olderJob?.join()
                         if (!stillWanted()) break
                         searchDelegate.rescan()
                         if (searchState.matchTotal > matchesBefore) break
-                        // A failed or refused page adds nothing; its error is already on screen.
-                        if (_uiState.value.messages.size == loadedBefore) break
+                        // A failed or refused page moves nothing; its error is already on screen.
+                        if (olderHistoryPosition() == positionBefore) break
                     }
                 } finally {
                     searchState.isSearchingOlder = false

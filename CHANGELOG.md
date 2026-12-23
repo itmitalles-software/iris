@@ -25,8 +25,9 @@ other change. The entries below keep the names used at the time.
 - A reply that finished while the connection was down no longer leaves the chat
   on "typing" with a half reply next to the complete one.
 - A message or attachment is no longer lost when the chat is switched or the
-  connection drops right after Send: it stays in its chat as "not sent". A first
-  message whose chat could not be created returns to the input field.
+  connection drops right after Send: it stays in its chat as "not sent". The first
+  message of a chat that Hermes never stored returns to the input field or is
+  offered again in the next new chat.
 - Attachments staged in a new chat survive a reconnect, a return from another
   app and choosing a project.
 - Approvals, answers and passwords given while offline are no longer dropped
@@ -37,6 +38,8 @@ other change. The entries below keep the names used at the time.
   longer closes while typing.
 - Rotating the device or returning from another screen keeps the reading
   position in a chat instead of jumping to the end.
+- Dragging a chat that fits on the screen no longer stops it from following new
+  replies.
 - Logs: filters can be combined, the active filter is highlighted, and the search field and filters stay visible
   when nothing matches.
 - Configuration: if the YAML cannot be loaded, the app shows an error with a retry instead of an empty editor that

@@ -166,6 +166,7 @@ class ChatScrollControllerTest {
             val layoutInfo = listState.layoutInfo
             val itemInfo = layoutInfo.visibleItemsInfo.single()
             every { itemInfo.index } answers { if (atBottom) 4 else 3 }
+            every { listState.canScrollBackward } returns true
             val controller = ChatScrollController(listState, backgroundScope)
 
             controller.observeUserScrollPosition()
@@ -188,6 +189,7 @@ class ChatScrollControllerTest {
         runTest(testDispatcher) {
             val listState = mockLazyListStateAtBottom()
             coEvery { listState.scrollToItem(4, any()) } coAnswers { delay(1_000) }
+            every { listState.canScrollBackward } returns true
             val controller = ChatScrollController(listState, this)
 
             controller.onTailChanged(tailKey = "first", messageCount = 1)
@@ -245,5 +247,17 @@ class ChatScrollControllerTest {
         // Paused -> true only if contentPresent
         assertTrue(controller.showFab(contentPresent = true))
         assertFalse(controller.showFab(contentPresent = false))
+    }
+
+    @Test
+    fun `dragging a chat without hidden history keeps following replies`() {
+        val listState = mockk<LazyListState>(relaxed = true)
+        every { listState.canScrollBackward } returns false
+        val controller = ChatScrollController(listState, TestScope(testDispatcher))
+
+        controller.onUserScrollUp()
+
+        assertTrue(controller.isFollowingBottom)
+        assertFalse(controller.showFab(contentPresent = true))
     }
 }
