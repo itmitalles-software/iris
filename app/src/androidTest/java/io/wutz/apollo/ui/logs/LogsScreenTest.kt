@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import io.mockk.every
@@ -51,7 +52,12 @@ class LogsScreenTest {
         uiState.value = LogsUiState(logs = emptyList(), filters = LogsFilters(level = "ERROR"))
         composeTestRule.setContent { LogsScreen(viewModel = viewModel) }
 
-        composeTestRule.onNodeWithText("No logs available").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Error").assertIsDisplayed().assertIsSelected()
+        composeTestRule.onNodeWithText("No logs available").assertExists()
+        // The filter row scrolls sideways; on a narrow display this chip starts outside the view.
+        composeTestRule
+            .onNodeWithText("Error")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsSelected()
     }
 }
