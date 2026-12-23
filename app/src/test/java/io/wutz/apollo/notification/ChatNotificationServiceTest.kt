@@ -5,6 +5,10 @@ import io.mockk.mockk
 import io.mockk.verify
 import io.wutz.apollo.data.ws.ConnectionStatus
 import io.wutz.apollo.data.ws.WsEvent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -265,7 +269,7 @@ class MessageCompleteRouteTest {
                         appInForeground = false,
                         isDeparting = false,
                         keepConnectedOptIn = false,
-                        pendingReply = true,
+                        pendingReply = false,
                         isEligibleForConnection = true,
                         status = ConnectionStatus.CONNECTED,
                         isAutoReconnect = true,
@@ -277,4 +281,66 @@ class MessageCompleteRouteTest {
         controller.onReplyCompleted(7L)
         assertEquals(7L, completedGeneration)
     }
+}
+
+class AnnouncedEventTest {
+    @Test
+    fun `completion saved from a truncated replay is announced like a live one`() {
+        val completion = WsEvent.MessageComplete(text = "done", sessionId = "rt1", storedSessionId = "stored-1")
+        assertEquals(completion, announcedEvent(WsEvent.TranscriptResyncRequired("rt1", completion)))
+        assertEquals(completion, announcedEvent(completion))
+
+        val withoutCompletion = WsEvent.TranscriptResyncRequired("rt1")
+        assertEquals(withoutCompletion, announcedEvent(withoutCompletion))
+    }
+}
+
+class AnnounceRequestTest {
+    private val steps = mutableListOf<String>()
+
+    private suspend fun announce(
+        runtimeSessionId: String?,
+        known: String? = null,
+        lookUp: suspend (String) -> String? = { error("must not ask the gateway") },
+    ) = announceRequest(
+        runtimeSessionId = runtimeSessionId,
+        knownSessionId = { known },
+        lookUpSessionId = lookUp,
+        post = { sessionId, chatUnknown -> steps += "post $sessionId unknown=$chatUnknown" },
+        complete = { sessionId -> steps += "complete $sessionId" },
+    )
+
+    @Test
+    fun `a known chat is opened by the tap right away`() =
+        runTest {
+            announce("rt1", known = "stored-1")
+            assertEquals(listOf("post stored-1 unknown=false"), steps)
+        }
+
+    @Test
+    fun `an unknown chat is posted before the lookup answers and completed after it`() =
+        runTest {
+            val answer = CompletableDeferred<String?>()
+            val job =
+                launch {
+                    announce("rt1") { id ->
+                        steps += "look up $id"
+                        answer.await()
+                    }
+                }
+            runCurrent()
+            assertEquals(listOf("post null unknown=true", "look up rt1"), steps)
+
+            answer.complete("stored-1")
+            job.join()
+            assertEquals("complete stored-1", steps.last())
+        }
+
+    @Test
+    fun `a failed lookup keeps the posted notification`() =
+        runTest {
+            announce("rt1") { null }
+            announce(null)
+            assertEquals(listOf("post null unknown=true", "post null unknown=true"), steps)
+        }
 }

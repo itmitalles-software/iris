@@ -131,4 +131,32 @@ class ConnectionAuthIsolationTest {
 
         assertEquals("server-profile", AuthManager.activeProfileId.value)
     }
+
+    @Test
+    fun changingTheServerOfAConnectionClearsActiveProfileId() {
+        AuthManager.saveConnectionProfiles(
+            listOf(ConnectionProfile(id = "a", name = "A", baseUrl = "https://a.example/")),
+        )
+        AuthManager.setSelectedProfileId("a")
+        AuthManager.setActiveProfileId("server-profile")
+
+        AuthManager.setBaseUrl("https://b.example")
+
+        assertNull(AuthManager.activeProfileId.value)
+    }
+
+    @Test
+    fun signingInToTheSameServerAgainPreservesActiveProfileId() {
+        AuthManager.saveConnectionProfiles(
+            listOf(ConnectionProfile(id = "a", name = "A", baseUrl = "https://a.example/")),
+        )
+        AuthManager.setSelectedProfileId("a")
+        AuthManager.setActiveProfileId("server-profile")
+
+        // Spelled differently, but the same server.
+        for (url in listOf("https://a.example", "https://A.example/", "https://a.example:443/")) {
+            AuthManager.setBaseUrl(url)
+            assertEquals("server-profile", AuthManager.activeProfileId.value)
+        }
+    }
 }

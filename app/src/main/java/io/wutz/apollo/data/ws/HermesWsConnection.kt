@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * One WebSocket connection to the Hermes Dashboard JSON-RPC 2.0 interface.
@@ -56,6 +58,11 @@ open class HermesWsConnection internal constructor(
 
     val events: SharedFlow<WsEvent> = parsedEvents.asSharedFlow()
 
+    private val _answeredPrompts = MutableSharedFlow<String>(extraBufferCapacity = 64)
+
+    /** Request ids of approvals, questions and other prompts that were just answered from this device. */
+    val answeredPrompts: SharedFlow<String> = _answeredPrompts.asSharedFlow()
+
     // The components are internal so tests in this module can inspect an isolated instance;
     // production code goes through the API below.
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
@@ -82,8 +89,9 @@ open class HermesWsConnection internal constructor(
                 call(RpcMethods.SESSION_EVENTS_SINCE, it, timeoutMs = 10_000L)
             },
             emitEvent = { parsedEvents.tryEmit(it) },
-            resolveStoredSessionId = { ActiveSessionHolder.resolveStoredSessionId(it) },
+            resolveStoredSessionId = ::resolveStoredSessionId,
             onReplayFailure = { sid, e -> Log.w(TAG, "Replay failed for session $sid: ${e.message}") },
+            activeSessionId = { ActiveSessionHolder.lastActiveSessionId },
         )
 
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
@@ -99,7 +107,7 @@ open class HermesWsConnection internal constructor(
             outboundLock = outboundLock,
             onResult = { id -> transport.onRpcResult(id) },
             onError = { id -> transport.onRpcError(id) },
-            resolveStoredSessionId = { ActiveSessionHolder.resolveStoredSessionId(it) },
+            resolveStoredSessionId = ::resolveStoredSessionId,
             logParseFailure = { e -> Log.e(TAG, "Failed to parse message: ${e.javaClass.simpleName}") },
             decorateParams = { method, params -> WsProfileParams.decorate(method, params) },
         )
@@ -118,12 +126,26 @@ open class HermesWsConnection internal constructor(
             onRawMessage = { rawFrame ->
                 rpcChannel.handleIncomingFrame(rawFrame, replayTracker) { event -> parsedEvents.tryEmit(event) }
             },
+            onRequestAccepted = { request ->
+                if (request.method.endsWith(".respond")) {
+                    // Old gateways do not name the request; then it is the only one of its session.
+                    val id = request.params["request_id"] ?: request.params["session_id"]
+                    (id as? JsonPrimitive)?.contentOrNull?.let(_answeredPrompts::tryEmit)
+                }
+            },
         )
 
     val connectionStatus: StateFlow<ConnectionStatus> = transport.connectionStatus
 
-    var pendingReply: Boolean by transport::pendingReply
-        private set
+    /** The stored id also for chats that are not on screen: several can be waiting for a reply. */
+    private fun resolveStoredSessionId(sessionId: String?): String? =
+        sessionId?.let(ActiveSessionHolder::knownStoredSessionId)
+            ?: ActiveSessionHolder.resolveStoredSessionId(sessionId)
+
+    val pendingReply: Boolean get() = transport.pendingReply
+
+    /** See [WsTransport.pendingTurnsDropped]. */
+    val pendingTurnsDropped: SharedFlow<Unit> = transport.pendingTurnsDropped
 
     var lastPongTimestamp: Long by connectionHealth::lastPongTimestamp
         private set
@@ -241,7 +263,7 @@ open class HermesWsConnection internal constructor(
     fun respondToServerRequest(
         id: String,
         result: JsonElement,
-    ): Boolean = rpcChannel.respondToServerRequest(id, result)
+    ): Boolean = rpcChannel.respondToServerRequest(id, result).also { if (it) _answeredPrompts.tryEmit(id) }
 
     fun respondToServerRequestError(
         id: String,

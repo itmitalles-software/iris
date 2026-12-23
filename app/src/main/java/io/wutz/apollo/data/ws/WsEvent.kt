@@ -435,6 +435,7 @@ sealed class WsEvent {
      */
     data class GatewayError(
         val message: String?,
+        val sessionId: String? = null,
     ) : WsEvent()
 
     // ── Gateway change events ───────────────────────────────────────────
@@ -526,9 +527,14 @@ sealed class WsEvent {
 
     // ── Replay resync (internal) ──────────────────────────────────────────
 
-    /** Internal: replay could not cover the reconnect gap (truncated or epoch change) — UI must refetch history. */
+    /**
+     * Internal: replay could not cover the reconnect gap (truncated or epoch change) — UI must refetch history.
+     * [completion] is the end of the session's latest turn when the partial replay still held it: it settles
+     * the pending reply and its notification. The transcript itself comes only from the refetched history.
+     */
     data class TranscriptResyncRequired(
         val sessionId: String,
+        val completion: MessageComplete? = null,
     ) : WsEvent()
 
     // ── Fallback ─────────────────────────────────────────────────────────

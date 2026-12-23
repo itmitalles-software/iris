@@ -173,6 +173,19 @@ private val RC_IDENTIFIER = Regex("^rc[0-9]*$", RegexOption.IGNORE_CASE)
 fun isReleaseCandidateVersion(tag: String): Boolean =
     parseVersion(tag)?.prerelease?.firstOrNull()?.let(RC_IDENTIFIER::matches) == true
 
+/** GitHub answered the release check with an HTTP error, so the connection itself works. */
+class GitHubHttpException(
+    val code: Int,
+) : IOException("GitHub releases request failed ($code)") {
+    /** GitHub signals its hourly request limit with either code. */
+    val isRateLimit: Boolean get() = code == 403 || code == 429
+}
+
+/** GitHub answered the release check with something that is not usable release metadata. */
+class GitHubResponseException(
+    message: String,
+) : IOException(message)
+
 /**
  * Talks to the GitHub releases API and downloads the release APK (issue
  * #867). Network methods are `open` so tests can fake them; the pure logic
@@ -195,8 +208,9 @@ open class AppUpdateChecker(
      * is scanned instead so a newer release-candidate tag becomes eligible.
      *
      * Returns null when there is no usable release (404) or the body can't be
-     * parsed. Throws [IOException] on network failure so the caller can
-     * surface a friendly error.
+     * parsed. Throws [GitHubHttpException] or [GitHubResponseException] when
+     * GitHub answered unusably and any other [IOException] on network failure,
+     * so the caller can surface a friendly error.
      */
     open suspend fun fetchLatestRelease(includeReleaseCandidates: Boolean = false): UpdateInfo? =
         withContext(Dispatchers.IO) {
@@ -225,7 +239,7 @@ open class AppUpdateChecker(
                 .build()
         apiClient.newCall(request).execute().use { response ->
             if (response.code == HTTP_NOT_FOUND) return null
-            if (!response.isSuccessful) throw IOException("GitHub releases request failed (${response.code})")
+            if (!response.isSuccessful) throw GitHubHttpException(response.code)
             return ReleasePage(response.body.string().orEmpty(), response.nextPageUrl())
         }
     }
@@ -236,8 +250,16 @@ open class AppUpdateChecker(
         while (nextUrl != null) {
             val page =
                 get(nextUrl)
-                    ?: return if (releases.isEmpty()) null else throw IOException("Incomplete GitHub releases list")
-            val parsed = parseReleaseList(page.body) ?: throw IOException("GitHub returned malformed release metadata")
+                    ?: return if (releases.isEmpty()) {
+                        null
+                    } else {
+                        throw GitHubResponseException(
+                            "Incomplete GitHub releases list",
+                        )
+                    }
+            val parsed =
+                parseReleaseList(page.body)
+                    ?: throw GitHubResponseException("GitHub returned malformed release metadata")
             releases += parsed
             nextUrl = page.nextUrl
         }
@@ -245,12 +267,12 @@ open class AppUpdateChecker(
     }
 
     private fun parseRelease(page: ReleasePage): UpdateInfo =
-        parseUpdateInfo(page.body) ?: throw IOException("GitHub returned malformed release metadata")
+        parseUpdateInfo(page.body) ?: throw GitHubResponseException("GitHub returned malformed release metadata")
 
     private fun Response.nextPageUrl(): String? {
         val link = header("Link") ?: return null
         val url = NEXT_LINK.find(link)?.groupValues?.get(1) ?: return null
-        val next = url.toHttpUrlOrNull() ?: throw IOException("GitHub returned an invalid pagination URL")
+        val next = url.toHttpUrlOrNull() ?: throw GitHubResponseException("GitHub returned an invalid pagination URL")
         val base = apiBaseUrl.toHttpUrlOrNull() ?: throw IOException("Invalid GitHub API base URL")
         val expectedReposPath = base.encodedPath.trimEnd('/') + "/releases"
         val isReposPath = next.encodedPath == expectedReposPath
@@ -260,7 +282,7 @@ open class AppUpdateChecker(
             next.port != base.port ||
             (!isReposPath && !isRepositoriesPath)
         ) {
-            throw IOException("GitHub returned an untrusted pagination URL")
+            throw GitHubResponseException("GitHub returned an untrusted pagination URL")
         }
         return next.toString()
     }

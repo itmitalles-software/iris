@@ -3188,6 +3188,9 @@
     <string name="profiles_msg_create_failed">Profil konnte nicht erstellt werden: %1$s</string>
     <!-- App update -->
     <string name="update_msg_network_error">Netzwerkfehler – prüfe deine Verbindung</string>
+    <string name="update_msg_rate_limited">Zu viele Anfragen an GitHub – versuche es später erneut</string>
+    <string name="update_msg_github_error">GitHub meldet einen Fehler (%1$d) – versuche es später erneut</string>
+    <string name="update_msg_unreadable_response">Die Antwort von GitHub ist nicht lesbar – versuche es später erneut</string>
     <string name="update_msg_check_failed">Suche nach Updates fehlgeschlagen</string>
     <string name="update_msg_no_release">Noch kein Release gefunden</string>
     <string name="update_msg_no_apk">Das Release enthält keine APK-Datei</string>

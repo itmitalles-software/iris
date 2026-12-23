@@ -103,7 +103,7 @@ class ChatReadNotificationIntegrationTest {
         }
 
         assertTrue(wasCancelled)
-        verify { mockNotificationManager.cancel(ChatNotificationService.PENDING_NOTIFICATION_ID) }
+        verify { mockNotificationManager.cancel(any(), ChatNotificationService.PENDING_NOTIFICATION_ID) }
     }
 
     @Test
@@ -164,7 +164,9 @@ class ChatReadNotificationIntegrationTest {
         }
 
         assertFalse(wasCancelledWhenScrolledUp)
-        verify(inverse = true) { mockNotificationManager.cancel(any()) }
+        verify(
+            inverse = true,
+        ) { mockNotificationManager.cancel(any(), ChatNotificationService.PENDING_NOTIFICATION_ID) }
 
         // Now user scrolls down: target message enters viewport (offset 400, size 300)
         val scrolledDownLayout =
@@ -191,7 +193,7 @@ class ChatReadNotificationIntegrationTest {
         }
 
         assertTrue(wasCancelledWhenScrolledDown)
-        verify { mockNotificationManager.cancel(ChatNotificationService.PENDING_NOTIFICATION_ID) }
+        verify { mockNotificationManager.cancel(any(), ChatNotificationService.PENDING_NOTIFICATION_ID) }
     }
 
     @Test
@@ -239,7 +241,9 @@ class ChatReadNotificationIntegrationTest {
         }
 
         assertFalse(wasCancelled)
-        verify(inverse = true) { mockNotificationManager.cancel(any()) }
+        verify(
+            inverse = true,
+        ) { mockNotificationManager.cancel(any(), ChatNotificationService.PENDING_NOTIFICATION_ID) }
     }
 
     @Test
@@ -258,8 +262,8 @@ class ChatReadNotificationIntegrationTest {
             generation = 1L,
         )
 
-        // 2. Later, an approval request arrives and replaces notification ID 2
-        ReplyNotificationTracker.onNonReplyNotificationPosted()
+        // 2. Later, a notice (reply not sent) replaces it in the slot of the session
+        ReplyNotificationTracker.onNonReplyNotificationPosted(sessionId)
 
         // 3. User opens chat and views the previous reply message
         val targetMessage =
@@ -291,6 +295,8 @@ class ChatReadNotificationIntegrationTest {
         }
 
         assertFalse("Action notification must NOT be dismissed by reading chat message", wasCancelled)
-        verify(inverse = true) { mockNotificationManager.cancel(any()) }
+        verify(
+            inverse = true,
+        ) { mockNotificationManager.cancel(any(), ChatNotificationService.PENDING_NOTIFICATION_ID) }
     }
 }

@@ -29,6 +29,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -1035,7 +1037,7 @@ class HermesWsClientTest {
         client.connect()
         assertTrue(connectedLatch.await(5, TimeUnit.SECONDS))
         ActiveSessionHolder.set("runtime-session", "stored-session")
-        client.sendMessage("session-1", "hello")
+        client.sendMessage("runtime-session", "hello")
         client.setAppForeground(false)
 
         val completeEvent =
@@ -2063,5 +2065,52 @@ class HermesWsClientTest {
         // A successful probe records its latency before it returns; a failed one never does.
         runBlocking { withTimeout(5_000) { client.lastLatencyMs.first { it != null } } }
         assertFalse("Expected socket to remain connected when ping succeeds", failureInvoked)
+    }
+
+    @Test
+    fun testCompletionOfAChatThatIsNoLongerOpenCarriesItsStoredId() {
+        ActiveSessionHolder.set("runtime-1", "stored-1")
+        ActiveSessionHolder.set("runtime-2", "stored-2")
+        val socket = mockk<WebSocket>(relaxed = true)
+        client.transport.intentionalCloseForTest.set(false)
+        client.transport.webSocketForTest = socket
+        val listener = client.transport.createListenerForTest(client.transport.connectionGenerationForTest.get())
+
+        val event =
+            runBlocking {
+                withTimeout(5_000) {
+                    client.events
+                        .onSubscription {
+                            listener.onMessage(
+                                socket,
+                                """{"method":"event","params":{"type":"message.complete","session_id":"runtime-1",""" +
+                                    """"payload":{"text":"done"}}}""",
+                            )
+                        }.first { it is WsEvent.MessageComplete } as WsEvent.MessageComplete
+                }
+            }
+        assertEquals("stored-1", event.storedSessionId)
+    }
+
+    @Test
+    fun testAnsweredPromptsAreReportedForServerRequestsAndLegacyResponses() {
+        val socket = mockk<WebSocket>(relaxed = true)
+        every { socket.send(any<String>()) } returns true
+        client.transport.webSocketForTest = socket
+        client.transport.connectedForTest.set(true)
+
+        val answered =
+            runBlocking {
+                withTimeout(5_000) {
+                    client.answeredPrompts
+                        .onSubscription {
+                            client.respondToServerRequest("server-1", JsonObject(emptyMap()))
+                            client.send(WsMethods.SUDO_RESPOND, mapOf("session_id" to "s1", "request_id" to "legacy-1"))
+                            client.send(WsMethods.APPROVAL_RESPOND, mapOf("session_id" to "s2"))
+                        }.take(3)
+                        .toList()
+                }
+            }
+        assertEquals(listOf("server-1", "legacy-1", "s2"), answered)
     }
 }

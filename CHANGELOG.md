@@ -63,6 +63,21 @@ other change. The entries below keep the names used at the time.
 - Model picker: cancelling the prompt for an expensive model no longer leaves the
   other model settings blocked.
 - Channels and Achievements show dates in the format of your language.
+- Several chats answering in the background: the first finished reply no longer
+  cuts the connection for the others, so each one still gets its notification.
+- A reply that finished during a long connection gap is announced, and Iris stops
+  waiting for it.
+- After a reconnect every chat updates as soon as its own missed messages are
+  loaded, the open chat first.
+- Tapping the notification of an approval, a question or a password prompt opens
+  the chat that asks.
+- Notifications no longer replace each other: every chat keeps its latest reply
+  and every approval or question its own entry. An approval answered in the app
+  and a "session finished" notice whose chat was read leave the shade.
+- The update check says when GitHub limits requests, reports an error or sends an
+  unreadable answer instead of blaming the network connection.
+- Signing in to a different server under the same connection no longer keeps the
+  Hermes profile that was selected on the old server.
 
 ## 0.3.0 — 2026-12-21
 

@@ -3187,6 +3187,9 @@
     <string name="profiles_msg_create_failed">Failed to create profile: %1$s</string>
     <!-- App update -->
     <string name="update_msg_network_error">Network error — check your connection</string>
+    <string name="update_msg_rate_limited">Too many requests to GitHub — try again later</string>
+    <string name="update_msg_github_error">GitHub reported an error (%1$d) — try again later</string>
+    <string name="update_msg_unreadable_response">Couldn\'t read GitHub\'s response — try again later</string>
     <string name="update_msg_check_failed">Couldn\'t check for updates</string>
     <string name="update_msg_no_release">No release found yet</string>
     <string name="update_msg_no_apk">Release has no APK asset</string>

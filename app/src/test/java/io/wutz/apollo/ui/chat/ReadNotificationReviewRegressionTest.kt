@@ -304,7 +304,7 @@ class ReadNotificationReviewRegressionTest {
                 old.completionId,
             )
         assertFalse("Old text incorrectly acknowledged the new reply", cancelled)
-        verify(exactly = 0) { manager.cancel(any()) }
+        verify(exactly = 0) { manager.cancel(any(), ChatNotificationService.PENDING_NOTIFICATION_ID) }
     }
 
     @Test
@@ -388,10 +388,11 @@ class ReadNotificationReviewRegressionTest {
     fun metadataFreeReplacementMustNotBeCancelled() {
         postTarget()
         ReplyNotificationTracker.activeNotificationProvider = {
-            ActiveReplyInfo(2, null, null, null, null, null, 0L, 1L)
+            val tag = ReplyNotificationTracker.replyTag("session")
+            listOf(ActiveReplyInfo(2, null, null, null, null, null, 0L, 1L, tag = tag))
         }
         assertFalse(ReplyNotificationTracker.onMessageVisible(context, "default", "session", "new-completion"))
-        verify(exactly = 0) { manager.cancel(any()) }
+        verify(exactly = 0) { manager.cancel(any(), ChatNotificationService.PENDING_NOTIFICATION_ID) }
     }
 
     @Test
@@ -406,22 +407,23 @@ class ReadNotificationReviewRegressionTest {
                 "Done",
                 1L,
                 1L,
+                tag = ReplyNotificationTracker.replyTag("session"),
             )
         val actualSlot = AtomicReference("reply")
         val ready = CountDownLatch(1)
         val allowNotify = CountDownLatch(1)
         val posted = CountDownLatch(1)
         val action = mockk<Notification>()
-        every { manager.notify(2, action) } answers { actualSlot.set("action") }
-        every { manager.cancel(2) } answers { actualSlot.set("empty") }
+        every { manager.notify(any(), 2, action) } answers { actualSlot.set("action") }
+        every { manager.cancel(any(), 2) } answers { actualSlot.set("empty") }
         postTarget()
         val writer =
             Thread {
                 // Same split ownership/write sequence as showReplyNotification and NotificationReplyReceiver.
-                ReplyNotificationTracker.onNonReplyNotificationPosted()
+                ReplyNotificationTracker.onNonReplyNotificationPosted("session")
                 ready.countDown()
                 check(allowNotify.await(5, TimeUnit.SECONDS))
-                manager.notify(2, action)
+                manager.notify(ReplyNotificationTracker.replyTag("session"), 2, action)
                 posted.countDown()
             }
         writer.start()
@@ -435,7 +437,7 @@ class ReadNotificationReviewRegressionTest {
                 allowNotify.countDown()
                 check(posted.await(5, TimeUnit.SECONDS))
             }
-            snapshot
+            listOf(snapshot)
         }
         try {
             ReplyNotificationTracker.onMessageVisible(context, "default", "session", "new-completion")
@@ -453,13 +455,13 @@ class ReadNotificationReviewRegressionTest {
         val replyNotif = mockk<Notification>()
 
         // Action arrives and posts
-        assertTrue(ReplyNotificationTracker.postActionNotification(context, actionNotif))
-        verify(exactly = 1) { manager.notify(ChatNotificationService.PENDING_NOTIFICATION_ID, actionNotif) }
+        assertTrue(ReplyNotificationTracker.postActionNotification(context, actionNotif, "session"))
+        verify(exactly = 1) { manager.notify(any(), ChatNotificationService.PENDING_NOTIFICATION_ID, actionNotif) }
 
         // Stale reply 1 tries to post after action arrived
         val posted = ReplyNotificationTracker.postReplyNotification(context, replyNotif, gen1)
         assertFalse("Stale reply must be rejected after action notification was posted", posted)
-        verify(exactly = 0) { manager.notify(ChatNotificationService.PENDING_NOTIFICATION_ID, replyNotif) }
+        verify(exactly = 0) { manager.notify(any(), ChatNotificationService.PENDING_NOTIFICATION_ID, replyNotif) }
         assertNull("Active target must remain null for action", ReplyNotificationTracker.getActiveTarget())
     }
 
@@ -497,7 +499,7 @@ class ReadNotificationReviewRegressionTest {
         // Delayed background service finally tries to post reply
         val posted = ReplyNotificationTracker.postReplyNotification(context, replyNotif, gen1)
         assertFalse("Tombstoned/cancelled generation must not post notification ID 2", posted)
-        verify(exactly = 0) { manager.notify(ChatNotificationService.PENDING_NOTIFICATION_ID, replyNotif) }
+        verify(exactly = 0) { manager.notify(any(), ChatNotificationService.PENDING_NOTIFICATION_ID, replyNotif) }
     }
 
     @Test
@@ -622,8 +624,9 @@ class ReadNotificationReviewRegressionTest {
                 textSnippet = "Reply 37",
                 generation = 37L,
                 timestamp = System.currentTimeMillis(),
+                tag = ReplyNotificationTracker.replyTag("session"),
             )
-        ReplyNotificationTracker.activeNotificationProvider = { activeInfo }
+        ReplyNotificationTracker.activeNotificationProvider = { listOf(activeInfo) }
 
         // User views message -> recovers and cancels generation 37
         val cancelled = ReplyNotificationTracker.onMessageVisible(context, "default", "session", "comp-37")
@@ -636,7 +639,7 @@ class ReadNotificationReviewRegressionTest {
         val replyNotif = mockk<Notification>()
         val posted = ReplyNotificationTracker.postReplyNotification(context, replyNotif, newGen)
         assertTrue("New reply notification must be accepted and posted", posted)
-        verify { manager.notify(ChatNotificationService.PENDING_NOTIFICATION_ID, replyNotif) }
+        verify { manager.notify(any(), ChatNotificationService.PENDING_NOTIFICATION_ID, replyNotif) }
     }
 
     @Test
@@ -652,15 +655,16 @@ class ReadNotificationReviewRegressionTest {
                 textSnippet = "Reply 37",
                 generation = 37L,
                 timestamp = System.currentTimeMillis(),
+                tag = ReplyNotificationTracker.replyTag("session"),
             )
-        ReplyNotificationTracker.activeNotificationProvider = { activeInfo }
+        ReplyNotificationTracker.activeNotificationProvider = { listOf(activeInfo) }
 
         // Recover and cancel 37
         assertTrue(ReplyNotificationTracker.onMessageVisible(context, "default", "session", "comp-37"))
 
         // Post action
         val actionNotif = mockk<Notification>()
-        assertTrue(ReplyNotificationTracker.postActionNotification(context, actionNotif))
+        assertTrue(ReplyNotificationTracker.postActionNotification(context, actionNotif, "session"))
 
         // Register new reply
         val newGen = ReplyNotificationTracker.registerPendingReply("default", "session", "comp-39", "Reply 39")
@@ -684,8 +688,9 @@ class ReadNotificationReviewRegressionTest {
                 textSnippet = "Done",
                 generation = 5L,
                 timestamp = System.currentTimeMillis(),
+                tag = ReplyNotificationTracker.replyTag("session"),
             )
-        ReplyNotificationTracker.activeNotificationProvider = { activeInfo }
+        ReplyNotificationTracker.activeNotificationProvider = { listOf(activeInfo) }
 
         // Two identical "Done" rows. The durable id (row 2) is what decides —
         // there is no server row timestamp comparison anywhere in the mapper.
@@ -725,7 +730,7 @@ class ReadNotificationReviewRegressionTest {
                 completionId = mapped[0].completionId,
             )
         assertFalse("Viewing older duplicate message must NOT cancel notification", cancelledOld)
-        verify(exactly = 0) { manager.cancel(ChatNotificationService.PENDING_NOTIFICATION_ID) }
+        verify(exactly = 0) { manager.cancel(any(), ChatNotificationService.PENDING_NOTIFICATION_ID) }
 
         // Showing the newest Done MUST cancel the notification
         val cancelledNew =
@@ -736,7 +741,7 @@ class ReadNotificationReviewRegressionTest {
                 completionId = mapped[1].completionId,
             )
         assertTrue("Viewing newest message must cancel notification", cancelledNew)
-        verify(exactly = 1) { manager.cancel(ChatNotificationService.PENDING_NOTIFICATION_ID) }
+        verify(exactly = 1) { manager.cancel(any(), ChatNotificationService.PENDING_NOTIFICATION_ID) }
     }
 
     @Test
@@ -756,8 +761,9 @@ class ReadNotificationReviewRegressionTest {
                 textSnippet = text2.take(100),
                 generation = 5L,
                 timestamp = System.currentTimeMillis(),
+                tag = ReplyNotificationTracker.replyTag("session"),
             )
-        ReplyNotificationTracker.activeNotificationProvider = { activeInfo }
+        ReplyNotificationTracker.activeNotificationProvider = { listOf(activeInfo) }
 
         val history =
             listOf(
@@ -818,8 +824,9 @@ class ReadNotificationReviewRegressionTest {
                 textSnippet = "Here is the image MEDIA:/opt/hermes/image.png",
                 generation = 5L,
                 timestamp = System.currentTimeMillis(),
+                tag = ReplyNotificationTracker.replyTag("session"),
             )
-        ReplyNotificationTracker.activeNotificationProvider = { activeInfo }
+        ReplyNotificationTracker.activeNotificationProvider = { listOf(activeInfo) }
 
         val history =
             listOf(
@@ -852,7 +859,7 @@ class ReadNotificationReviewRegressionTest {
                 completionId = row.completionId,
             )
         assertTrue("Viewing hydrated MEDIA row must dismiss notification", dismissed)
-        verify { manager.cancel(ChatNotificationService.PENDING_NOTIFICATION_ID) }
+        verify { manager.cancel(any(), ChatNotificationService.PENDING_NOTIFICATION_ID) }
     }
 
     @Test
@@ -869,8 +876,9 @@ class ReadNotificationReviewRegressionTest {
                 textSnippet = "MEDIA:/opt/hermes/image.png",
                 generation = 5L,
                 timestamp = System.currentTimeMillis(),
+                tag = ReplyNotificationTracker.replyTag("session"),
             )
-        ReplyNotificationTracker.activeNotificationProvider = { activeInfo }
+        ReplyNotificationTracker.activeNotificationProvider = { listOf(activeInfo) }
 
         val history =
             listOf(
@@ -903,7 +911,7 @@ class ReadNotificationReviewRegressionTest {
                 completionId = row.completionId,
             )
         assertTrue("Viewing hydrated MEDIA-only row must dismiss notification", dismissed)
-        verify { manager.cancel(ChatNotificationService.PENDING_NOTIFICATION_ID) }
+        verify { manager.cancel(any(), ChatNotificationService.PENDING_NOTIFICATION_ID) }
     }
 
     @Test
@@ -920,8 +928,9 @@ class ReadNotificationReviewRegressionTest {
                 textSnippet = "MEDIA:/opt/hermes/image.png",
                 generation = 5L,
                 timestamp = System.currentTimeMillis(),
+                tag = ReplyNotificationTracker.replyTag("session"),
             )
-        ReplyNotificationTracker.activeNotificationProvider = { activeInfo }
+        ReplyNotificationTracker.activeNotificationProvider = { listOf(activeInfo) }
 
         val history =
             listOf(
@@ -1000,16 +1009,19 @@ class ReadNotificationReviewRegressionTest {
         // The service stores that id in the notification extras; after process
         // death the extras are all the tracker can recover from.
         ReplyNotificationTracker.activeNotificationProvider = {
-            ActiveReplyInfo(
-                id = ChatNotificationService.PENDING_NOTIFICATION_ID,
-                kind = ReplyNotificationTracker.KIND_REPLY,
-                scopeId = "default",
-                sessionId = "session",
-                completionId = "comp-turn",
-                textSnippet = "Done",
-                generation = 5L,
-                timestamp = 0L,
-                serverMessageId = resolved,
+            listOf(
+                ActiveReplyInfo(
+                    id = ChatNotificationService.PENDING_NOTIFICATION_ID,
+                    kind = ReplyNotificationTracker.KIND_REPLY,
+                    scopeId = "default",
+                    sessionId = "session",
+                    completionId = "comp-turn",
+                    textSnippet = "Done",
+                    generation = 5L,
+                    timestamp = 0L,
+                    serverMessageId = resolved,
+                    tag = ReplyNotificationTracker.replyTag("session"),
+                ),
             )
         }
 
@@ -1033,7 +1045,7 @@ class ReadNotificationReviewRegressionTest {
             "Viewing the turn's own row must dismiss",
             ReplyNotificationTracker.onMessageVisible(context, "default", "session", mapped[2].completionId),
         )
-        verify(exactly = 1) { manager.cancel(ChatNotificationService.PENDING_NOTIFICATION_ID) }
+        verify(exactly = 1) { manager.cancel(any(), ChatNotificationService.PENDING_NOTIFICATION_ID) }
     }
 
     @Test

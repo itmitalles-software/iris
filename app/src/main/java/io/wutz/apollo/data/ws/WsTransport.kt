@@ -3,6 +3,7 @@ package io.wutz.apollo.data.ws
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import io.wutz.apollo.BuildConfig
+import io.wutz.apollo.data.model.ActiveSessionsResponse
 import io.wutz.apollo.data.remote.NetworkMonitor
 import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.remote.WsTicketResult
@@ -10,20 +11,27 @@ import io.wutz.apollo.data.remote.await
 import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.ws.contract.PromptSubmitParams
 import io.wutz.apollo.data.ws.contract.RpcMethods
+import io.wutz.apollo.data.ws.contract.SessionActiveListParams
 import io.wutz.apollo.data.ws.contract.SessionCorrectionParams
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -55,13 +63,29 @@ internal class WsTransport(
     private val replayTracker: ReplayTracker,
     private val rpcChannel: RpcChannel,
     private val onRawMessage: (String) -> Unit,
+    private val onRequestAccepted: (JsonRpcRequest) -> Unit = {},
 ) {
     companion object {
         private const val TAG = "HermesWsClient"
         private const val MAX_OUTBOUND_MESSAGE_BYTES = 16 * 1024 * 1024
         private const val OUTBOUND_DRAIN_TIMEOUT_MS = 60_000L
         private const val HTTP_UNAUTHORIZED = 401
+
+        /** Grace before a turn that may have ended unnoticed is checked against the gateway. */
+        private const val TURN_CHECK_DELAY_MS = 10_000L
+
+        /** How often turns that keep the app waiting in the background are checked again. */
+        private const val TURN_RECHECK_DELAY_MS = 5 * 60_000L
+        private const val TURN_CHECK_TIMEOUT_MS = 15_000L
+
+        /** `session.active_list` states in which a turn is still running or about to start. */
+        private val BUSY_SESSION_STATES = setOf("working", "waiting", "starting")
     }
+
+    /** One reply the user waits for. A new prompt in the same session gets a new instance. */
+    private class PendingTurn(
+        @Volatile var started: Boolean,
+    )
 
     private val connectionGeneration = AtomicInteger(0)
     private val connected = AtomicBoolean(false)
@@ -93,11 +117,22 @@ internal class WsTransport(
     private val _connectionStatus = MutableStateFlow(ConnectionStatus.DISCONNECTED)
     val connectionStatus: StateFlow<ConnectionStatus> = _connectionStatus.asStateFlow()
 
-    @Volatile
-    var pendingReply: Boolean = false
-        internal set
+    /** Turns that still owe a reply, by runtime session id; "" for a gateway that does not tag its events. */
+    private val pendingTurns = ConcurrentHashMap<String, PendingTurn>()
 
-    private val pendingPromptSubmits = ConcurrentHashMap.newKeySet<String>()
+    /** Session of every `prompt.submit` that is not answered yet, by request id. */
+    private val pendingPromptSubmits = ConcurrentHashMap<String, String>()
+
+    @Volatile
+    private var turnCheckJob: Job? = null
+
+    /** True while any session still owes a reply. */
+    val pendingReply: Boolean get() = pendingTurns.isNotEmpty()
+
+    private val _pendingTurnsDropped = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Fires when a pending turn turned out to be over although its completion never arrived. */
+    val pendingTurnsDropped: SharedFlow<Unit> = _pendingTurnsDropped.asSharedFlow()
 
     val isConnected: Boolean get() = connected.get()
 
@@ -105,6 +140,7 @@ internal class WsTransport(
         appInForeground.set(foreground)
         if (!foreground) {
             disconnectIfIdleInBackground()
+            if (pendingReply) checkPendingTurnsLater()
             return
         }
         connectionHealth.probeLivenessOnWake()
@@ -362,7 +398,7 @@ internal class WsTransport(
     }
 
     fun disconnect(clearPendingMessages: Boolean = false) {
-        ActiveSessionHolder.clear()
+        if (clearPendingMessages) ActiveSessionHolder.forgetAll() else ActiveSessionHolder.clear()
         synchronized(outboundLock) {
             intentionalClose.set(true)
             acceptQueuedMessages.set(!clearPendingMessages)
@@ -383,7 +419,7 @@ internal class WsTransport(
                 messageQueue.clear()
                 queuedMessagesById.clear()
                 pendingPromptSubmits.clear()
-                pendingReply = false
+                pendingTurns.clear()
                 replayTracker.clear()
                 rpcChannel.rejectAllPending(HermesWsClient.HermesRpcException("Disconnected"))
             }
@@ -416,8 +452,8 @@ internal class WsTransport(
             Log.d(TAG, formatSafeOutgoingFrameLog(id, method, request.params.keys, json.length, queued = false))
         }
         var reconnect = false
+        var accepted = false
         synchronized(outboundLock) {
-            var accepted = false
             val ws = webSocket
             if (ws != null && connected.get()) {
                 // Never replay send(true): the server may have executed it even if its response is lost.
@@ -448,10 +484,12 @@ internal class WsTransport(
                 }
             }
             if (accepted && method == WsMethods.PROMPT_SUBMIT) {
-                pendingPromptSubmits.add(id)
-                pendingReply = true
+                val key = turnKey((request.params["session_id"] as? JsonPrimitive)?.contentOrNull)
+                pendingPromptSubmits[id] = key
+                pendingTurns[key] = PendingTurn(started = pendingTurns[key]?.started == true)
             }
         }
+        if (accepted) onRequestAccepted(request)
         if (reconnect) connect()
         return id
     }
@@ -470,31 +508,133 @@ internal class WsTransport(
 
     fun onRpcError(id: String) {
         synchronized(outboundLock) {
-            if (pendingPromptSubmits.remove(id) && pendingPromptSubmits.isEmpty()) {
-                pendingReply = false
+            val key = pendingPromptSubmits.remove(id) ?: return
+            // A rejected follow-up does not end the turn that is already running.
+            if (pendingTurns[key]?.started == false && !pendingPromptSubmits.containsValue(key)) {
+                pendingTurns.remove(key)
                 disconnectIfIdleInBackground()
             }
         }
     }
 
+    /** Pending turns are kept by runtime id; a prompt addressed to the stored id counts for its runtime. */
+    private fun turnKey(sessionId: String?): String =
+        sessionId?.let { ActiveSessionHolder.resolveRuntimeSessionId(it) ?: it }.orEmpty()
+
     fun observeEvent(event: WsEvent) {
         when (event) {
-            is WsEvent.MessageStart,
-            is WsEvent.MessageToken,
-            is WsEvent.ThinkingDelta,
-            is WsEvent.ReasoningDelta,
-            is WsEvent.ToolStart,
-            -> {
-                pendingReply = true
+            is WsEvent.MessageStart -> {
+                onTurnActivity(event.sessionId)
+            }
+
+            is WsEvent.MessageToken -> {
+                onTurnActivity(event.sessionId)
+            }
+
+            is WsEvent.ThinkingDelta -> {
+                onTurnActivity(event.sessionId)
+            }
+
+            is WsEvent.ReasoningDelta -> {
+                onTurnActivity(event.sessionId)
+            }
+
+            is WsEvent.ToolStart -> {
+                onTurnActivity(event.sessionId)
             }
 
             is WsEvent.MessageComplete -> {
-                pendingReply = false
-                disconnectIfIdleInBackground()
+                onTurnEnded(event.sessionId)
+            }
+
+            is WsEvent.TranscriptResyncRequired -> {
+                event.completion?.let { onTurnEnded(it.sessionId) }
+            }
+
+            is WsEvent.SessionReclaimed -> {
+                if (!event.sessionId.isNullOrBlank()) onTurnEnded(event.sessionId)
+            }
+
+            // Refused before it started: such a turn may end without a completion.
+            is WsEvent.GatewayError -> {
+                if (pendingTurns[turnKey(event.sessionId)]?.started == false) checkPendingTurnsLater()
+            }
+
+            is WsEvent.SessionInfo -> {
+                if (event.data?.get("running") == false && pendingTurns.containsKey(turnKey(event.sessionId))) {
+                    checkPendingTurnsLater()
+                }
             }
 
             else -> {}
         }
+    }
+
+    private fun onTurnActivity(sessionId: String?) {
+        val key = turnKey(sessionId)
+        if (pendingTurns[key]?.started == true) return
+        synchronized(outboundLock) {
+            pendingTurns.getOrPut(key) { PendingTurn(started = true) }.started = true
+        }
+    }
+
+    /** Settles only the turn of [sessionId]; a completion without an id cannot be told apart and settles all. */
+    private fun onTurnEnded(sessionId: String?) {
+        synchronized(outboundLock) {
+            if (sessionId.isNullOrBlank()) pendingTurns.clear() else pendingTurns.remove(turnKey(sessionId))
+            disconnectIfIdleInBackground()
+        }
+    }
+
+    /**
+     * Asks the gateway which sessions are still busy and drops the pending turns of all others. A turn can
+     * end without its completion reaching us (gateway restart, lost prompt, uncovered replay gap); it must
+     * not keep the socket and the "waiting for replies" service alive forever.
+     */
+    private fun checkPendingTurnsLater(delayMs: Long = TURN_CHECK_DELAY_MS) {
+        synchronized(outboundLock) {
+            turnCheckJob?.cancel()
+            turnCheckJob =
+                scope.launch {
+                    delay(delayMs)
+                    dropEndedTurns()
+                    if (pendingReply && isConnected && !appInForeground.get()) {
+                        checkPendingTurnsLater(TURN_RECHECK_DELAY_MS)
+                    }
+                }
+        }
+    }
+
+    private suspend fun dropEndedTurns() {
+        val candidates = pendingTurns.toMap()
+        // Without a connection the next one checks again; the request must not open one itself.
+        if (candidates.isEmpty() || !isConnected) return
+        val sessions =
+            try {
+                val result =
+                    rpcChannel.call(
+                        RpcMethods.SESSION_ACTIVE_LIST,
+                        SessionActiveListParams(),
+                        timeoutMs = TURN_CHECK_TIMEOUT_MS,
+                        suppressErrorEvent = true,
+                    )
+                json.decodeFromJsonElement<ActiveSessionsResponse>(result).sessions
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not check pending turns: ${e.javaClass.simpleName}")
+                return
+            }
+        val busy = sessions.filter { it.status?.trim()?.lowercase() in BUSY_SESSION_STATES }.map { it.id?.trim() }
+        synchronized(outboundLock) {
+            val ended =
+                candidates.filter { (key, turn) ->
+                    key !in busy && !pendingPromptSubmits.containsValue(key) && pendingTurns.remove(key, turn)
+                }
+            if (ended.isEmpty()) return
+            disconnectIfIdleInBackground()
+        }
+        _pendingTurnsDropped.tryEmit(Unit)
     }
 
     private fun isRetryableMessage(json: String): Boolean {
@@ -691,6 +831,9 @@ internal class WsTransport(
                 _connectionStatus.value = ConnectionStatus.CONNECTED
                 reconnectPolicy.reset()
                 connectionHealth.start()
+                // Prompts sent on the old socket are never answered on this one.
+                pendingPromptSubmits.keys.retainAll(queuedMessagesById.keys.toSet())
+                if (pendingTurns.isNotEmpty()) checkPendingTurnsLater()
 
                 while (true) {
                     val msg = messageQueue.peek() ?: break
