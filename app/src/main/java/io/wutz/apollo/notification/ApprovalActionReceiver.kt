@@ -1,7 +1,6 @@
 package io.wutz.apollo.notification
 
 import android.app.KeyguardManager
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -9,6 +8,7 @@ import android.content.Intent
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import io.wutz.apollo.R
+import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.contract.ApprovalRespondParams
 import io.wutz.apollo.data.ws.contract.RpcMethods
@@ -42,6 +42,9 @@ internal data class ApprovalNotificationTarget(
 
     /** The id the chat screen knows the approval card by. */
     val cardId: String? get() = serverRequestId ?: requestId
+
+    /** The id its notification is tagged with; a legacy approval without an id is the only one of its session. */
+    val notificationId: String? get() = cardId ?: sessionId
 }
 
 /** Result of answering an approval from its notification. */
@@ -157,7 +160,7 @@ class ApprovalActionReceiver : BroadcastReceiver() {
                 Log.i(TAG, "Approval answered from notification: $outcome")
                 if (outcome == ApprovalNotificationOutcome.ANSWERED) {
                     target.cardId?.let(NotificationApprovalAnswers::publish)
-                    cancelIfShowing(appContext, target)
+                    target.notificationId?.let { ReplyNotificationTracker.cancelRequestNotification(appContext, it) }
                 } else {
                     postOutcome(appContext, target, outcome)
                 }
@@ -186,22 +189,6 @@ class ApprovalActionReceiver : BroadcastReceiver() {
         )
     }
 
-    private fun cancelIfShowing(
-        context: Context,
-        target: ApprovalNotificationTarget,
-    ) {
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val posted =
-            runCatching { manager.activeNotifications }
-                .getOrNull()
-                ?.firstOrNull { it.id == ChatNotificationService.PENDING_NOTIFICATION_ID && it.tag == null }
-                ?: return
-        // A newer prompt may have replaced this notification; only withdraw our own.
-        if (posted.notification.extras.getString(EXTRA_APPROVAL_CARD_ID) == target.cardId) {
-            manager.cancel(ChatNotificationService.PENDING_NOTIFICATION_ID)
-        }
-    }
-
     private fun postOutcome(
         context: Context,
         target: ApprovalNotificationTarget,
@@ -226,8 +213,13 @@ class ApprovalActionReceiver : BroadcastReceiver() {
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
-                .setContentIntent(ChatNotificationService.buildContentIntent(context, null))
-                .addExtras(
+                .setContentIntent(
+                    ChatNotificationService.buildContentIntent(
+                        context,
+                        target.sessionId?.let(ActiveSessionHolder::knownStoredSessionId),
+                        ReplyNotificationTracker.requestTag(target.notificationId),
+                    ),
+                ).addExtras(
                     android.os.Bundle().apply {
                         putString(ReplyNotificationTracker.EXTRA_NOTIF_KIND, ReplyNotificationTracker.KIND_ACTION)
                         target.cardId?.let { putString(EXTRA_APPROVAL_CARD_ID, it) }
@@ -240,7 +232,7 @@ class ApprovalActionReceiver : BroadcastReceiver() {
         ) {
             approvalActions(context, target).forEach(builder::addAction)
         }
-        ReplyNotificationTracker.postActionNotification(context, builder.build())
+        ReplyNotificationTracker.postRequestNotification(context, builder.build(), target.notificationId)
     }
 
     internal companion object {

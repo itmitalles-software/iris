@@ -243,6 +243,7 @@ class NotificationReplyReceiverTest {
 
         verify {
             mockNotificationManager.notify(
+                ReplyNotificationTracker.replyTag("session-abc"),
                 ChatNotificationService.PENDING_NOTIFICATION_ID,
                 any(),
             )
@@ -423,13 +424,13 @@ class NotificationReplyReceiverTest {
         verify(timeout = 5_000) { HermesWsClient.request(WsMethods.PROMPT_SUBMIT, any(), any()) }
 
         assertEquals(0, upsertCallCount)
-        verify(inverse = true) { mockNotificationManager.notify(any(), any()) }
+        verify(inverse = true) { mockNotificationManager.notify(any(), any(), any()) }
 
         sendResult.complete(mapOf("accepted" to true))
         settle()
 
         assertEquals(1, upsertCallCount)
-        verify { mockNotificationManager.notify(ChatNotificationService.PENDING_NOTIFICATION_ID, any()) }
+        verify { mockNotificationManager.notify(any(), ChatNotificationService.PENDING_NOTIFICATION_ID, any()) }
     }
 
     @Test
@@ -442,7 +443,7 @@ class NotificationReplyReceiverTest {
         settle()
 
         assertEquals(0, upsertCallCount)
-        verify(inverse = true) { mockNotificationManager.notify(any(), mockNotification) }
+        verify(inverse = true) { mockNotificationManager.notify(any(), any(), mockNotification) }
         verify { mockPendingResult.finish() }
     }
 
@@ -458,7 +459,7 @@ class NotificationReplyReceiverTest {
         settle()
 
         verify {
-            mockNotificationManager.notify(ChatNotificationService.PENDING_NOTIFICATION_ID, failedNotification)
+            mockNotificationManager.notify(any(), ChatNotificationService.PENDING_NOTIFICATION_ID, failedNotification)
         }
         assertEquals(listOf<Pair<String?, String?>>("Hello" to "session-abc"), failedReplies)
     }
@@ -469,7 +470,13 @@ class NotificationReplyReceiverTest {
 
         receiver.onReceive(mockContext, mockIntent)
 
-        verify { mockNotificationManager.notify(ChatNotificationService.PENDING_NOTIFICATION_ID, failedNotification) }
+        verify {
+            mockNotificationManager.notify(
+                any(),
+                ChatNotificationService.PENDING_NOTIFICATION_ID,
+                failedNotification,
+            )
+        }
         assertEquals(listOf<Pair<String?, String?>>("   " to "session-abc"), failedReplies)
     }
 
@@ -479,7 +486,13 @@ class NotificationReplyReceiverTest {
 
         receiver.onReceive(mockContext, mockIntent)
 
-        verify { mockNotificationManager.notify(ChatNotificationService.PENDING_NOTIFICATION_ID, failedNotification) }
+        verify {
+            mockNotificationManager.notify(
+                any(),
+                ChatNotificationService.PENDING_NOTIFICATION_ID,
+                failedNotification,
+            )
+        }
         assertEquals(listOf<Pair<String?, String?>>("Hello" to null), failedReplies)
     }
 
@@ -492,7 +505,7 @@ class NotificationReplyReceiverTest {
         settle()
 
         verify {
-            mockNotificationManager.notify(ChatNotificationService.PENDING_NOTIFICATION_ID, failedNotification)
+            mockNotificationManager.notify(any(), ChatNotificationService.PENDING_NOTIFICATION_ID, failedNotification)
         }
         assertEquals(listOf<Pair<String?, String?>>("Hello" to null), failedReplies)
     }
@@ -506,7 +519,7 @@ class NotificationReplyReceiverTest {
         settle()
 
         verify {
-            mockNotificationManager.notify(ChatNotificationService.PENDING_NOTIFICATION_ID, mockNotification)
+            mockNotificationManager.notify(any(), ChatNotificationService.PENDING_NOTIFICATION_ID, mockNotification)
         }
         verify { mockPendingResult.finish() }
         assertTrue("a sent reply must not be reported as not sent", failedReplies.isEmpty())

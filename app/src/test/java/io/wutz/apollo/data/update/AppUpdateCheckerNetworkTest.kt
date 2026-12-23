@@ -318,4 +318,32 @@ class AppUpdateCheckerNetworkTest {
 ]
 """
     }
+
+    private suspend fun failureOf(includeReleaseCandidates: Boolean = false): Throwable? =
+        runCatching { checker().fetchLatestRelease(includeReleaseCandidates) }.exceptionOrNull()
+
+    @Test
+    fun fetchLatestRelease_reportsHttpErrorsWithTheirCode() =
+        runTest {
+            for ((code, isRateLimit) in listOf(403 to true, 429 to true, 500 to false, 503 to false)) {
+                enqueue("{}", code = code)
+                val failure = failureOf() as GitHubHttpException
+                assertEquals(code, failure.code)
+                assertEquals(isRateLimit, failure.isRateLimit)
+            }
+        }
+
+    @Test
+    fun fetchLatestRelease_reportsUnreadableAnswersAndDroppedConnectionsDifferently() =
+        runTest {
+            enqueue(STABLE_BODY)
+            enqueue("<html>maintenance</html>")
+            assertEquals(GitHubResponseException::class.java, failureOf(includeReleaseCandidates = true)?.javaClass)
+
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+            val dropped = failureOf()
+            assertEquals(true, dropped is java.io.IOException)
+            assertFalse(dropped is GitHubHttpException || dropped is GitHubResponseException)
+        }
 }

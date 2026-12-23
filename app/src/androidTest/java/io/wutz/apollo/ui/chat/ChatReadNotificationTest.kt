@@ -138,11 +138,11 @@ class ChatReadNotificationTest {
             }
 
             ReplyNotificationTracker.KIND_ACTION -> {
-                ReplyNotificationTracker.postActionNotification(context, notification)
+                ReplyNotificationTracker.postActionNotification(context, notification, sessionId)
             }
 
             ReplyNotificationTracker.KIND_REPLIED -> {
-                ReplyNotificationTracker.postRepliedNotification(context, notification)
+                ReplyNotificationTracker.postRepliedNotification(context, notification, sessionId)
             }
         }
 

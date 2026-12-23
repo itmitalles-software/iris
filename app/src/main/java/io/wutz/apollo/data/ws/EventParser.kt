@@ -295,7 +295,7 @@ object EventParser {
                 val message =
                     payload?.get("message") as? String
                         ?: payload?.get("error") as? String
-                WsEvent.GatewayError(message)
+                WsEvent.GatewayError(message, sessionId)
             }
 
             "background.complete" -> {

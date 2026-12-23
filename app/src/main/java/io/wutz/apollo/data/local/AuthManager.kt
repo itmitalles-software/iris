@@ -730,6 +730,9 @@ object AuthManager {
                     CleartextPolicy.ALLOW_WITH_WARNING,
                 ).baseUrl
                 .toString()
+        // The active Hermes profile exists only on the server it was chosen on.
+        val previous = runCatching { endpoint().baseUrl.toString() }.getOrNull()
+        if (previous != normalized) setActiveProfileId(null)
         _baseUrlFlow.value = normalized
         val selectedId =
             getSelectedProfileId() ?: run {

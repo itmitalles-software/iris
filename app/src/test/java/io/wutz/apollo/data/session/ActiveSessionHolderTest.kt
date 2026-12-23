@@ -8,7 +8,7 @@ import org.junit.Test
 class ActiveSessionHolderTest {
     @After
     fun tearDown() {
-        ActiveSessionHolder.clear()
+        ActiveSessionHolder.forgetAll()
     }
 
     @Test
@@ -39,5 +39,29 @@ class ActiveSessionHolderTest {
 
         ActiveSessionHolder.set("runtime-after", "stored-session")
         assertEquals("runtime-after", ActiveSessionHolder.resolveRuntimeSessionId("stored-session"))
+    }
+
+    @Test
+    fun `stored ids of earlier chats survive a session switch and a dropped socket`() {
+        ActiveSessionHolder.set("runtime-1", "stored-1")
+        ActiveSessionHolder.set("runtime-2", "stored-2")
+        ActiveSessionHolder.clear()
+
+        assertEquals("stored-1", ActiveSessionHolder.knownStoredSessionId("runtime-1"))
+        assertEquals("runtime-2", ActiveSessionHolder.lastActiveSessionId)
+
+        ActiveSessionHolder.forgetAll()
+        assertNull(ActiveSessionHolder.knownStoredSessionId("runtime-1"))
+        assertNull(ActiveSessionHolder.lastActiveSessionId)
+    }
+
+    @Test
+    fun `only real mappings are remembered and the oldest are dropped`() {
+        ActiveSessionHolder.set("runtime-unmapped", "runtime-unmapped")
+        assertNull(ActiveSessionHolder.knownStoredSessionId("runtime-unmapped"))
+
+        for (i in 0..64) ActiveSessionHolder.set("runtime-$i", "stored-$i")
+        assertNull(ActiveSessionHolder.knownStoredSessionId("runtime-0"))
+        assertEquals("stored-64", ActiveSessionHolder.knownStoredSessionId("runtime-64"))
     }
 }
