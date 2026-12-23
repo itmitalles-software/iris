@@ -1027,6 +1027,8 @@
     <string name="webhooks_dialog_create_title">Abonnement erstellen</string>
     <string name="webhooks_dialog_delete_title">Abonnement löschen</string>
     <string name="webhooks_dialog_delete_message">Möchtest du \"%1$s\" wirklich löschen? Das kann nicht rückgängig gemacht werden. Alle an diese URL gesendeten Events werden abgelehnt.</string>
+    <string name="webhooks_dialog_secret_title">Webhook-Secret</string>
+    <string name="webhooks_dialog_secret_message">Hermes hat dieses Secret für „%1$s“ erzeugt. Kopiere es jetzt, es wird nur einmal angezeigt.</string>
     <string name="webhooks_field_name">Name *</string>
     <string name="webhooks_field_description">Beschreibung</string>
     <string name="webhooks_field_events">Events</string>
