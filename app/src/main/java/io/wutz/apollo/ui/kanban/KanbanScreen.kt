@@ -359,8 +359,8 @@ fun KanbanScreen(
                             onEstimate = viewModel::estimateNewTask,
                             onDismiss = { showAddTaskDialog = false },
                             onConfirm = { body, targetStatus ->
-                                viewModel.createTask(body, targetStatus)
-                                showAddTaskDialog = false
+                                // Closes on success only: a failed request keeps everything typed.
+                                viewModel.createTask(body, targetStatus) { showAddTaskDialog = false }
                             },
                         )
                     }

@@ -1,17 +1,23 @@
 package io.wutz.apollo.ui.model
 
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import io.mockk.verify
 import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.DataScope
+import io.wutz.apollo.data.model.ModelAssignmentResponse
 import io.wutz.apollo.data.model.ModelCapabilities
 import io.wutz.apollo.data.model.ModelInfoResponse
 import io.wutz.apollo.data.model.ModelOptionsResponse
 import io.wutz.apollo.data.model.ModelProvider
 import io.wutz.apollo.data.model.PinnedModel
+import io.wutz.apollo.data.remote.ApiClient
+import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.ws.ModelCatalogStore
 import io.wutz.apollo.data.ws.ModelOptionsRepository
@@ -22,11 +28,13 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import retrofit2.Response
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ModelViewModelTest {
@@ -326,5 +334,30 @@ class ModelViewModelTest {
         viewModel.pinModel("openai", "gpt-4")
         testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(1, viewModel.uiState.value.pinnedModels.size)
+    }
+
+    @Test
+    fun `cancelling the expensive model prompt releases the busy state`() {
+        val api = mockk<HermesApiService>(relaxed = true)
+        mockkObject(ApiClient)
+        every { ApiClient.hermesApi } returns api
+        coEvery { api.setModelAssignment(any()) } returns
+            Response.success(ModelAssignmentResponse(ok = false, confirm_required = true))
+        val viewModel = ModelViewModel(ioDispatcher = testDispatcher)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.setMainModel("openai", "pricey")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(
+            UiText.res(R.string.model_msg_expensive_confirm),
+            viewModel.uiState.value.modelPickerConfirmMessage,
+        )
+        assertTrue(viewModel.uiState.value.modelPickerBusy)
+
+        viewModel.dismissModelPickerConfirm()
+
+        assertFalse(viewModel.uiState.value.modelPickerBusy)
+        assertNull(viewModel.uiState.value.modelPickerConfirmMessage)
+        coVerify(exactly = 1) { api.setModelAssignment(any()) }
     }
 }

@@ -1689,6 +1689,7 @@
     <string name="profile_command">Befehl: %1$s</string>
     <string name="profile_remove_server">Server entfernen</string>
     <string name="profile_transport">Transport: %1$s</string>
+    <string name="profile_url">URL: %1$s</string>
     <string name="profiles_create">Profil erstellen</string>
     <string name="profiles_more_options">Weitere Optionen</string>
     <string name="providers_via">über %1$s</string>

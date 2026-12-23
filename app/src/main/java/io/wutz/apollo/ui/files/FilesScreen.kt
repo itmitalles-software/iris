@@ -3,6 +3,8 @@
 package io.wutz.apollo.ui.files
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -65,11 +67,13 @@ import io.wutz.apollo.ui.common.ConfirmDialog
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
+import io.wutz.apollo.ui.common.LocalDrawerGestureController
 import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import io.wutz.apollo.ui.common.toUiText
 import java.io.File
 import java.text.SimpleDateFormat
@@ -99,16 +103,22 @@ fun FilesScreen(
             },
         )
 
+    val activity = LocalActivity.current
     DisposableEffect(Unit) {
-        onDispose { viewModel.clearTransientState() }
+        // Rotation, dark mode or language changes recreate the Activity: open dialogs and an upload stay.
+        onDispose { if (activity?.isChangingConfigurations != true) viewModel.clearTransientState() }
     }
 
     // Scope-aware load: a new server/profile context must never keep the old
     // server's directory path or entries on screen (PR #1192 cache scoping).
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
-        viewModel.load()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
+        viewModel.loadCurrent()
     }
+
+    // An open drawer closes first.
+    val drawer = LocalDrawerGestureController.current
+    BackHandler(enabled = state.isBelowRoot && drawer?.isDrawerOpen != true, onBack = viewModel::navigateUp)
 
     val hasEntries = state.entries.isNotEmpty()
 

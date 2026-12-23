@@ -60,6 +60,21 @@ data class CronJobEditorState(
                 }
             }
 
+    /** Whether the user changed a form value compared to [initial]; dialog status and picker data do not count. */
+    internal fun hasChangesFrom(initial: CronJobEditorState): Boolean = formValues() != initial.formValues()
+
+    private fun formValues(): CronJobEditorState =
+        copy(
+            isOpen = false,
+            isNew = false,
+            jobId = null,
+            isLoading = false,
+            isSaving = false,
+            toastMessage = null,
+            blueprints = emptyList(),
+            deliveryTargets = emptyList(),
+        )
+
     /** Pick a start-from blueprint (null = blank job); seeds its slot defaults. */
     internal fun selectBlueprint(key: String?): CronJobEditorState {
         val blueprint = key?.let { k -> blueprints.firstOrNull { it.key == k } }

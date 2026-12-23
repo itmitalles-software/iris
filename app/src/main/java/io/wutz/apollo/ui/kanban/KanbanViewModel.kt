@@ -580,6 +580,7 @@ class KanbanViewModel(
     fun createTask(
         body: CreateTaskBody,
         targetStatus: String = "todo",
+        onCreated: () -> Unit = {},
     ) {
         val board = _uiState.value.selectedBoard ?: return
         if (_uiState.value.isCreatingTask) return
@@ -626,6 +627,7 @@ class KanbanViewModel(
                             }
                         }
                     _uiState.update { it.copy(isCreatingTask = false, toastMessage = msg) }
+                    onCreated()
                     reloadBoardSilently()
                 }
 

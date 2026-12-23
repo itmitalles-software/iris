@@ -596,4 +596,85 @@ class ProfilesViewModelTest {
         assertNull(vm.uiState.value.selectedSoulContent)
         assertFalse(vm.uiState.value.isLoadingSoul)
     }
+
+    @Test
+    fun `saveSoul keeps the editor open until the server accepted the text`() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockApi.getProfileSoul("default") } returns Response.success(ProfileSoulResponse("soul"))
+        coEvery { mockApi.updateProfileSoul(any(), any()) } coAnswers {
+            gate.await()
+            Response.success(Unit)
+        }
+        val vm = createViewModel()
+        vm.loadSoul("default")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        vm.saveSoul("default", "edited")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("default", vm.uiState.value.soulEditProfileName)
+        assertTrue(vm.uiState.value.isSavingSoul)
+
+        gate.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertNull(vm.uiState.value.soulEditProfileName)
+        assertFalse(vm.uiState.value.isSavingSoul)
+    }
+
+    @Test
+    fun `failed saveSoul leaves the editor open for another try`() {
+        coEvery { mockApi.getProfileSoul("default") } returns Response.success(ProfileSoulResponse("soul"))
+        coEvery { mockApi.updateProfileSoul(any(), any()) } returns errorResponse(500)
+        val vm = createViewModel()
+        vm.loadSoul("default")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        vm.saveSoul("default", "edited")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("default", vm.uiState.value.soulEditProfileName)
+        assertEquals("soul", vm.uiState.value.selectedSoulContent)
+        assertFalse(vm.uiState.value.isSavingSoul)
+        assertEquals(
+            UiText.failure(R.string.profiles_msg_soul_save_failed, SERVER_ERROR),
+            vm.uiState.value.toastMessage,
+        )
+    }
+
+    @Test
+    fun `late soul save does not close another profile's editor`() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockApi.getProfileSoul(any()) } returns Response.success(ProfileSoulResponse("soul"))
+        coEvery { mockApi.updateProfileSoul("alpha", any()) } coAnswers {
+            gate.await()
+            Response.success(Unit)
+        }
+        val vm = createViewModel()
+        vm.loadSoul("alpha")
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.saveSoul("alpha", "edited")
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.closeSoulDialog()
+        vm.loadSoul("beta")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        gate.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("beta", vm.uiState.value.soulEditProfileName)
+    }
+
+    @Test
+    fun `the wizard is told to close only after the profile was created`() {
+        coEvery { mockApi.createProfile(any()) } returns errorResponse(400)
+        val vm = createViewModel()
+
+        vm.createProfile(CreateProfileRequest(name = "scout"))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertFalse(vm.uiState.value.profileCreated)
+
+        coEvery { mockApi.createProfile(any()) } returns Response.success(Unit)
+        vm.createProfile(CreateProfileRequest(name = "scout"))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(vm.uiState.value.profileCreated)
+    }
 }
