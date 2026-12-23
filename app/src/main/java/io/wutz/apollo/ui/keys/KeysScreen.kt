@@ -105,6 +105,7 @@ import io.wutz.apollo.ui.common.StatusBadgeType
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import kotlinx.coroutines.launch
 
 private const val FILTER_ALL = "ALL"
@@ -157,7 +158,7 @@ fun KeysScreen(
     val hasAnyVars = state.categories.any { it.vars.isNotEmpty() }
 
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
         viewModel.loadKeys()
     }
 
