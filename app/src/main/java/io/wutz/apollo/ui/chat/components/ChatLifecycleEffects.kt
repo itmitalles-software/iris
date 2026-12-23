@@ -45,8 +45,13 @@ import io.wutz.apollo.ui.chat.SecretPromptUi
 import io.wutz.apollo.ui.chat.SudoPromptUi
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.resolve
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+
+/** How long a reply has to stay on screen before its notification counts as read. */
+private const val READ_DWELL_MS = 1_500L
 
 @Composable
 fun ChatLifecycleEffects(
@@ -136,7 +141,9 @@ fun ChatLifecycleEffects(
                     ChatReadObserver.findVisibleAssistantMessages(listState.layoutInfo, messageMap)
                 }
             }.distinctUntilChanged()
-                .collect { visibleAssistantMsgs ->
+                .collectLatest { visibleAssistantMsgs ->
+                    // A tapped notification first shows the chat that was open last: passing by is not reading.
+                    delay(READ_DWELL_MS)
                     val scopeId = correlationScopeId()
                     for (msg in visibleAssistantMsgs) {
                         ReplyNotificationTracker.onMessageVisible(

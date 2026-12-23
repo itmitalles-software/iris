@@ -31,8 +31,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.serializer
@@ -56,6 +60,32 @@ private const val TAG = "ChatNotificationService"
 
 /** Short cap so a slow `session.active_list` cannot hold a completion alert hostage. */
 private const val ACTIVE_LIST_TIMEOUT_MS = 5_000L
+
+/** Lets the app settle (for example return to the foreground) before a background event is announced. */
+private const val ANNOUNCEMENT_DELAY_MS = 500L
+
+/** Replies that arrived but are not in the notification shade yet. */
+internal class PendingAnnouncements {
+    private val count = MutableStateFlow(0)
+
+    fun begin() = count.update { it + 1 }
+
+    /** Returns true when nothing else is waiting to be announced. */
+    fun end(): Boolean = count.updateAndGet { it - 1 } == 0
+
+    /**
+     * Suspends until every reply received so far is announced. The status change that follows a completion can
+     * overtake it on another thread, so a short grace lets the completion be counted first.
+     */
+    suspend fun awaitDone() {
+        delay(GRACE_MS)
+        count.first { it == 0 }
+    }
+
+    private companion object {
+        const val GRACE_MS = 250L
+    }
+}
 
 /** What [event] means for the user: a completion saved from a truncated replay counts like a live one. */
 internal fun announcedEvent(event: WsEvent): WsEvent = (event as? WsEvent.TranscriptResyncRequired)?.completion ?: event
@@ -313,6 +343,7 @@ class ChatNotificationService : Service() {
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val serverRequestSightings = ServerRequestSightings()
+    private val announcements = PendingAnnouncements()
     private var eventCollector: Job? = null
     private var statusCollector: Job? = null
 
@@ -337,8 +368,9 @@ class ChatNotificationService : Service() {
                     }
                     if (!isAppInForeground.get()) {
                         val generation = lifecycle.generation
+                        if (event is WsEvent.MessageComplete) announcements.begin()
                         launch {
-                            delay(500)
+                            delay(ANNOUNCEMENT_DELAY_MS)
                             if (!isAppInForeground.get()) {
                                 when (event) {
                                     is WsEvent.MessageComplete -> {
@@ -377,10 +409,6 @@ class ChatNotificationService : Service() {
                                                             coalesceTurnRow(plan.sessionId, it)
                                                         },
                                                 )
-                                                // The wait is over: retire the foreground service
-                                                // (issue #794). A delayed completion must not
-                                                // retire a newer turn/start.
-                                                BackgroundConnectionController.default.onReplyCompleted(generation)
                                             }
 
                                             MessageCompleteRoute.ForeignSession -> {
@@ -540,6 +568,16 @@ class ChatNotificationService : Service() {
 
                                     else -> {}
                                 }
+                            }
+                        }.invokeOnCompletion { cause ->
+                            // The wait is over: retire the foreground service (issue #794), but not before
+                            // every reply is posted. A delayed completion must not retire a newer turn/start.
+                            if (event is WsEvent.MessageComplete &&
+                                announcements.end() &&
+                                cause == null &&
+                                !isAppInForeground.get()
+                            ) {
+                                BackgroundConnectionController.default.onReplyCompleted(generation)
                             }
                         }
                     }
@@ -901,28 +939,25 @@ class ChatNotificationService : Service() {
         statusCollector =
             serviceScope.launch {
                 launch {
-                    NetworkMonitor.networkChanges.collect {
-                        if (!isAppInForeground.get()) {
-                            BackgroundConnectionController.default.reconcileState()
-                        }
-                    }
+                    NetworkMonitor.networkChanges.collect { reconcileAfterAnnouncements() }
                 }
                 launch {
                     // No completion will arrive for these turns, so nothing else retires the service.
-                    HermesWsClient.pendingTurnsDropped.collect {
-                        if (!isAppInForeground.get()) {
-                            BackgroundConnectionController.default.reconcileState()
-                        }
-                    }
+                    HermesWsClient.pendingTurnsDropped.collect { reconcileAfterAnnouncements() }
                 }
                 launch {
-                    HermesWsClient.connectionStatus.collect {
-                        if (!isAppInForeground.get()) {
-                            BackgroundConnectionController.default.reconcileState()
-                        }
-                    }
+                    HermesWsClient.connectionStatus.collect { reconcileAfterAnnouncements() }
                 }
             }
+    }
+
+    /**
+     * The transport disconnects as soon as the last reply has arrived, which is before this service has
+     * announced it. Retiring the service on that status change would lose the notification.
+     */
+    private suspend fun reconcileAfterAnnouncements() {
+        announcements.awaitDone()
+        if (!isAppInForeground.get()) BackgroundConnectionController.default.reconcileState()
     }
 
     internal fun updateNotification(state: BackgroundNotificationState) {

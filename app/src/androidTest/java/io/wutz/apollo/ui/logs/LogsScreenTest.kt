@@ -23,7 +23,11 @@ class LogsScreenTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private val viewModel = mockk<LogsViewModel>(relaxed = true)
+    private val viewModel =
+        mockk<LogsViewModel>(relaxed = true) {
+            // clearOnScopeChange keeps its state here; a relaxed mock would hand back a foreign object.
+            every { getCloseable<AutoCloseable>(any()) } returns null
+        }
     private val uiState = MutableStateFlow(LogsUiState())
 
     @Before

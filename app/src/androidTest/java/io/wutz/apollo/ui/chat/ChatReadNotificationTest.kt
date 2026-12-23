@@ -151,6 +151,13 @@ class ChatReadNotificationTest {
         return gen
     }
 
+    /** A message counts as read only after it stayed on screen for a moment. */
+    private fun letVisibleMessagesCountAsRead() {
+        composeTestRule.waitForIdle()
+        composeTestRule.mainClock.advanceTimeBy(2_000)
+        composeTestRule.waitForIdle()
+    }
+
     @Test
     fun chatLifecycleEffects_dismissesRealSystemNotification_whenAssistantMessageDisplayed() {
         val sessionId = "session-read-test"
@@ -208,7 +215,7 @@ class ChatReadNotificationTest {
             )
         }
 
-        composeTestRule.waitForIdle()
+        letVisibleMessagesCountAsRead()
 
         val dismissed =
             awaitNotification { sbns -> sbns.none { it.id == ChatNotificationService.PENDING_NOTIFICATION_ID } }
@@ -297,7 +304,7 @@ class ChatReadNotificationTest {
             )
         }
 
-        composeTestRule.waitForIdle()
+        letVisibleMessagesCountAsRead()
 
         val dismissed =
             awaitNotification { sbns -> sbns.none { it.id == ChatNotificationService.PENDING_NOTIFICATION_ID } }
@@ -364,7 +371,7 @@ class ChatReadNotificationTest {
             )
         }
 
-        composeTestRule.waitForIdle()
+        letVisibleMessagesCountAsRead()
         Thread.sleep(200)
 
         assertTrue(
@@ -430,7 +437,7 @@ class ChatReadNotificationTest {
             )
         }
 
-        composeTestRule.waitForIdle()
+        letVisibleMessagesCountAsRead()
         Thread.sleep(200)
 
         assertTrue(
@@ -497,7 +504,7 @@ class ChatReadNotificationTest {
             )
         }
 
-        composeTestRule.waitForIdle()
+        letVisibleMessagesCountAsRead()
         Thread.sleep(200)
 
         assertTrue(
