@@ -78,6 +78,7 @@ import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import io.wutz.apollo.ui.common.listContentPadding
 import io.wutz.apollo.ui.common.listItemSpacing
 import io.wutz.apollo.ui.common.rememberSyncedTextFieldState
@@ -95,7 +96,7 @@ fun CronJobsScreen(
     var selectedJob by remember { mutableStateOf<CronJob?>(null) }
 
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
         viewModel.loadCronJobs()
     }
 
@@ -307,6 +308,7 @@ fun CronJobsScreen(
     if (state.editorState.isOpen) {
         CronJobEditorDialog(
             state = state.editorState,
+            hasChanges = state.editorHasChanges,
             onFieldChange = { name, value -> viewModel.updateEditorField(name, value) },
             onToggleNoAgent = { viewModel.toggleNoAgent() },
             onToggleRunContinuity = { viewModel.toggleRunContinuity() },
@@ -413,6 +415,7 @@ fun CronJobsScreen(
 @Composable
 fun CronJobEditorDialog(
     state: CronJobEditorState,
+    hasChanges: Boolean,
     onFieldChange: (String, String) -> Unit,
     onToggleNoAgent: () -> Unit,
     onToggleRunContinuity: () -> Unit,
@@ -424,11 +427,13 @@ fun CronJobEditorDialog(
     onClearToast: () -> Unit,
 ) {
     var showDiscardConfirm by remember { mutableStateOf(false) }
-    val hasChanges =
-        state.name.isNotEmpty() || state.schedule.isNotEmpty() ||
-            state.prompt.isNotEmpty() || state.skills.isNotEmpty() ||
-            state.monitor_script.isNotEmpty() || state.monitor_url.isNotEmpty() ||
-            state.monitorMode != "off"
+    val requestDismiss: () -> Unit = {
+        if (hasChanges) {
+            showDiscardConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
 
     val promptTextFieldState =
         rememberSyncedTextFieldState(state.prompt) { onFieldChange("prompt", it) }
@@ -438,13 +443,7 @@ fun CronJobEditorDialog(
     ToastEffect(toastMessage = state.toastMessage, onClearToast = onClearToast)
 
     Dialog(
-        onDismissRequest = {
-            if (hasChanges && !state.isNew) {
-                showDiscardConfirm = true
-            } else {
-                onDismiss()
-            }
-        },
+        onDismissRequest = requestDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Card(
@@ -467,16 +466,7 @@ fun CronJobEditorDialog(
                         },
                     )
                 },
-                navigationIcon =
-                    NavIcon.Back(
-                        onBack = {
-                            if (hasChanges && !state.isNew) {
-                                showDiscardConfirm = true
-                            } else {
-                                onDismiss()
-                            }
-                        },
-                    ),
+                navigationIcon = NavIcon.Back(onBack = requestDismiss),
                 actions = {
                     if (!state.isLoading) {
                         IconButton(

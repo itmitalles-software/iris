@@ -27,6 +27,7 @@ import io.wutz.apollo.util.StreamingUriRequestBody
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +42,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 data class FilesUiState(
     val currentPath: String = "",
     val parentPath: String? = null,
+    /** Folder the server opens by default; system Back never goes above it. */
+    val rootPath: String? = null,
     /** Breadcrumb parts: pair of (absolute path, display name). */
     val crumbs: List<Pair<String, String>> = emptyList(),
     val entries: List<ManagedFileEntry> = emptyList(),
@@ -56,7 +59,13 @@ data class FilesUiState(
     val deleteTarget: ManagedFileEntry? = null,
     val openingPath: String? = null,
     val toastMessage: UiText? = null,
-)
+) {
+    /** Whether system Back goes up one folder instead of leaving the screen: only below [rootPath]. */
+    val isBelowRoot: Boolean
+        get() =
+            rootPath != null && parentPath != null && currentPath != rootPath &&
+                currentPath.startsWith(rootPath.trimEnd('/') + "/")
+}
 
 /**
  * An upload rejected with HTTP 409 because [fileName] already exists at [target]. [body] streams from the picked
@@ -106,16 +115,25 @@ class FilesViewModel(
     val uiState: StateFlow<FilesUiState> = _uiState.asStateFlow()
 
     private val filesCache = SwrCache<String, ManagedFilesListResponse>()
+    private var loadJob: Job? = null
+    private var loadingPath: String? = null
+
+    /** The folder being opened, or the one on screen when nothing is loading; null is the root. */
+    private val targetPath: String?
+        get() = if (loadJob?.isActive == true) loadingPath else _uiState.value.currentPath.ifBlank { null }
 
     /**
      * Reset state owned by the previous server/profile context (issue: PR #1192 cache scoping).
      * The current directory path belongs to the old server and must not leak into the new one.
      */
     fun clearScopeOwnedState() {
+        loadJob?.cancel()
+        loadJob = null
         _uiState.update {
             it.copy(
                 currentPath = "",
                 parentPath = null,
+                rootPath = null,
                 crumbs = emptyList(),
                 entries = emptyList(),
                 isLoading = false,
@@ -131,54 +149,65 @@ class FilesViewModel(
         }
     }
 
+    /** Opens [path] (null = the root). A load still running is cancelled, so it cannot replace the newer folder. */
     fun load(
         path: String? = null,
         forceRefresh: Boolean = false,
     ) {
-        val cacheKey = path ?: ""
-        safeLaunchSwrLoad(
-            cache = filesCache,
-            cacheKey = cacheKey,
-            forceRefresh = forceRefresh,
-            onCacheHit = { data ->
-                _uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        currentPath = data.path,
-                        parentPath = data.parent,
-                        crumbs = buildCrumbs(data.path),
-                        entries = data.entries,
-                        errorMessage = null,
-                    )
-                }
-            },
-            apiCall = {
-                safeApiCall { ApiClient.hermesApi.listManagedFiles(path) }
-            },
-            onStart = { _uiState.update { it.copy(isLoading = true, errorMessage = null) } },
-            onSuccess = { data ->
-                _uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        currentPath = data.path,
-                        parentPath = data.parent,
-                        crumbs = buildCrumbs(data.path),
-                        entries = data.entries,
-                    )
-                }
-            },
-            onError = { errorMsg ->
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        errorMessage = UiText.res(R.string.files_msg_list_failed, errorMsg.toUiText()),
-                    )
-                }
-            },
-        )
+        loadJob?.cancel()
+        loadingPath = path
+        loadJob =
+            safeLaunchSwrLoad(
+                cache = filesCache,
+                cacheKey = path ?: "",
+                forceRefresh = forceRefresh,
+                onCacheHit = { data -> showFolder(path, data) },
+                apiCall = {
+                    safeApiCall { ApiClient.hermesApi.listManagedFiles(path) }
+                },
+                onStart = { _uiState.update { it.copy(isLoading = true, errorMessage = null) } },
+                onSuccess = { data -> showFolder(path, data) },
+                onError = { error ->
+                    val reason = error.toUiText()
+                    _uiState.update {
+                        // The previous folder stays usable; its entries would hide a full-screen error.
+                        if (it.entries.isEmpty()) {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = UiText.res(R.string.files_msg_list_failed, reason),
+                            )
+                        } else {
+                            it.copy(
+                                isLoading = false,
+                                toastMessage = UiText.failure(R.string.files_msg_list_failed, reason),
+                            )
+                        }
+                    }
+                },
+            )
     }
 
-    fun refresh() = load(_uiState.value.currentPath.ifBlank { null }, forceRefresh = true)
+    private fun showFolder(
+        requestedPath: String?,
+        data: ManagedFilesListResponse,
+    ) {
+        _uiState.update { state ->
+            state.copy(
+                isLoading = false,
+                currentPath = data.path,
+                parentPath = data.parent,
+                rootPath = if (requestedPath == null) data.path else state.rootPath,
+                crumbs = buildCrumbs(data.path),
+                entries = data.entries,
+                errorMessage = null,
+            )
+        }
+    }
+
+    /** Loads the folder that was open last, or the root on the first visit. */
+    fun loadCurrent() = load(targetPath)
+
+    fun refresh() = load(targetPath, forceRefresh = true)
 
     fun navigateTo(entry: ManagedFileEntry) {
         if (!entry.isDirectory) return

@@ -62,6 +62,7 @@ import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import io.wutz.apollo.ui.common.listContentPadding
 import io.wutz.apollo.ui.common.listItemSpacing
 
@@ -76,7 +77,7 @@ fun ProvidersScreen(
     val context = LocalContext.current
 
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
         viewModel.load()
     }
 

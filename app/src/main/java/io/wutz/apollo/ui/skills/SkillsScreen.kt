@@ -29,6 +29,7 @@ import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.common.ToastEffect
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import io.wutz.apollo.ui.skills.components.HubBrowseView
 import io.wutz.apollo.ui.skills.components.InstalledSkillsView
 import io.wutz.apollo.ui.skills.components.SkillEditorDialog
@@ -50,7 +51,7 @@ fun SkillsScreen(
     var selectedCategory by remember { mutableStateOf(CATEGORY_ALL) }
 
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
         viewModel.loadSkills()
     }
 

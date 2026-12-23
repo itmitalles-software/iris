@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,8 +68,10 @@ import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import io.wutz.apollo.ui.common.expandToggleLabels
 import io.wutz.apollo.ui.common.expandToggleSemantics
+import io.wutz.apollo.util.formatLocalizedDateTime
 
 @Composable
 fun AchievementsScreen(
@@ -99,7 +102,7 @@ fun AchievementsScreen(
         }
 
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
         viewModel.loadAchievements()
         viewModel.loadRecentUnlocks()
     }
@@ -752,7 +755,6 @@ private fun Surface(
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
-private fun formatTimestamp(epochSeconds: Long): String {
-    val sdf = java.text.SimpleDateFormat("MMM d, HH:mm", java.util.Locale.getDefault())
-    return sdf.format(java.util.Date(epochSeconds * 1000))
-}
+@Composable
+private fun formatTimestamp(epochSeconds: Long): String =
+    formatLocalizedDateTime(epochSeconds * 1000, LocalConfiguration.current.locales[0])

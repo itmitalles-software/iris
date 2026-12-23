@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -60,6 +61,7 @@ import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.common.listContentPadding
 import io.wutz.apollo.ui.common.listItemSpacing
+import io.wutz.apollo.util.formatLocalizedDateTime
 
 // ── Validation helpers ──────────────────────────────────────────────────
 
@@ -464,13 +466,12 @@ private val isoTimestampParser =
         timeZone = java.util.TimeZone.getTimeZone("UTC")
     }
 
-private val displayTimestampFormatter =
-    java.text.SimpleDateFormat("MMM d, yyyy HH:mm", java.util.Locale.US)
-
+@Composable
 private fun formatTimestamp(isoDate: String): String {
+    val locale = LocalConfiguration.current.locales[0]
     return try {
         val parsed = isoTimestampParser.parse(isoDate) ?: return ""
-        displayTimestampFormatter.format(parsed)
+        formatLocalizedDateTime(parsed.time, locale)
     } catch (_: Exception) {
         ""
     }

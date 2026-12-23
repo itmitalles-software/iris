@@ -670,4 +670,71 @@ class KanbanTaskViewModelTest {
             verify(exactly = 1) { mockEventsClient.disconnect() }
             vm.onCleared()
         }
+
+    @Test
+    fun testCommentDraftIsClearedOnlyWhenTheCommentWasStored() =
+        runTest(testDispatcher) {
+            coEvery { mockRepository.getTask(any(), "dev") } answers { detailOf(firstArg()) }
+            coEvery { mockRepository.addComment("t_1", "dev", "Note") } returns
+                NetworkResult.Failure(NetworkError.Http(500, "boom"))
+            val vm = createViewModel()
+            vm.loadTask("dev", "t_1")
+            testDispatcher.scheduler.advanceUntilIdle()
+            vm.setCommentDraft("Note")
+
+            vm.addComment("dev", "t_1", "Note")
+            testDispatcher.scheduler.advanceUntilIdle()
+            vm.postNoteAndRequeue("dev", "t_1", "Note")
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals("Note", vm.uiState.value.commentDraft)
+
+            coEvery { mockRepository.addComment("t_1", "dev", "Note") } returns NetworkResult.Success(Unit)
+            vm.addComment("dev", "t_1", "Note")
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals("", vm.uiState.value.commentDraft)
+        }
+
+    @Test
+    fun testStoredNoteIsNotOfferedAgainWhenRequeueFails() =
+        runTest(testDispatcher) {
+            coEvery { mockRepository.getTask(any(), "dev") } answers { detailOf(firstArg()) }
+            coEvery { mockRepository.addComment("t_1", "dev", "Note") } returns NetworkResult.Success(Unit)
+            coEvery { mockRepository.reclaimTask("t_1", "dev", any()) } returns
+                NetworkResult.Failure(NetworkError.Http(500, "boom"))
+            val vm = createViewModel()
+            vm.loadTask("dev", "t_1")
+            testDispatcher.scheduler.advanceUntilIdle()
+            vm.setCommentDraft("Note")
+
+            vm.postNoteAndRequeue("dev", "t_1", "Note")
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals("", vm.uiState.value.commentDraft)
+        }
+
+    @Test
+    fun testReloadingTheOpenTaskKeepsContentAndDraft() =
+        runTest(testDispatcher) {
+            coEvery { mockRepository.getTask(any(), "dev") } answers { detailOf(firstArg()) }
+            val vm = createViewModel()
+            vm.loadTask("dev", "t_1")
+            testDispatcher.scheduler.advanceUntilIdle()
+            vm.setCommentDraft("Unsent")
+
+            coEvery { mockRepository.getTask("t_1", "dev") } returns
+                NetworkResult.Failure(NetworkError.Http(500, "boom"))
+            vm.loadTask("dev", "t_1")
+            assertNotNull(vm.uiState.value.detail)
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertNotNull(vm.uiState.value.detail)
+            assertEquals("Unsent", vm.uiState.value.commentDraft)
+            assertNull(vm.uiState.value.errorMessage)
+            assertTrue(vm.uiState.value.toastMessage is UiText.Failure)
+
+            // Another task starts empty.
+            vm.loadTask("dev", "t_2")
+            assertNull(vm.uiState.value.detail)
+            assertEquals("", vm.uiState.value.commentDraft)
+        }
 }

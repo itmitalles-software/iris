@@ -1694,6 +1694,7 @@
     <string name="profile_command">Command: %1$s</string>
     <string name="profile_remove_server">Remove Server</string>
     <string name="profile_transport">Transport: %1$s</string>
+    <string name="profile_url">URL: %1$s</string>
     <string name="profiles_create">Create Profile</string>
     <string name="profiles_more_options">More options</string>
     <string name="providers_via">via %1$s</string>

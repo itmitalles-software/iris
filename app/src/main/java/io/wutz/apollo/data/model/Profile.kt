@@ -316,7 +316,10 @@ data class CreateProfileRequest(
     val provider: String? = null,
     val model: String? = null,
     val mcp_servers: List<McpServerConfigInput>? = null,
-    val keep_skills: Boolean? = null,
+    /** Skills to keep; all others are disabled. The server reads an empty list as "keep all". */
+    val keep_skills: List<String>? = null,
+    /** Creates the profile without the bundled skills. */
+    val no_skills: Boolean? = null,
     val hub_skills: List<String>? = null,
     val clone_from: String? = null,
     val clone_all: Boolean? = null,

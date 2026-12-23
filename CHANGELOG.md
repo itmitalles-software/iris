@@ -5,6 +5,28 @@ Semantic Versioning. Since 2026-10-13 Iris no longer merges Hermes Mobile
 changes (see [ORIGIN.md](ORIGIN.md)); fixes ported by hand are listed like any
 other change. The entries below keep the names used at the time.
 
+## Unreleased
+
+### Fixed
+
+- Creating a profile with your own choice of skills works again; before, the
+  server rejected it and the choice was never sent.
+- Rotating the device or switching dark mode or language no longer closes open
+  editors, goes back to the top folder in Files or stops a provider sign-in.
+- The profile wizard keeps its input when the device is rotated, and Back goes
+  one step back instead of closing it.
+- Kanban: a comment or a new task stays in place until the server has stored it,
+  and pull-to-refresh on a task keeps drafts.
+- Scheduled jobs: Back asks before it discards a new job, and no longer asks when
+  nothing was changed.
+- The SOUL.md editor stays open when saving fails and asks before it discards
+  changes.
+- Files: a folder that cannot be opened now shows the error, Back goes up one
+  folder, and a slow older request no longer replaces the folder you opened last.
+- Model picker: cancelling the prompt for an expensive model no longer leaves the
+  other model settings blocked.
+- Channels and Achievements show dates in the format of your language.
+
 ## 0.3.0 — 2026-12-21
 
 The first release as Iris: a new name, logo and look, new features for

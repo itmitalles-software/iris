@@ -442,9 +442,9 @@ class ModelViewModel(
             it.copy(
                 modelPickerConfirmMessage = null,
                 pendingModelPickerResolve = null,
+                modelPickerBusy = false,
             )
         }
-        _uiState.value.pendingModelPickerResolve?.invoke(false)
     }
 
     fun confirmModelPickerExpensive() {

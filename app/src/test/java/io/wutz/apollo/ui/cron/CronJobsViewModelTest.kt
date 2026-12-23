@@ -985,4 +985,41 @@ class CronJobsViewModelTest {
         assertEquals("  check.sh  ", create.captured.monitor_script)
         assertEquals(mapOf("monitor_script" to JsonPrimitive("check.sh")), update.captured.updates)
     }
+
+    // ── Unsaved changes ──
+
+    @Test
+    fun `new job has changes once something was entered`() {
+        val vm = createViewModel()
+        vm.openNewJobDialog()
+        settle()
+        assertFalse(vm.uiState.value.editorHasChanges)
+
+        vm.updateEditorField("model", "gpt")
+        assertTrue(vm.uiState.value.editorHasChanges)
+        vm.updateEditorField("model", "")
+        assertFalse(vm.uiState.value.editorHasChanges)
+
+        vm.selectBlueprint("morning-brief")
+        vm.updateBlueprintValue("time", "09:30")
+        assertTrue(vm.uiState.value.editorHasChanges)
+    }
+
+    @Test
+    fun `existing job has changes only when a value differs from the loaded one`() {
+        coEvery { mockApi.getCronJob("j1") } returns Response.success(job("j1", "Daily"))
+        val vm = createViewModel()
+        vm.openEditJobDialog("j1")
+        assertFalse(vm.uiState.value.editorHasChanges)
+        settle()
+        assertFalse(vm.uiState.value.editorHasChanges)
+
+        vm.updateEditorField("name", "Weekly")
+        assertTrue(vm.uiState.value.editorHasChanges)
+        vm.updateEditorField("name", "Daily")
+        assertFalse(vm.uiState.value.editorHasChanges)
+
+        vm.closeEditor()
+        assertFalse(vm.uiState.value.editorHasChanges)
+    }
 }

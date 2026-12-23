@@ -1,7 +1,10 @@
 package io.wutz.apollo.util
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.ZoneOffset
+import java.util.Locale
 
 class FormatUtilsTest {
     @Test
@@ -50,5 +53,14 @@ class FormatUtilsTest {
         assertEquals("1d 0h 0m", formatDuration(86400.0))
         assertEquals("1d 1h 1m", formatDuration(90060.0))
         assertEquals("3d 5h 30m", formatDuration(3 * 86400.0 + 5 * 3600.0 + 30 * 60.0))
+    }
+
+    @Test
+    fun `date and time follow the locale's order`() {
+        // 2026-12-21T14:05:00Z
+        val time = 1797861900000L
+
+        assertEquals("21.12.2026, 14:05", formatLocalizedDateTime(time, Locale.GERMANY, ZoneOffset.UTC))
+        assertTrue(formatLocalizedDateTime(time, Locale.US, ZoneOffset.UTC).startsWith("Dec 21, 2026"))
     }
 }

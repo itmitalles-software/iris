@@ -73,6 +73,7 @@ import io.wutz.apollo.ui.common.StatusBadgeType
 import io.wutz.apollo.ui.common.StatusFilter
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import io.wutz.apollo.ui.common.listContentPadding
 import io.wutz.apollo.ui.common.listItemSpacing
 import io.wutz.apollo.ui.common.toDetailRows
@@ -96,7 +97,7 @@ fun PluginsScreen(
     var showInstallSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
         viewModel.loadPlugins()
     }
 
