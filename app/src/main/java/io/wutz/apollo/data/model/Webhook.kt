@@ -20,6 +20,8 @@ data class WebhookSubscription(
     val created_at: String? = null,
     val url: String,
     val secret_set: Boolean? = null,
+    /** The plain secret: only in the response to a create request, never in the list. */
+    val secret: String? = null,
     val enabled: Boolean? = null,
 )
 

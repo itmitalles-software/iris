@@ -1035,6 +1035,8 @@
     <string name="webhooks_dialog_create_title">Create Subscription</string>
     <string name="webhooks_dialog_delete_title">Delete Subscription</string>
     <string name="webhooks_dialog_delete_message">Are you sure you want to delete \"%1$s\"? This action cannot be undone. All events sent to this URL will be rejected.</string>
+    <string name="webhooks_dialog_secret_title">Webhook secret</string>
+    <string name="webhooks_dialog_secret_message">Hermes generated this secret for \"%1$s\". Copy it now, it is shown only once.</string>
     <string name="webhooks_field_name">Name *</string>
     <string name="webhooks_field_description">Description</string>
     <string name="webhooks_field_events">Events</string>

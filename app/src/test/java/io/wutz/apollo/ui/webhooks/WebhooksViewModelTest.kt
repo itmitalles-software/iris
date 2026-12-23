@@ -12,6 +12,7 @@ import io.wutz.apollo.data.model.WebhookSubscription
 import io.wutz.apollo.data.model.WebhooksResponse
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
+import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.remote.mapHttpError
 import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
@@ -114,5 +115,49 @@ class WebhooksViewModelTest {
         assertEquals(UiText.res(R.string.webhooks_msg_name_required), vm.uiState.value.createFormError)
         assertTrue(vm.uiState.value.showCreateDialog)
         coVerify(exactly = 0) { api.createWebhook(any()) }
+    }
+
+    private fun create(
+        typedSecret: String,
+        response: String = """{"name":"ci","url":"https://hooks/ci","secret_set":true,"secret":"generated-once"}""",
+    ): WebhooksViewModel {
+        coEvery { api.createWebhook(any()) } returns
+            Response.success(OkHttpProvider.json.decodeFromString<WebhookSubscription>(response))
+        val vm = createViewModel()
+        vm.showCreateDialog()
+        vm.updateCreateFormName("CI")
+        vm.updateCreateFormSecret(typedSecret)
+        vm.createSubscription()
+        settle()
+        return vm
+    }
+
+    @Test
+    fun `a generated secret is shown until the user closes it, also across a rotation`() {
+        val vm = create(typedSecret = " ")
+
+        assertFalse(vm.uiState.value.showCreateDialog)
+        assertEquals(CreatedWebhookSecret("ci", "generated-once"), vm.uiState.value.createdSecret)
+
+        vm.clearScopeOwnedState()
+        vm.loadWebhooks()
+        settle()
+        assertEquals(CreatedWebhookSecret("ci", "generated-once"), vm.uiState.value.createdSecret)
+
+        vm.dismissCreatedSecret()
+        assertNull(vm.uiState.value.createdSecret)
+    }
+
+    @Test
+    fun `a secret the user typed is not shown again`() {
+        assertNull(create(typedSecret = "my-own").uiState.value.createdSecret)
+    }
+
+    @Test
+    fun `a server that returns no secret shows no dialog`() {
+        val vm = create(typedSecret = "", response = """{"name":"ci","url":"https://hooks/ci"}""")
+
+        assertNull(vm.uiState.value.createdSecret)
+        assertEquals(UiText.res(R.string.webhooks_msg_subscription_created, "CI"), vm.uiState.value.toastMessage)
     }
 }

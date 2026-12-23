@@ -1,6 +1,5 @@
 package io.wutz.apollo.ui.config
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,6 +78,7 @@ import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.common.SearchBar
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.ToastEffect
+import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.common.rememberSyncedTextFieldState
 import kotlinx.serialization.json.Json
@@ -142,6 +142,7 @@ fun ConfigScreen(
                     onSave = viewModel::saveConfig,
                     onYamlTextChange = viewModel::setYamlText,
                     onYamlSave = viewModel::saveYamlConfig,
+                    onYamlRetry = viewModel::loadYaml,
                     onResetCategory = viewModel::resetCategoryToDefaults,
                     modifier = Modifier,
                 )
@@ -162,6 +163,7 @@ private fun ConfigContent(
     onSave: () -> Unit,
     onYamlTextChange: (String) -> Unit,
     onYamlSave: () -> Unit,
+    onYamlRetry: () -> Unit,
     onResetCategory: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -268,11 +270,13 @@ private fun ConfigContent(
         // ── Scrollable content ──
         if (state.yamlMode) {
             YAMLEditor(
-                yamlText = state.yamlText ?: "",
+                yamlText = state.yamlText,
                 onYamlTextChange = onYamlTextChange,
                 isSaving = state.yamlIsSaving,
                 isLoading = state.yamlIsLoading,
+                errorMessage = state.yamlErrorMessage,
                 onSave = onYamlSave,
+                onRetry = onYamlRetry,
             )
         } else {
             FormEditor(
@@ -297,14 +301,24 @@ private fun ConfigContent(
 
 @Composable
 private fun YAMLEditor(
-    yamlText: String,
+    yamlText: String?,
     onYamlTextChange: (String) -> Unit,
     isSaving: Boolean,
     isLoading: Boolean,
+    errorMessage: UiText?,
     onSave: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     if (isLoading) {
         SkeletonListState()
+        return
+    }
+    if (yamlText == null) {
+        // Saving replaces the whole server config, so there is no editor (and no Save) without the loaded text.
+        ErrorState(
+            message = errorMessage?.asString() ?: stringResource(R.string.error_unknown),
+            onRetry = onRetry,
+        )
         return
     }
 
@@ -793,23 +807,21 @@ private fun ConfigFieldCard(
     }
 }
 
-/** Compact header action icon (reset / clear). */
+/** Header action (reset / clear): a small icon in a full-size touch target. */
 @Composable
 private fun CompactIconButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
 ) {
-    Icon(
-        imageVector = icon,
-        contentDescription = contentDescription,
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier =
-            Modifier
-                .padding(start = 4.dp)
-                .size(18.dp)
-                .clickable(onClick = onClick),
-    )
+    IconButton(onClick = onClick) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
 }
 
 /**
