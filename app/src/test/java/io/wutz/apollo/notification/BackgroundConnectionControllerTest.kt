@@ -194,7 +194,7 @@ class BackgroundConnectionControllerTest {
                 appInForeground = false,
                 isDeparting = false,
                 keepConnectedOptIn = true,
-                pendingReply = true,
+                pendingReply = false,
                 isEligibleForConnection = true,
                 status = ConnectionStatus.CONNECTED,
                 isAutoReconnect = true,
@@ -223,7 +223,7 @@ class BackgroundConnectionControllerTest {
                 appInForeground = false,
                 isDeparting = false,
                 keepConnectedOptIn = false,
-                pendingReply = true,
+                pendingReply = false,
                 isEligibleForConnection = true,
                 status = ConnectionStatus.CONNECTED,
                 isAutoReconnect = true,
@@ -488,5 +488,37 @@ class BackgroundConnectionControllerTest {
 
         assertFalse("completion notifications still need the live connection", leaseReleased)
         assertFalse(serviceStopped)
+    }
+
+    @Test
+    fun testOnReplyCompleted_whenAnotherSessionStillOwesAReply_keepsService() {
+        var serviceCompleted = false
+        var notifiedState: BackgroundNotificationState? = null
+        var pendingReply = true
+        val controller =
+            BackgroundConnectionController(
+                snapshotProvider = {
+                    BackgroundConnectionSnapshot(
+                        appInForeground = false,
+                        isDeparting = false,
+                        keepConnectedOptIn = false,
+                        pendingReply = pendingReply,
+                        isEligibleForConnection = true,
+                        status = ConnectionStatus.CONNECTED,
+                        isAutoReconnect = true,
+                        hasActiveNetwork = true,
+                    )
+                },
+                requestServiceComplete = { serviceCompleted = true },
+                onNotificationStateChanged = { state -> notifiedState = state },
+            )
+
+        controller.onReplyCompleted(1L)
+        assertFalse(serviceCompleted)
+        assertEquals(BackgroundNotificationState.WaitingForReplies, notifiedState)
+
+        pendingReply = false
+        controller.onReplyCompleted(1L)
+        assertTrue(serviceCompleted)
     }
 }

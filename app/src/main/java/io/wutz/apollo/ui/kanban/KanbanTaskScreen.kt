@@ -129,7 +129,7 @@ fun KanbanTaskScreen(
     viewModel: KanbanTaskViewModel = viewModel { KanbanTaskViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var selectedTabIndex by remember { mutableIntStateOf(0) }
+    var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
     val tabs =
         listOf(
             stringResource(R.string.kanban_tab_overview),
@@ -262,6 +262,8 @@ fun KanbanTaskScreen(
                             TaskDiscussionTab(
                                 comments = detail.comments,
                                 isRunning = task.status.equals("running", ignoreCase = true),
+                                draft = state.commentDraft,
+                                onDraftChange = viewModel::setCommentDraft,
                                 isSubmitting = state.isSubmittingComment,
                                 onAddComment = { body ->
                                     viewModel.addComment(boardSlug, taskId, body)
@@ -1027,13 +1029,13 @@ private fun TaskOutcomeCard(summary: String) {
 private fun TaskDiscussionTab(
     comments: List<io.wutz.apollo.data.model.KanbanComment>,
     isRunning: Boolean,
+    draft: String,
+    onDraftChange: (String) -> Unit,
     isSubmitting: Boolean,
     onAddComment: (String) -> Unit,
     onNoteAndRequeue: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var newCommentText by remember { mutableStateOf("") }
-
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -1075,8 +1077,8 @@ private fun TaskDiscussionTab(
         Spacer(modifier = Modifier.height(8.dp))
 
         OutlinedTextField(
-            value = newCommentText,
-            onValueChange = { newCommentText = it },
+            value = draft,
+            onValueChange = onDraftChange,
             placeholder = { Text(stringResource(R.string.kanban_write_comment)) },
             modifier = Modifier.fillMaxWidth(),
             maxLines = 4,
@@ -1088,13 +1090,8 @@ private fun TaskDiscussionTab(
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
             if (isRunning) {
                 OutlinedButton(
-                    onClick = {
-                        if (newCommentText.isNotBlank()) {
-                            onNoteAndRequeue(newCommentText.trim())
-                            newCommentText = ""
-                        }
-                    },
-                    enabled = newCommentText.isNotBlank() && !isSubmitting,
+                    onClick = { onNoteAndRequeue(draft.trim()) },
+                    enabled = draft.isNotBlank() && !isSubmitting,
                 ) {
                     Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -1104,13 +1101,8 @@ private fun TaskDiscussionTab(
             }
 
             Button(
-                onClick = {
-                    if (newCommentText.isNotBlank()) {
-                        onAddComment(newCommentText.trim())
-                        newCommentText = ""
-                    }
-                },
-                enabled = newCommentText.isNotBlank() && !isSubmitting,
+                onClick = { onAddComment(draft.trim()) },
+                enabled = draft.isNotBlank() && !isSubmitting,
             ) {
                 if (isSubmitting) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)

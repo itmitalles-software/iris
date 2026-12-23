@@ -14,10 +14,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Response
 import okhttp3.WebSocket
 import org.junit.After
@@ -113,6 +117,27 @@ class WsTransportTest {
                 rpcChannel = rpcChannel,
                 onRawMessage = { rawMessages.add(it) },
             ).also { transportRef = it }
+
+        val socket = mockk<WebSocket>(relaxed = true)
+        val busySessions = mutableSetOf<String>()
+
+        /** Installs an open socket whose gateway answers `session.active_list` with [busySessions]. */
+        fun connected(busySessions: Set<String> = emptySet()): Fixture {
+            this.busySessions += busySessions
+            every { socket.send(any<String>()) } answers {
+                val frame = Json.parseToJsonElement(firstArg<String>()).jsonObject
+                if (frame["method"]?.jsonPrimitive?.content == WsMethods.SESSION_ACTIVE_LIST) {
+                    val sessions = this@Fixture.busySessions.map { mapOf("id" to it, "status" to "working") }
+                    val id = frame.getValue("id").jsonPrimitive.content
+                    rpcChannel.resolvePending(id, mapOf("sessions" to sessions), null)
+                }
+                true
+            }
+            transport.connectedForTest.set(true)
+            transport.webSocketForTest = socket
+            transport.setConnectionStatusForTest(ConnectionStatus.CONNECTED)
+            return this
+        }
     }
 
     @Before
@@ -527,5 +552,119 @@ class WsTransportTest {
 
             assertEquals(ConnectionStatus.AUTH_EXPIRED, fixture.transport.connectionStatus.value)
             assertNull(fixture.transport.reconnectJobForTest)
+        }
+
+    @Test
+    fun completionOfOneSessionKeepsTheSocketForTheOthers() =
+        runTest {
+            val fixture = Fixture(this, testJson).connected()
+            fixture.transport.sendMessage("s1", "first")
+            fixture.transport.sendMessage("s2", "second")
+            fixture.transport.setAppForeground(false)
+
+            fixture.transport.observeEvent(WsEvent.MessageComplete(text = "done", sessionId = "s1"))
+            assertTrue(fixture.transport.pendingReply)
+            assertTrue(fixture.transport.isConnected)
+
+            fixture.transport.observeEvent(WsEvent.MessageComplete(text = "done", sessionId = "s2"))
+            assertFalse(fixture.transport.pendingReply)
+            assertFalse(fixture.transport.isConnected)
+        }
+
+    @Test
+    fun rejectedPromptSettlesOnlyItsOwnSession() =
+        runTest {
+            val fixture = Fixture(this, testJson).connected()
+            val rejected = fixture.transport.sendMessage("s1", "first")
+            fixture.transport.sendMessage("s2", "second")
+            fixture.transport.setAppForeground(false)
+
+            fixture.transport.onRpcError(rejected)
+            assertTrue(fixture.transport.isConnected)
+
+            // A rejected follow-up does not end the turn that is already running.
+            fixture.transport.observeEvent(WsEvent.MessageStart(sessionId = "s2"))
+            fixture.transport.onRpcError(fixture.transport.sendMessage("s2", "too early"))
+            assertTrue(fixture.transport.pendingReply)
+
+            fixture.transport.observeEvent(WsEvent.MessageComplete(text = "done", sessionId = "s2"))
+            assertFalse(fixture.transport.isConnected)
+        }
+
+    @Test
+    fun completionWithoutSessionIdSettlesEveryTurn() =
+        runTest {
+            val fixture = Fixture(this, testJson).connected()
+            fixture.transport.sendMessage("s1", "first")
+            fixture.transport.observeEvent(WsEvent.MessageToken(token = "a", sessionId = null))
+
+            fixture.transport.observeEvent(WsEvent.MessageComplete(text = "done", sessionId = null))
+            assertFalse(fixture.transport.pendingReply)
+        }
+
+    @Test
+    fun completionFromATruncatedReplaySettlesItsTurn() =
+        runTest {
+            val fixture = Fixture(this, testJson).connected()
+            fixture.transport.sendMessage("s1", "first")
+            fixture.transport.observeEvent(WsEvent.TranscriptResyncRequired("s1"))
+            assertTrue(fixture.transport.pendingReply)
+
+            val completion = WsEvent.MessageComplete(text = "done", sessionId = "s1")
+            fixture.transport.observeEvent(WsEvent.TranscriptResyncRequired("s1", completion))
+            assertFalse(fixture.transport.pendingReply)
+        }
+
+    @Test
+    fun turnThatEndedWithoutCompletionIsDroppedAfterAskingTheGateway() =
+        runTest {
+            val fixture = Fixture(this, testJson).connected(busySessions = setOf("s2"))
+            val dropped = mutableListOf<Unit>()
+            backgroundScope.launch { fixture.transport.pendingTurnsDropped.collect { dropped += it } }
+            runCurrent()
+            for (sid in listOf("s1", "s2")) {
+                fixture.transport.onRpcResult(fixture.transport.sendMessage(sid, "hello"))
+            }
+            fixture.transport.setAppForeground(false)
+
+            // The gateway refused s1 before it started; s2 works on a long tool call without any event.
+            fixture.transport.observeEvent(WsEvent.GatewayError("agent failed", sessionId = "s1"))
+            advanceTimeBy(20_000)
+            assertEquals(1, dropped.size)
+            assertTrue("s2 is still busy", fixture.transport.pendingReply)
+            assertTrue(fixture.transport.isConnected)
+
+            // Its completion gets lost as well: the periodic check settles it.
+            fixture.busySessions.clear()
+            advanceTimeBy(6 * 60_000)
+            assertFalse(fixture.transport.pendingReply)
+            assertFalse(fixture.transport.isConnected)
+        }
+
+    @Test
+    fun reconnectDropsTurnsTheGatewayNoLongerRuns() =
+        runTest {
+            val fixture = Fixture(this, testJson).connected()
+            // Never answered: the prompt was lost together with the old socket.
+            fixture.transport.sendMessage("s1", "hello")
+
+            fixture.transport.createListenerForTest(fixture.transport.connectionGenerationForTest.get()).onOpen(
+                fixture.socket,
+                mockk(relaxed = true),
+            )
+            assertTrue(fixture.transport.pendingReply)
+            advanceTimeBy(20_000)
+            assertFalse(fixture.transport.pendingReply)
+            fixture.transport.disconnect(clearPendingMessages = true)
+        }
+
+    @Test
+    fun disconnectClearingMessagesForgetsPendingTurns() =
+        runTest {
+            val fixture = Fixture(this, testJson).connected()
+            fixture.transport.sendMessage("s1", "hello")
+
+            fixture.transport.disconnect(clearPendingMessages = true)
+            assertFalse(fixture.transport.pendingReply)
         }
 }

@@ -38,7 +38,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,30 +55,32 @@ import io.wutz.apollo.data.model.McpServerConfigInput
 import io.wutz.apollo.data.model.ModelProvider
 import io.wutz.apollo.ui.profiles.ProfilesUiState
 import io.wutz.apollo.ui.profiles.ProfilesViewModel
+import io.wutz.apollo.util.SharedJson
 
 @Composable
 fun ProfileBuilderView(
     state: ProfilesUiState,
     viewModel: ProfilesViewModel,
-    onCancel: () -> Unit,
+    step: Int,
+    onStepChange: (Int) -> Unit,
+    onClose: () -> Unit,
 ) {
-    var step by remember { mutableStateOf(1) }
-
+    // Everything entered survives Activity recreation (rotation, dark mode, language).
     // Step 1: Identity
-    var name by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
 
     // Step 2: Model Config
-    var selectedProvider by remember { mutableStateOf("") }
-    var selectedModel by remember { mutableStateOf("") }
+    var selectedProvider by rememberSaveable { mutableStateOf("") }
+    var selectedModel by rememberSaveable { mutableStateOf("") }
 
     // Step 3: Skills
-    var useDefaultSkills by remember { mutableStateOf(true) }
-    var selectedSkills by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var addedHubSkills by remember { mutableStateOf<List<String>>(emptyList()) }
+    var useDefaultSkills by rememberSaveable { mutableStateOf(true) }
+    var selectedSkills by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(emptySet()) }
+    var addedHubSkills by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
 
     // Step 4: MCP Servers
-    var mcpServers by remember { mutableStateOf<List<McpServerConfigInput>>(emptyList()) }
+    var mcpServers by rememberSaveable(stateSaver = McpServersSaver) { mutableStateOf(emptyList()) }
 
     val nameError = if (name.isNotBlank()) validateProfileName(name) else null
 
@@ -218,18 +222,18 @@ fun ProfileBuilderView(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             if (step > 1) {
-                OutlinedButton(onClick = { step-- }) {
+                OutlinedButton(onClick = { onStepChange(step - 1) }) {
                     Text(stringResource(R.string.profiles_builder_action_back))
                 }
             } else {
-                OutlinedButton(onClick = onCancel) {
+                OutlinedButton(onClick = onClose) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
 
             if (step < 5) {
                 Button(
-                    onClick = { step++ },
+                    onClick = { onStepChange(step + 1) },
                     enabled =
                         when (step) {
                             1 -> name.isNotBlank() && nameError == null
@@ -242,16 +246,16 @@ fun ProfileBuilderView(
                 Button(
                     onClick = {
                         val req =
-                            CreateProfileRequest(
+                            buildCreateProfileRequest(
                                 name = name,
-                                description = description.ifBlank { null },
-                                provider = selectedProvider.ifBlank { null },
-                                model = selectedModel.ifBlank { null },
-                                mcp_servers = mcpServers.ifEmpty { null },
-                                keep_skills = if (useDefaultSkills) null else false,
-                                hub_skills = addedHubSkills.ifEmpty { null },
+                                description = description,
+                                provider = selectedProvider,
+                                model = selectedModel,
+                                selectedSkills = selectedSkills.takeUnless { useDefaultSkills },
+                                hubSkills = addedHubSkills,
+                                mcpServers = mcpServers,
                             )
-                        viewModel.createProfile(req, onSuccess = onCancel)
+                        viewModel.createProfile(req)
                     },
                     enabled = !state.isLoading,
                 ) {
@@ -269,6 +273,39 @@ fun ProfileBuilderView(
         }
     }
 }
+
+private val StringSetSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
+
+/** [McpServerConfigInput] is no Bundle type, so the list is saved as JSON. */
+internal val McpServersSaver: Saver<List<McpServerConfigInput>, String> =
+    Saver(
+        save = { SharedJson.ignoreUnknownKeys.encodeToString(it) },
+        restore = { SharedJson.ignoreUnknownKeys.decodeFromString<List<McpServerConfigInput>>(it) },
+    )
+
+/**
+ * The request for the wizard's input. [selectedSkills] is null for the default skills. The server reads an empty
+ * `keep_skills` list as "keep all", so choosing no skill at all is sent as `no_skills`.
+ */
+internal fun buildCreateProfileRequest(
+    name: String,
+    description: String,
+    provider: String,
+    model: String,
+    selectedSkills: Set<String>?,
+    hubSkills: List<String>,
+    mcpServers: List<McpServerConfigInput>,
+): CreateProfileRequest =
+    CreateProfileRequest(
+        name = name,
+        description = description.ifBlank { null },
+        provider = provider.ifBlank { null },
+        model = model.ifBlank { null },
+        mcp_servers = mcpServers.ifEmpty { null },
+        keep_skills = selectedSkills?.sorted()?.ifEmpty { null },
+        no_skills = if (selectedSkills?.isEmpty() == true) true else null,
+        hub_skills = hubSkills.ifEmpty { null },
+    )
 
 /** Returns the error message resource for an invalid profile name, or null when it is valid. */
 @StringRes
@@ -415,7 +452,7 @@ private fun McpStep(
     mcpServers: List<McpServerConfigInput>,
     onMcpServersChange: (List<McpServerConfigInput>) -> Unit,
 ) {
-    var showAddDialog by remember { mutableStateOf(false) }
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -478,7 +515,7 @@ private fun McpStep(
                                 )
                                 if (server.transport == "sse") {
                                     Text(
-                                        text = "URL：${server.url}",
+                                        text = stringResource(R.string.profile_url, server.url.orEmpty()),
                                         style = MaterialTheme.typography.labelSmall,
                                     )
                                 } else {
@@ -520,11 +557,11 @@ private fun AddMcpDialog(
     onDismiss: () -> Unit,
     onAdd: (McpServerConfigInput) -> Unit,
 ) {
-    var name by remember { mutableStateOf("") }
-    var transport by remember { mutableStateOf("sse") }
-    var url by remember { mutableStateOf("") }
-    var command by remember { mutableStateOf("") }
-    var argsInput by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var transport by rememberSaveable { mutableStateOf("sse") }
+    var url by rememberSaveable { mutableStateOf("") }
+    var command by rememberSaveable { mutableStateOf("") }
+    var argsInput by rememberSaveable { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,

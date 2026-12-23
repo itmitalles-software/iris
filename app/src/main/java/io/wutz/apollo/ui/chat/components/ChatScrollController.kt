@@ -6,7 +6,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CoroutineScope
@@ -44,9 +45,10 @@ import kotlinx.coroutines.yield
 class ChatScrollController(
     private val listState: LazyListState,
     internal val scope: CoroutineScope,
+    initiallyFollowing: Boolean = true,
 ) {
     /** True while the reader is pinned at (or within tolerance of) the bottom. */
-    var isFollowingBottom by mutableStateOf(true)
+    var isFollowingBottom by mutableStateOf(initiallyFollowing)
         private set
 
     /**
@@ -55,6 +57,9 @@ class ChatScrollController(
      */
     var pendingCount by mutableStateOf(0)
         private set
+
+    /** A controller restored while paused first sees messages the reader already had, not unread ones. */
+    private var awaitingRestoredTail = !initiallyFollowing
 
     private var lastTailKey: Any? = null
     private var lastMessageCount: Int = 0
@@ -92,8 +97,10 @@ class ChatScrollController(
         }
     }
 
-    /** An upward user gesture takes ownership from auto-follow immediately. */
-    fun onUserScrollUp() = pauseFollowing()
+    /** An upward user gesture takes ownership from auto-follow, unless there is nothing above to read. */
+    fun onUserScrollUp() {
+        if (listState.canScrollBackward) pauseFollowing()
+    }
 
     /**
      * Call on every tail-content change (new message, streaming token, thinking
@@ -114,7 +121,8 @@ class ChatScrollController(
             lastMessageCount = messageCount
             return
         }
-        val newMessages = (messageCount - lastMessageCount).coerceAtLeast(0)
+        val newMessages = if (awaitingRestoredTail) 0 else (messageCount - lastMessageCount).coerceAtLeast(0)
+        awaitingRestoredTail = false
         lastMessageCount = messageCount
         lastTailKey = tailKey
         if (isFollowingBottom) {
@@ -280,4 +288,14 @@ suspend fun LazyListState.scrollToBottom(animated: Boolean) {
 fun rememberChatScrollController(
     listState: LazyListState,
     scope: CoroutineScope,
-): ChatScrollController = remember(listState, scope) { ChatScrollController(listState, scope) }
+): ChatScrollController =
+    // Saved next to the list position, so rotating while reading older messages does not jump down.
+    rememberSaveable(
+        listState,
+        scope,
+        saver =
+            Saver(
+                save = { it.isFollowingBottom },
+                restore = { following -> ChatScrollController(listState, scope, following) },
+            ),
+    ) { ChatScrollController(listState, scope) }

@@ -22,6 +22,8 @@
     <string name="chat_secret_body">The agent needs a secret value (token or password) to continue. It will not be shown.</string>
     <string name="chat_secret_value">Secret</string>
     <string name="chat_search_placeholder">Search messages\u2026</string>
+    <string name="chat_search_older">Search older messages</string>
+    <string name="chat_search_older_running">Searching older messages…</string>
     <string name="chat_clear_search_desc">Clear</string>
     <string name="chat_prev_match_desc">Previous match</string>
     <string name="chat_next_match_desc">Next match</string>
@@ -1035,6 +1037,8 @@
     <string name="webhooks_dialog_create_title">Create Subscription</string>
     <string name="webhooks_dialog_delete_title">Delete Subscription</string>
     <string name="webhooks_dialog_delete_message">Are you sure you want to delete \"%1$s\"? This action cannot be undone. All events sent to this URL will be rejected.</string>
+    <string name="webhooks_dialog_secret_title">Webhook secret</string>
+    <string name="webhooks_dialog_secret_message">Hermes generated this secret for \"%1$s\". Copy it now, it is shown only once.</string>
     <string name="webhooks_field_name">Name *</string>
     <string name="webhooks_field_description">Description</string>
     <string name="webhooks_field_events">Events</string>
@@ -1694,6 +1698,7 @@
     <string name="profile_command">Command: %1$s</string>
     <string name="profile_remove_server">Remove Server</string>
     <string name="profile_transport">Transport: %1$s</string>
+    <string name="profile_url">URL: %1$s</string>
     <string name="profiles_create">Create Profile</string>
     <string name="profiles_more_options">More options</string>
     <string name="providers_via">via %1$s</string>
@@ -3055,6 +3060,8 @@
     <string name="chat_msg_voice_note_failed">Voice note transcription failed: %1$s</string>
     <string name="chat_msg_voice_note_offline">Voice note not sent — not connected</string>
     <string name="chat_msg_voice_note_unsent">Voice note not sent — transcript kept in the input field</string>
+    <string name="chat_msg_first_prompt_unsent">Your first message was not sent because the connection dropped. It is back in the input field.</string>
+    <string name="chat_msg_answer_unsent">Not sent: no connection. Please answer again once Iris is connected.</string>
     <!-- Sessions -->
     <string name="sessions_msg_load_failed">Failed to load sessions: %1$s</string>
     <string name="sessions_msg_load_more_failed_reason">Failed to load more: %1$s</string>
@@ -3180,6 +3187,9 @@
     <string name="profiles_msg_create_failed">Failed to create profile: %1$s</string>
     <!-- App update -->
     <string name="update_msg_network_error">Network error — check your connection</string>
+    <string name="update_msg_rate_limited">Too many requests to GitHub — try again later</string>
+    <string name="update_msg_github_error">GitHub reported an error (%1$d) — try again later</string>
+    <string name="update_msg_unreadable_response">Couldn\'t read GitHub\'s response — try again later</string>
     <string name="update_msg_check_failed">Couldn\'t check for updates</string>
     <string name="update_msg_no_release">No release found yet</string>
     <string name="update_msg_no_apk">Release has no APK asset</string>

@@ -54,6 +54,7 @@ class ChatPromptProtocolTest {
                 respondToServerRequest = { id, result ->
                     responseId = id
                     response = result
+                    true
                 },
             )
 
@@ -141,6 +142,7 @@ class ChatPromptProtocolTest {
                 respondToServerRequest = { id, result ->
                     responseId = id
                     response = result
+                    true
                 },
             )
 
@@ -186,7 +188,7 @@ class ChatPromptProtocolTest {
                 uiState = uiState,
                 wsSend = { _, _, _ -> error("new prompt must not use legacy response") },
                 trackRequest = { _, _ -> },
-                respondToServerRequest = { id, result -> responses += id to result },
+                respondToServerRequest = { id, result -> responses.add(id to result) },
             )
 
         delegate.handleSecretRequest(WsEvent.SecretRequest(null, "session-1", serverRequestId = "srq-secret"))

@@ -96,8 +96,13 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
-            .setContentIntent(ChatNotificationService.buildContentIntent(context, sessionId))
-            .addExtras(
+            .setContentIntent(
+                ChatNotificationService.buildContentIntent(
+                    context,
+                    sessionId,
+                    ReplyNotificationTracker.replyTag(sessionId),
+                ),
+            ).addExtras(
                 android.os.Bundle().apply {
                     putString(ReplyNotificationTracker.EXTRA_NOTIF_KIND, ReplyNotificationTracker.KIND_ACTION)
                 },
@@ -112,6 +117,7 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
             ReplyNotificationTracker.postActionNotification(
                 context,
                 buildUnlockRequiredNotification(context, sessionId),
+                sessionId,
             )
         } catch (e: Exception) {
             android.util.Log.e("NotificationReply", "Failed to post unlock-required notification", e)
@@ -145,8 +151,13 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
-                .setContentIntent(ChatNotificationService.buildContentIntent(context, sessionId))
-                .addExtras(
+                .setContentIntent(
+                    ChatNotificationService.buildContentIntent(
+                        context,
+                        sessionId,
+                        ReplyNotificationTracker.replyTag(sessionId),
+                    ),
+                ).addExtras(
                     android.os.Bundle().apply {
                         putString(ReplyNotificationTracker.EXTRA_NOTIF_KIND, ReplyNotificationTracker.KIND_ACTION)
                     },
@@ -161,11 +172,13 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
         context: Context,
         replyText: String?,
         sessionId: String?,
+        retrySessionId: String? = sessionId,
     ) {
         try {
             ReplyNotificationTracker.postActionNotification(
                 context,
-                buildReplyFailedNotification(context, replyText, sessionId),
+                buildReplyFailedNotification(context, replyText, retrySessionId),
+                sessionId,
             )
         } catch (e: Exception) {
             android.util.Log.e("NotificationReply", "Failed to post reply failure notification", e)
@@ -209,7 +222,7 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
                                 "Ignoring reply for unknown session: $sessionId",
                             )
                             // No retry action: replying to a deleted session would fail again.
-                            postReplyFailed(context, replyText, sessionId = null)
+                            postReplyFailed(context, replyText, sessionId, retrySessionId = null)
                             return@withContext
                         }
 
@@ -248,7 +261,7 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
                         dao.upsert(entity)
 
                         val repliedNotification = buildReplyNotification(context)
-                        ReplyNotificationTracker.postRepliedNotification(context, repliedNotification)
+                        ReplyNotificationTracker.postRepliedNotification(context, repliedNotification, sessionId)
 
                         // The follow-up turn is now pending — keep the
                         // foreground service alive if it retired after the
@@ -264,7 +277,11 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
                 android.util.Log.e("NotificationReply", "Failed to process reply", e)
                 if (submitted) {
                     runCatching {
-                        ReplyNotificationTracker.postRepliedNotification(context, buildReplyNotification(context))
+                        ReplyNotificationTracker.postRepliedNotification(
+                            context,
+                            buildReplyNotification(context),
+                            sessionId,
+                        )
                     }
                 } else {
                     postReplyFailed(context, replyText, sessionId)

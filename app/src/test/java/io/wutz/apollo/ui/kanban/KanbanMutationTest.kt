@@ -824,4 +824,29 @@ class KanbanMutationTest {
             )
             assertFalse(vm.uiState.value.isCreatingTask)
         }
+
+    @Test
+    fun testCreateTaskReportsCreationOnlyOnSuccess() =
+        runTest(testDispatcher) {
+            coEvery { mockRepository.getBoard("dev") } returns
+                NetworkResult.Success(KanbanBoardResponse(columns = listOf(KanbanColumn("todo", emptyList()))))
+            coEvery { mockRepository.createTask("dev", any()) } returns
+                NetworkResult.Failure(NetworkError.Http(400, "Validation failed"))
+            val vm = createViewModel()
+            vm.selectBoard(KanbanBoard(id = "dev", name = "Dev"))
+            testDispatcher.scheduler.advanceUntilIdle()
+            var created = 0
+
+            vm.createTask(CreateTaskBody(title = "Task"), "todo") { created++ }
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(0, created)
+
+            coEvery { mockRepository.createTask("dev", any()) } returns
+                NetworkResult.Success(
+                    CreateTaskResponse(task = KanbanTask(id = "t_1", title = "Task", status = "todo")),
+                )
+            vm.createTask(CreateTaskBody(title = "Task"), "todo") { created++ }
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(1, created)
+        }
 }

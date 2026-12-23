@@ -38,9 +38,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -49,6 +52,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
@@ -66,9 +70,12 @@ import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import io.wutz.apollo.ui.common.listContentPadding
 import io.wutz.apollo.ui.common.listItemSpacing
 import io.wutz.apollo.ui.common.toDetailRows
+import io.wutz.apollo.ui.keys.sensitivePlainClip
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,7 +100,7 @@ fun WebhooksScreen(
         }
 
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
         viewModel.loadWebhooks()
     }
 
@@ -235,6 +242,11 @@ fun WebhooksScreen(
                 }
             },
         )
+    }
+
+    // ── Generated secret, returned by the server only once ──
+    state.createdSecret?.let { created ->
+        CreatedSecretDialog(created = created, onDismiss = viewModel::dismissCreatedSecret)
     }
 
     HermesScaffold(
@@ -401,6 +413,50 @@ fun WebhooksScreen(
             onDismiss = { showDetail = null },
         )
     }
+}
+
+/** Closes only through its button: a stray tap outside would lose the secret for good. */
+@Composable
+private fun CreatedSecretDialog(
+    created: CreatedWebhookSecret,
+    onDismiss: () -> Unit,
+) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var copied by remember(created) { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        title = { Text(stringResource(R.string.webhooks_dialog_secret_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.webhooks_dialog_secret_message, created.webhookName))
+                Text(
+                    text = created.secret,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) { Text(stringResource(R.string.action_done)) }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    scope.launch {
+                        clipboard.setClipEntry(ClipEntry(sensitivePlainClip(created.secret)))
+                        copied = true
+                    }
+                },
+            ) {
+                Text(
+                    stringResource(if (copied) R.string.profiles_action_copied else R.string.profiles_action_copy),
+                )
+            }
+        },
+    )
 }
 
 @Composable

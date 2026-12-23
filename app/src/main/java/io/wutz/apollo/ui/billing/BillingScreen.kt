@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.SubscriptionCurrent
 import io.wutz.apollo.data.model.SubscriptionStateResponse
 import io.wutz.apollo.ui.common.ErrorState
@@ -49,12 +50,9 @@ fun BillingScreen(
     viewModel: BillingViewModel = viewModel { BillingViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) {
-        if (state.subscription == null && state.usage == null && !state.featureUnavailable) {
-            viewModel.load()
-        }
-    }
+    LaunchedEffect(dataScope) { viewModel.loadForCurrentScope() }
 
     HermesScaffold(
         title = { Text(stringResource(R.string.screen_billing)) },

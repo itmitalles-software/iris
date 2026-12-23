@@ -86,7 +86,8 @@ class BackgroundConnectionController(
     }
 
     fun onReplyCompleted(generation: Long) {
-        val snapshot = snapshotProvider(false).copy(pendingReply = false)
+        // Another session may still owe a reply; the finished one no longer counts as pending here.
+        val snapshot = snapshotProvider(false)
         val decision = BackgroundConnectionPolicy.evaluate(snapshot)
 
         if (decision.shouldHoldService) {

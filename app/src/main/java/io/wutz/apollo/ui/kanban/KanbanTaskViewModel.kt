@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
+import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.model.DecomposeTaskResponse
 import io.wutz.apollo.data.model.KanbanHomeChannel
 import io.wutz.apollo.data.model.KanbanProfile
@@ -23,6 +24,7 @@ import io.wutz.apollo.data.repository.KanbanRepositoryImpl
 import io.wutz.apollo.data.ws.KanbanEventsClient
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.toUiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -47,6 +49,8 @@ data class KanbanTaskUiState(
     val isDeleting: Boolean = false,
     val errorMessage: UiText? = null,
     val toastMessage: UiText? = null,
+    /** Unsent comment of the open task; cleared once the server stored it. */
+    val commentDraft: String = "",
     val isSubmittingComment: Boolean = false,
     val isSavingDescription: Boolean = false,
     val isReclaiming: Boolean = false,
@@ -84,6 +88,7 @@ class KanbanTaskViewModel(
     private var eventsBoard: String? = null
     private var activeTaskId: String? = null
     private var activeBoard: String? = null
+    private var activeScope: DataScope? = null
     private var currentLoadGen: Int = 0
     private var reloadJob: Job? = null
     private var logPollJob: Job? = null
@@ -113,6 +118,7 @@ class KanbanTaskViewModel(
         eventsBoard = null
     }
 
+    /** Loads a task. Reloading the open task keeps its content on screen, so drafts and scroll positions survive. */
     fun loadTask(
         board: String,
         taskId: String,
@@ -121,29 +127,27 @@ class KanbanTaskViewModel(
         reloadJob?.cancel()
         stopLogPolling()
         detailPollJob?.cancel()
-        if (activeBoard != board || activeTaskId != taskId) {
+        val scope = currentDataScopeOrNull()
+        if (activeBoard != board || activeTaskId != taskId || activeScope != scope) {
             _uiState.update {
                 it.copy(
                     runStateType = null,
                     runStateName = null,
                     selectedRun = null,
                     runInspection = null,
+                    detail = null,
+                    workerLog = null,
+                    estimate = null,
+                    homeChannels = emptyList(),
+                    homeChannelBusy = emptySet(),
+                    commentDraft = "",
                 )
             }
         }
         activeTaskId = taskId
         activeBoard = board
-        _uiState.update {
-            it.copy(
-                isLoading = true,
-                detail = null,
-                workerLog = null,
-                estimate = null,
-                errorMessage = null,
-                homeChannels = emptyList(),
-                homeChannelBusy = emptySet(),
-            )
-        }
+        activeScope = scope
+        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         loadProfiles()
         loadModelOptions()
         loadHomeChannels(board, taskId)
@@ -180,11 +184,19 @@ class KanbanTaskViewModel(
                 is NetworkResult.Failure -> {
                     if (gen != currentLoadGen) return@launch
                     stopLogPolling()
+                    val reason = result.error.toUiText()
                     _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = UiText.res(R.string.kanban_msg_load_task_failed, result.error.toUiText()),
-                        )
+                        if (it.detail == null) {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = UiText.res(R.string.kanban_msg_load_task_failed, reason),
+                            )
+                        } else {
+                            it.copy(
+                                isLoading = false,
+                                toastMessage = UiText.failure(R.string.kanban_msg_load_task_failed, reason),
+                            )
+                        }
                     }
                 }
             }
@@ -517,6 +529,16 @@ class KanbanTaskViewModel(
         }
     }
 
+    fun setCommentDraft(text: String) {
+        _uiState.update { it.copy(commentDraft = text) }
+    }
+
+    /** The draft without the comment just stored for [taskId]; another task's draft stays. */
+    private fun KanbanTaskUiState.draftAfterComment(
+        board: String,
+        taskId: String,
+    ): String = if (activeBoard == board && activeTaskId == taskId) "" else commentDraft
+
     fun addComment(
         board: String,
         taskId: String,
@@ -530,6 +552,7 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isSubmittingComment = false,
+                            commentDraft = it.draftAfterComment(board, taskId),
                             toastMessage = UiText.res(R.string.kanban_msg_comment_added),
                         )
                     }
@@ -574,6 +597,8 @@ class KanbanTaskViewModel(
                 }
                 return@launch
             }
+            // The note is stored now, so a failed requeue must not offer it for sending again.
+            _uiState.update { it.copy(commentDraft = it.draftAfterComment(board, taskId)) }
 
             val reclaimRes = repository.reclaimTask(taskId = taskId, board = board, reason = "Requeued with note")
             when (reclaimRes) {

@@ -13,10 +13,13 @@ import io.mockk.unmockkAll
 import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.ManagedFileActionResponse
+import io.wutz.apollo.data.model.ManagedFileEntry
+import io.wutz.apollo.data.model.ManagedFilesListResponse
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
@@ -179,5 +182,112 @@ class FilesViewModelTest {
             assertEquals(UiText.res(R.string.files_msg_folder_name_slash), vm.uiState.value.toastMessage)
         }
         coVerify(exactly = 0) { mockApi.createManagedDirectory(any()) }
+    }
+
+    // ── Folder navigation ──
+
+    private fun folder(
+        path: String,
+        parent: String?,
+        vararg names: String,
+    ): Response<ManagedFilesListResponse> =
+        Response.success(
+            ManagedFilesListResponse(
+                path = path,
+                parent = parent,
+                entries = names.map { ManagedFileEntry(name = it, path = "$path/$it", isDirectory = true) },
+            ),
+        )
+
+    /** The root `/srv/data` with the folders `a` and `b`; `a` contains `deep`. */
+    private fun openRoot(): FilesViewModel {
+        coEvery { mockApi.listManagedFiles(null) } returns folder("/srv/data", "/srv", "a", "b")
+        coEvery { mockApi.listManagedFiles("/srv/data") } returns folder("/srv/data", "/srv", "a", "b")
+        coEvery { mockApi.listManagedFiles("/srv/data/a") } returns folder("/srv/data/a", "/srv/data", "deep")
+        coEvery { mockApi.listManagedFiles("/srv/data/b") } returns folder("/srv/data/b", "/srv/data", "other")
+        coEvery { mockApi.listManagedFiles("/srv") } returns folder("/srv", "/", "data", "database")
+        val vm = FilesViewModel(ioDispatcher = testDispatcher)
+        vm.loadCurrent()
+        settle()
+        return vm
+    }
+
+    @Test
+    fun `a folder that cannot be opened reports the error and keeps the current folder`() {
+        val vm = openRoot()
+        coEvery { mockApi.listManagedFiles("/srv/data/a") } returns
+            Response.error(403, """{"detail":"Directory is not readable"}""".toResponseBody(null))
+
+        val rootEntries = vm.uiState.value.entries
+        vm.navigateTo(rootEntries.first())
+        settle()
+
+        assertEquals("/srv/data", vm.uiState.value.currentPath)
+        assertEquals(2, vm.uiState.value.entries.size)
+        assertFalse(vm.uiState.value.isLoading)
+        assertNull(vm.uiState.value.errorMessage)
+        assertEquals(
+            UiText.failure(R.string.files_msg_list_failed, UiText.raw("Directory is not readable")),
+            vm.uiState.value.toastMessage,
+        )
+    }
+
+    @Test
+    fun `a slow older load does not replace the folder opened last`() {
+        val vm = openRoot()
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockApi.listManagedFiles("/srv/data/a") } coAnswers {
+            gate.await()
+            folder("/srv/data/a", "/srv/data", "deep")
+        }
+
+        vm.load("/srv/data/a")
+        settle()
+        vm.load("/srv/data/b")
+        settle()
+        gate.complete(Unit)
+        settle()
+
+        assertEquals("/srv/data/b", vm.uiState.value.currentPath)
+        assertFalse(vm.uiState.value.isLoading)
+    }
+
+    @Test
+    fun `back goes up only below the root the user started in`() {
+        val vm = openRoot()
+        assertFalse(vm.uiState.value.isBelowRoot)
+
+        vm.load("/srv/data/a")
+        settle()
+        assertTrue(vm.uiState.value.isBelowRoot)
+        vm.navigateUp()
+        settle()
+        assertEquals("/srv/data", vm.uiState.value.currentPath)
+        assertFalse(vm.uiState.value.isBelowRoot)
+
+        // Above the root, or beside it with the same name prefix, Back leaves the screen.
+        vm.load("/srv")
+        settle()
+        assertFalse(vm.uiState.value.isBelowRoot)
+        coEvery { mockApi.listManagedFiles("/srv/database") } returns folder("/srv/database", "/srv")
+        vm.load("/srv/database")
+        settle()
+        assertFalse(vm.uiState.value.isBelowRoot)
+    }
+
+    @Test
+    fun `returning to the screen reloads the open folder`() {
+        val vm = openRoot()
+        vm.load("/srv/data/a")
+        settle()
+
+        vm.loadCurrent()
+        settle()
+
+        assertEquals("/srv/data/a", vm.uiState.value.currentPath)
+        vm.clearScopeOwnedState()
+        vm.loadCurrent()
+        settle()
+        assertEquals("/srv/data", vm.uiState.value.currentPath)
     }
 }

@@ -3,7 +3,6 @@ package io.wutz.apollo.ui.skills.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
@@ -33,6 +32,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.LoadingState
 import io.wutz.apollo.ui.common.NavIcon
+import io.wutz.apollo.ui.common.rememberEditorTextFieldState
 
 @Composable
 internal fun SkillEditorDialog(
@@ -45,17 +45,8 @@ internal fun SkillEditorDialog(
     onDismiss: () -> Unit,
     onClearSaveSuccess: () -> Unit,
 ) {
-    val textFieldState = rememberTextFieldState(initialContent.orEmpty())
+    val textFieldState = rememberEditorTextFieldState(initialContent.orEmpty())
     var showDiscardConfirm by remember { mutableStateOf(false) }
-
-    LaunchedEffect(initialContent) {
-        val newContent = initialContent.orEmpty()
-        if (textFieldState.text.toString() != newContent) {
-            textFieldState.edit {
-                replace(0, length, newContent)
-            }
-        }
-    }
 
     val hasChanges =
         remember(initialContent, textFieldState.text) {

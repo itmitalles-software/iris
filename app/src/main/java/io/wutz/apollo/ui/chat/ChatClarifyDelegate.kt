@@ -1,8 +1,10 @@
 package io.wutz.apollo.ui.chat
 
+import io.wutz.apollo.R
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.data.ws.WsMethods
+import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,7 +36,8 @@ class ChatClarifyDelegate(
     private val persistMessage: suspend (ChatMessage, String) -> Unit,
     private val wsClient: HermesWsConnection = HermesWsClient,
     private val trackRequest: (String, String) -> Unit = { _, _ -> },
-    private val respondToServerRequest: ((String, JsonElement) -> Unit)? = null,
+    /** Returns false when the answer could not be handed to the socket. */
+    private val respondToServerRequest: ((String, JsonElement) -> Boolean)? = null,
     /** Gateway runtime session (differs from the stored id after session.resume). */
     private val runtimeSessionId: () -> String? = { null },
 ) {
@@ -101,10 +104,6 @@ class ChatClarifyDelegate(
         }
 
         scope.launch(ioDispatcher) {
-            persistMessage(userMessage, sessionId)
-        }
-
-        scope.launch(ioDispatcher) {
             if (serverRequestId != null && respondToServerRequest != null) {
                 val finalAnswers =
                     buildMap {
@@ -130,9 +129,23 @@ class ChatClarifyDelegate(
                             put("answer", answers.values.firstOrNull()?.trim() ?: singleFallbackAnswer.orEmpty())
                         }
                     }
-                respondToServerRequest.invoke(serverRequestId, result)
+                if (respondToServerRequest.invoke(serverRequestId, result)) {
+                    persistMessage(userMessage, sessionId)
+                } else {
+                    // The agent is still waiting: take the answer back and show the question again.
+                    uiState.update { state ->
+                        state.copy(
+                            messages = state.messages.filterNot { it.id == userMessage.id },
+                            clarifyRequest =
+                                state.clarifyRequest ?: clarify.takeIf { state.currentSessionId == sessionId },
+                            isAgentTyping = false,
+                            errorMessage = UiText.res(R.string.chat_msg_answer_unsent),
+                        )
+                    }
+                }
                 return@launch
             }
+            persistMessage(userMessage, sessionId)
 
             if (isBatch) {
                 for ((questionId, ans) in buildLegacyClarifyBatchResponses(

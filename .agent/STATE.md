@@ -1,6 +1,6 @@
 # Iris (formerly Apollo) — verified state
 
-_Last updated: 2026-12-21 (open-work round finished, v0.3.0 prepared, handover #180)_
+_Last updated: 2026-12-24 (daily-use reliability round; v0.3.0 still prepared, handover #180)_
 
 Owner decisions are in `DECISIONS.md`; open work is in GitHub Issues
 (#4 real-phone check, #28 credential recovery after a device transfer, and
@@ -42,6 +42,8 @@ the real `ApiClient`).
   and `fastlane/metadata/android/{en-US,de-DE}/changelogs/300.txt` exist; the tag `v0.3.0` is
   cut only on the owner's go (BUILD.md, "Cutting a release"). Change the CHANGELOG date if
   the tag is cut on another day. The postponed PRs #161, #158 and #150 are not in the notes.
+- The daily-use round of 2026-12-24 is on `main` under `## Unreleased`. A `v0.3.0` tag cut from
+  `main` contains it, so move those entries into the 0.3.0 section and extend `300.txt` first.
 - Latest: v0.2.0 (versionCode 200), released 2026-10-14 from the improvement
   round (see below). v0.1.6 (versionCode 106) was the full code review
   (v0.1.5 = security hotfix S1-S3, PR #21; PRs #22-#27 the rest).
@@ -237,3 +239,15 @@ adb -s emulator-5580 reverse tcp:19120 tcp:19120   # app URL: http://127.0.0.1:1
   `tts.providers.<name>` / `stt.providers.<name>` with `type: command`.
 - The emulator's PulseAudio input fails on this PipeWire host ("Failed to
   initialize PA context"), so the spoken loop needs a real phone (#4).
+
+## Daily-use round, 2026-12-24
+
+- Unsent prompts: rows of a chat the gateway never stored move to `UNSENT_NEW_CHAT_ID` in
+  `ChatSendStore`; the next created chat adopts them. Current Hermes materializes a minted
+  chat on resume, so after a drop the row usually stays in its own chat as "delivery unknown".
+- `ChatNotificationService` must not stop before `PendingAnnouncements` are posted: the
+  disconnect status can arrive milliseconds after the reply.
+- Screens that clear state per server/profile use `clearOnScopeChange` (`ui/common/ScopeOwnedState.kt`),
+  not a bare `LaunchedEffect(dataScope)`, which also runs after rotation.
+- Verified on an API 37 emulator against an isolated Hermes with a stubbed model, not on a
+  physical phone. Unit tests only: config YAML error state, kanban drafts, SOUL.md editor.

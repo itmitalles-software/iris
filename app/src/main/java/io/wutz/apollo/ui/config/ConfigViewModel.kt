@@ -19,6 +19,7 @@ import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.toUiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,7 @@ data class ConfigUiState(
     /** Config paths present but not covered by the schema (the "Other" tab). */
     val uncoveredPaths: List<String> = emptyList(),
     val path: String? = null,
+    /** The raw config of the current server and profile; null until it has loaded. */
     val yamlText: String? = null,
     val modifiedKeys: Set<String> = emptySet(),
     val activeCategory: String = "",
@@ -48,6 +50,7 @@ data class ConfigUiState(
     val yamlMode: Boolean = false,
     val yamlIsLoading: Boolean = false,
     val yamlIsSaving: Boolean = false,
+    val yamlErrorMessage: UiText? = null,
     val errorMessage: UiText? = null,
     val toastMessage: UiText? = null,
 )
@@ -59,6 +62,7 @@ class ConfigViewModel(
     private val _uiState = MutableStateFlow(ConfigUiState())
     val uiState: StateFlow<ConfigUiState> = _uiState.asStateFlow()
 
+    private var yamlLoadJob: Job? = null
     private val pendingChanges = mutableMapOf<String, JsonElement>()
     private val schemaCache = SwrCache<String, ConfigSchemaResponse>(maxCapacity = 10)
     private val defaultsCache = SwrCache<String, Map<String, JsonElement>>(maxCapacity = 10)
@@ -94,12 +98,15 @@ class ConfigViewModel(
                 isSaving = false,
                 yamlIsSaving = false,
                 yamlIsLoading = false,
+                yamlErrorMessage = null,
                 errorMessage = null,
             )
         }
         // A scope switch must load the new context. The scoped caches mean this paints the
         // new scope's own entry instantly when one exists, then revalidates in the background.
         loadAll()
+        // The editor must never show (or save) an empty or foreign text as the new scope's config.
+        if (_uiState.value.yamlMode) loadYaml()
     }
 
     fun loadAll(forceRefresh: Boolean = false) {
@@ -257,45 +264,44 @@ class ConfigViewModel(
     }
 
     fun toggleYamlMode() {
-        val current = _uiState.value
-        if (current.yamlMode) {
-            _uiState.update { it.copy(yamlMode = false, yamlText = null) }
+        if (_uiState.value.yamlMode) {
+            yamlLoadJob?.cancel()
+            _uiState.update {
+                it.copy(yamlMode = false, yamlText = null, yamlIsLoading = false, yamlErrorMessage = null)
+            }
         } else {
-            _uiState.update { it.copy(yamlMode = true, yamlIsLoading = true) }
+            _uiState.update { it.copy(yamlMode = true) }
+            loadYaml()
+        }
+    }
+
+    /** Loads the raw config into the YAML editor. On failure [ConfigUiState.yamlText] stays null: nothing to edit. */
+    fun loadYaml() {
+        yamlLoadJob?.cancel()
+        _uiState.update { it.copy(yamlText = null, yamlIsLoading = true, yamlErrorMessage = null) }
+        yamlLoadJob =
             viewModelScope.launch {
                 val result =
                     withContext(ioDispatcher) {
                         safeApiCall { ApiClient.hermesApi.getRawConfig() }
                     }
-                when (result) {
-                    is NetworkResult.Success -> {
-                        _uiState.update {
-                            it.copy(
-                                yamlIsLoading = false,
-                                yamlText = result.data.yaml ?: "",
-                            )
-                        }
-                    }
-
-                    is NetworkResult.Failure -> {
-                        _uiState.update {
-                            it.copy(
-                                yamlIsLoading = false,
-                                toastMessage =
-                                    UiText.failure(
-                                        R.string.config_msg_load_yaml_failed,
-                                        result.error.toUiText(),
-                                    ),
-                            )
-                        }
-                    }
+                val yaml = (result as? NetworkResult.Success)?.data?.yaml
+                val error =
+                    (result as? NetworkResult.Failure)?.error?.toUiText() ?: UiText.res(R.string.error_unknown)
+                _uiState.update {
+                    it.copy(
+                        yamlIsLoading = false,
+                        yamlText = yaml,
+                        yamlErrorMessage =
+                            if (yaml == null) UiText.res(R.string.config_msg_load_yaml_failed, error) else null,
+                    )
                 }
             }
-        }
     }
 
+    /** Edits count only on top of a loaded config: a late keystroke must not stand in for one still loading. */
     fun setYamlText(text: String) {
-        _uiState.update { it.copy(yamlText = text) }
+        _uiState.update { if (it.yamlText == null) it else it.copy(yamlText = text) }
     }
 
     fun saveConfig() {

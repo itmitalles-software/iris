@@ -618,4 +618,106 @@ class ReplayTrackerTest {
             assertFalse(tracker.isReplayInFlight())
             assertTrue(emitted.none { it is WsEvent.TranscriptResyncRequired })
         }
+
+    private suspend fun truncatedReplay(
+        scope: CoroutineScope,
+        vararg events: String,
+    ): WsEvent.TranscriptResyncRequired {
+        val emitted = mutableListOf<WsEvent>()
+        val tracker =
+            ReplayTracker(
+                scope = scope,
+                fetchEventsSince = {
+                    SessionEventsSinceResult(
+                        events = events.map(::jsonElement),
+                        truncated = true,
+                        latestSeq = 900,
+                    )
+                },
+                emitEvent = { emitted.add(it) },
+                resolveStoredSessionId = { "stored-$it" },
+            )
+        tracker.setSeqWatermark("s1", 5)
+        tracker.fetchReplayForTest()
+        assertEquals(900, tracker.getSeqWatermarks()["s1"])
+        // Only the resync: a partial replay must not reach the transcript.
+        return emitted.single() as WsEvent.TranscriptResyncRequired
+    }
+
+    @Test
+    fun `truncated replay reports the completion it still holds`() =
+        runTest {
+            val resync =
+                truncatedReplay(
+                    this,
+                    """{"type":"message.token","session_id":"s1","seq":898,"payload":{"text":"b"}}""",
+                    """{"type":"message.complete","session_id":"s1","seq":899,"payload":{"text":"ab"}}""",
+                    """{"type":"session.info","session_id":"s1","seq":900,"payload":{"running":false}}""",
+                )
+
+            assertEquals("s1", resync.sessionId)
+            assertEquals("ab", resync.completion?.text)
+            assertEquals("s1", resync.completion?.sessionId)
+            assertEquals("stored-s1", resync.completion?.storedSessionId)
+        }
+
+    @Test
+    fun `truncated replay reports no completion while a newer turn runs or for one already seen`() =
+        runTest {
+            val newerTurn =
+                truncatedReplay(
+                    this,
+                    """{"type":"message.complete","session_id":"s1","seq":898,"payload":{"text":"ab"}}""",
+                    """{"type":"message.start","session_id":"s1","seq":899,"payload":{}}""",
+                )
+            assertNull(newerTurn.completion)
+
+            val alreadySeen =
+                truncatedReplay(
+                    this,
+                    """{"type":"message.complete","session_id":"s1","seq":5,"payload":{"text":"ab"}}""",
+                )
+            assertNull(alreadySeen.completion)
+        }
+
+    @Test
+    fun `active session replays first and every session goes live right after its own replay`() =
+        runTest {
+            val requested = mutableListOf<String>()
+            val answers =
+                listOf("s1", "s2", "s3").associateWith { CompletableDeferred<SessionEventsSinceResult>() }
+            val emitted = mutableListOf<WsEvent>()
+            val tracker =
+                ReplayTracker(
+                    scope = this,
+                    fetchEventsSince = { params ->
+                        requested += params.sessionId
+                        answers.getValue(params.sessionId).await()
+                    },
+                    emitEvent = { emitted.add(it) },
+                    activeSessionId = { "s3" },
+                )
+            for (sid in answers.keys) tracker.setSeqWatermark(sid, 1)
+            tracker.triggerReplay()
+            val held = answers.keys.associateWith { WsEvent.MessageToken(token = "live", sessionId = it) }
+            for ((sid, event) in held) tracker.acceptLiveEvent(sid, 2, event)
+
+            testScheduler.advanceUntilIdle()
+            assertEquals(listOf("s3"), requested)
+
+            answers.getValue("s3").complete(SessionEventsSinceResult())
+            testScheduler.advanceUntilIdle()
+            assertEquals(listOf<WsEvent?>(held["s3"]), emitted)
+            assertTrue(tracker.isReplayInFlight())
+
+            // The finished session is live again while the next replay still waits for its answer.
+            val next = WsEvent.MessageToken(token = "next", sessionId = "s3")
+            tracker.acceptLiveEvent("s3", 3, next)
+            assertEquals(listOf<WsEvent?>(held["s3"], next), emitted)
+
+            for (answer in answers.values) answer.complete(SessionEventsSinceResult())
+            testScheduler.advanceUntilIdle()
+            assertEquals(held.values.toSet() + next, emitted.toSet())
+            assertFalse(tracker.isReplayInFlight())
+        }
 }

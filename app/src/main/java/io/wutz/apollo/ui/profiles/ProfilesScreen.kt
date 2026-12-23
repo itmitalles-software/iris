@@ -1,6 +1,7 @@
 package io.wutz.apollo.ui.profiles
 
 import android.content.ClipData
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,8 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -44,9 +43,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,12 +69,15 @@ import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
+import io.wutz.apollo.ui.common.LocalDrawerGestureController
 import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import io.wutz.apollo.ui.model.components.ModelPickerDialog
 import io.wutz.apollo.ui.profiles.components.ProfileBuilderView
+import io.wutz.apollo.ui.profiles.components.SoulEditorDialog
 import io.wutz.apollo.ui.profiles.components.validateProfileName
 import kotlinx.coroutines.launch
 
@@ -106,11 +110,29 @@ fun ProfilesScreen(
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
 
-    var isBuildingProfile by remember { mutableStateOf(false) }
+    var isBuildingProfile by rememberSaveable { mutableStateOf(false) }
+    var builderStep by rememberSaveable { mutableIntStateOf(1) }
+    val closeBuilder: () -> Unit = {
+        isBuildingProfile = false
+        builderStep = 1
+    }
+    // Back walks through the wizard's steps; only the first one leaves it.
+    val builderBack: () -> Unit = { if (builderStep > 1) builderStep-- else closeBuilder() }
+    val drawer = LocalDrawerGestureController.current
+    BackHandler(enabled = isBuildingProfile && drawer?.isDrawerOpen != true, onBack = builderBack)
+    LaunchedEffect(state.profileCreated) {
+        if (state.profileCreated) {
+            closeBuilder()
+            viewModel.clearProfileCreated()
+        }
+    }
 
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
         viewModel.loadProfiles()
+        // The wizard stays open across process death and a server switch, but its choices come from the server.
+        val providers = viewModel.uiState.value.modelProviders
+        if (isBuildingProfile && providers.isEmpty()) viewModel.loadBuilderData()
     }
 
     ToastEffect(toastMessage = state.toastMessage, onClearToast = viewModel::clearToast)
@@ -127,7 +149,7 @@ fun ProfilesScreen(
         },
         navigationIcon =
             if (isBuildingProfile) {
-                NavIcon.Back { isBuildingProfile = false }
+                NavIcon.Back(builderBack)
             } else {
                 onOpenDrawer?.let { NavIcon.Menu(it) }
             },
@@ -179,7 +201,9 @@ fun ProfilesScreen(
             ProfileBuilderView(
                 state = state,
                 viewModel = viewModel,
-                onCancel = { isBuildingProfile = false },
+                step = builderStep,
+                onStepChange = { builderStep = it },
+                onClose = closeBuilder,
             )
         } else {
             when {
@@ -622,63 +646,14 @@ fun ProfilesScreen(
         }
     }
 
-    val soulEditProfileName = state.soulEditProfileName
-    if (soulEditProfileName != null) {
-        val initialText = state.selectedSoulContent ?: ""
-        val soulTextFieldState = rememberTextFieldState(initialText)
-
-        LaunchedEffect(initialText) {
-            if (soulTextFieldState.text.toString() != initialText) {
-                soulTextFieldState.edit {
-                    replace(0, length, initialText)
-                }
-            }
-        }
-
-        AlertDialog(
-            onDismissRequest = { viewModel.closeSoulDialog() },
-            title = {
-                Text(
-                    text =
-                        stringResource(
-                            R.string.profiles_title_edit_soul,
-                            soulEditProfileName,
-                        ),
-                )
-            },
-            text = {
-                if (state.isLoadingSoul) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .height(100.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                } else {
-                    OutlinedTextField(
-                        state = soulTextFieldState,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(R.string.profiles_soul_field_label)) },
-                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 10),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { viewModel.saveSoul(soulEditProfileName, soulTextFieldState.text.toString()) },
-                    enabled = !state.isLoadingSoul && state.selectedSoulContent != null,
-                ) {
-                    Text(stringResource(R.string.action_ok))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.closeSoulDialog() }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+    state.soulEditProfileName?.let { soulProfileName ->
+        SoulEditorDialog(
+            profileName = soulProfileName,
+            isLoading = state.isLoadingSoul,
+            initialContent = state.selectedSoulContent,
+            isSaving = state.isSavingSoul,
+            onSave = { content -> viewModel.saveSoul(soulProfileName, content) },
+            onDismiss = viewModel::closeSoulDialog,
         )
     }
 

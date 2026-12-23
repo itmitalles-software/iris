@@ -41,6 +41,9 @@ data class KeysUiState(
     val showAddDialog: Boolean = false,
     val deleteTargetKey: String? = null,
     val deletingKeys: Set<String> = emptySet(),
+    /** Keys whose value editor is open; a save closes it only once the server accepted the value. */
+    val editingKeys: Set<String> = emptySet(),
+    val savingKeys: Set<String> = emptySet(),
     val keysChanged: Boolean = false,
     val isRestartingGateway: Boolean = false,
     val errorMessage: UiText? = null,
@@ -83,6 +86,8 @@ class KeysViewModel :
                 revealedValues = emptyMap(),
                 deleteTargetKey = null,
                 deletingKeys = emptySet(),
+                editingKeys = emptySet(),
+                savingKeys = emptySet(),
                 isAddingKey = false,
                 keysChanged = false,
                 isRestartingGateway = false,
@@ -328,10 +333,25 @@ class KeysViewModel :
         }
     }
 
+    fun startEditingKey(key: String) {
+        _uiState.update { it.copy(editingKeys = it.editingKeys + key) }
+    }
+
+    fun cancelEditingKey(key: String) {
+        _uiState.update { it.copy(editingKeys = it.editingKeys - key) }
+    }
+
     fun updateKey(
         key: String,
         value: String,
     ) {
+        // The server stores a blank value as is, which would wipe the secret; removing a key is what delete is for.
+        if (value.isBlank()) {
+            _uiState.update { it.copy(toastMessage = UiText.res(R.string.keys_msg_key_value_required)) }
+            return
+        }
+        if (key in _uiState.value.savingKeys) return
+        _uiState.update { it.copy(savingKeys = it.savingKeys + key) }
         val generation = scopeGeneration
         viewModelScope.launch {
             val result =
@@ -343,6 +363,8 @@ class KeysViewModel :
                 is NetworkResult.Success -> {
                     _uiState.update {
                         it.copy(
+                            editingKeys = it.editingKeys - key,
+                            savingKeys = it.savingKeys - key,
                             keysChanged = true,
                             toastMessage = UiText.res(R.string.keys_msg_updated),
                         )
@@ -353,6 +375,7 @@ class KeysViewModel :
                 is NetworkResult.Failure -> {
                     _uiState.update {
                         it.copy(
+                            savingKeys = it.savingKeys - key,
                             toastMessage = UiText.failure(R.string.keys_msg_update_failed, result.error.toUiText()),
                         )
                     }

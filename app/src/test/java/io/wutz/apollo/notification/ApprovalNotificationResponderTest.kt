@@ -115,4 +115,11 @@ class ApprovalNotificationResponderTest {
         assertEquals("srq-1", serverRequest.cardId)
         assertEquals("req-2", legacy.cardId)
     }
+
+    @Test
+    fun `notification id matches what an answer in the app reports`() {
+        assertEquals("srv", ApprovalNotificationTarget("srv", "req", "s1").notificationId)
+        assertEquals("req", ApprovalNotificationTarget(null, "req", "s1").notificationId)
+        assertEquals("s1", ApprovalNotificationTarget(null, null, "s1").notificationId)
+    }
 }

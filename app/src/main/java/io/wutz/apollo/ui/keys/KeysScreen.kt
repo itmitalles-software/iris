@@ -105,6 +105,7 @@ import io.wutz.apollo.ui.common.StatusBadgeType
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import kotlinx.coroutines.launch
 
 private const val FILTER_ALL = "ALL"
@@ -157,7 +158,7 @@ fun KeysScreen(
     val hasAnyVars = state.categories.any { it.vars.isNotEmpty() }
 
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
         viewModel.loadKeys()
     }
 
@@ -323,8 +324,12 @@ fun KeysScreen(
                                     config = config,
                                     revealedValue = state.revealedValues[key],
                                     isDeleting = key in state.deletingKeys,
+                                    isEditing = key in state.editingKeys,
+                                    isSaving = key in state.savingKeys,
                                     onReveal = { viewModel.revealKey(key) },
                                     onHide = { viewModel.hideKey(key) },
+                                    onEdit = { viewModel.startEditingKey(key) },
+                                    onCancelEdit = { viewModel.cancelEditingKey(key) },
                                     onSave = { value -> viewModel.updateKey(key, value) },
                                     onRequestDelete = { viewModel.requestDeleteKey(key) },
                                     onShowToast = { msg -> viewModel.showToast(msg) },
@@ -532,13 +537,16 @@ private fun EnvVarCard(
     config: EnvVarConfig,
     revealedValue: String?,
     isDeleting: Boolean,
+    isEditing: Boolean,
+    isSaving: Boolean,
     onReveal: () -> Unit,
     onHide: () -> Unit,
+    onEdit: () -> Unit,
+    onCancelEdit: () -> Unit,
     onSave: (String) -> Unit,
     onRequestDelete: () -> Unit,
     onShowToast: (UiText) -> Unit,
 ) {
-    var isEditing by remember { mutableStateOf(false) }
     var valueVisible by remember { mutableStateOf(false) }
     val isRevealed = revealedValue != null
     var editedValue by remember(config, revealedValue) { mutableStateOf(revealedValue ?: "") }
@@ -683,6 +691,7 @@ private fun EnvVarCard(
                         value = editedValue,
                         onValueChange = { editedValue = it },
                         modifier = Modifier.fillMaxWidth(),
+                        enabled = !isSaving,
                         singleLine = true,
                         label = { Text(stringResource(R.string.keys_add_value_label)) },
                         visualTransformation =
@@ -710,14 +719,14 @@ private fun EnvVarCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        OutlinedButton(onClick = { isEditing = false }) {
+                        OutlinedButton(onClick = onCancelEdit) {
                             Text(stringResource(R.string.action_cancel))
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Button(onClick = {
-                            onSave(editedValue)
-                            isEditing = false
-                        }) {
+                        Button(
+                            onClick = { onSave(editedValue) },
+                            enabled = editedValue.isNotBlank() && !isSaving,
+                        ) {
                             Text(stringResource(R.string.action_save))
                         }
                     }
@@ -789,7 +798,7 @@ private fun EnvVarCard(
                             }
                             IconButton(onClick = {
                                 editedValue = if (isRevealed) revealedValue.orEmpty() else ""
-                                isEditing = true
+                                onEdit()
                             }) {
                                 Icon(
                                     imageVector = Icons.Filled.Edit,
@@ -879,7 +888,7 @@ private fun RestartBanner(
  * A plain-text clip flagged as sensitive, so Android 13+ hides the value in the clipboard preview overlay and
  * keyboards do not suggest it. Older releases honour the same extra key where supported.
  */
-private fun sensitivePlainClip(text: String): ClipData =
+internal fun sensitivePlainClip(text: String): ClipData =
     ClipData.newPlainText(null, text).apply {
         val key =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

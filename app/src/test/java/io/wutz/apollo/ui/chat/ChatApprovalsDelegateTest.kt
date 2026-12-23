@@ -327,7 +327,7 @@ class ChatApprovalsDelegateTest {
                     },
                 trackRequest = { _, _ -> },
                 addSystemMessage = { },
-                respondToServerRequest = { id, result -> responses += id to result },
+                respondToServerRequest = { id, result -> responses.add(id to result) },
             )
         serverDelegate.handleApprovalRequest(
             WsEvent.ApprovalRequest(
