@@ -124,6 +124,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 private const val TAG = "ChatViewModel"
@@ -640,6 +641,10 @@ class ChatViewModel(
     )
 
     private var pendingInitialPrompt: PendingPrompt? = null
+    private var searchOlderJob: Job? = null
+
+    /** Distinguishes scroll positions saved with this transcript from those of an earlier process. */
+    val instanceId: String = UUID.randomUUID().toString()
 
     /**
      * Whether the gateway has confirmed a persisted DB row for the current
@@ -1171,8 +1176,11 @@ class ChatViewModel(
                 // ephemeral unpersisted session when the old socket closed.
                 // Re-create the session on the new socket so runtimeSessionId is
                 // refreshed and ready for prompts.
-                createNewSession(setLoading = false, project = _uiState.value.stagedProject)
+                remintUnpromptedSession(_uiState.value.stagedProject)
             }
+        } else if (pendingInitialPrompt != null) {
+            // The socket dropped while the chat for this first prompt was being created.
+            remintUnpromptedSession(_uiState.value.stagedProject)
         } else {
             val initial = initialSessionId
             if (!initial.isNullOrBlank()) {
@@ -2231,6 +2239,7 @@ class ChatViewModel(
         runtimeSessionId = runtimeId
         connectionOperationDelegate.bindSession(runtimeId)
         mainTurnBusy = resultMap["running"] as? Boolean ?: false
+        if (!mainTurnBusy) clearTurnEndedWhileDetached()
         // Resume succeeded — the gateway confirmed the DB row.
         sessionHasServerPresence = true
 
@@ -2338,6 +2347,20 @@ class ChatViewModel(
             connectionOperationDelegate.reconcileResume(pendingSnapshot, checkpoint)
         }
         if (activeSessionId != null) approvalsDelegate.replayPendingApproval(activeSessionId)
+    }
+
+    /**
+     * The turn finished while the socket was down. Its `message.complete` is replayed before
+     * resume binds the runtime id and is dropped as foreign, so end the turn here; the durable
+     * reply arrives with the REST page. Without this the chat stays "typing" and the partial
+     * reply would be sealed as an extra message by the next turn.
+     */
+    private fun clearTurnEndedWhileDetached() {
+        streamingController.resetStreaming()
+        _streamingState.value = StreamingState()
+        _uiState.update {
+            it.copy(isAgentTyping = false, isThinking = false, thinkingText = "", streamingMessage = null)
+        }
     }
 
     private fun handleSessionInterruptResult(
@@ -2682,6 +2705,26 @@ class ChatViewModel(
         }
     }
 
+    /**
+     * The chat, server or connection changed before anything was submitted. The composer is already
+     * empty, so a brand-new prompt stays in its own chat as "not sent" (retry, edit or remove)
+     * instead of vanishing. A row that existed before returns to its previous state.
+     */
+    private fun retainPromptAfterOwnerLoss(
+        attempted: PendingSend,
+        rollback: PendingSend?,
+        deleteSnapshot: Boolean,
+    ) {
+        if (rollback != null) {
+            restoreKnownUnsentReceipt(attempted, rollback, deleteSnapshot)
+            return
+        }
+        sendStore.put(attempted.copy(state = PendingSendState.REJECTED))
+        publishPendingSends()
+        _uiState.update { state -> state.copy(messages = state.messages.filterNot { it.id == attempted.id }) }
+        viewModelScope.launch(ioDispatcher) { repo.deleteMessage(attempted.id) }
+    }
+
     /** Commit/claim and enqueue the first RPC without releasing Main ownership. */
     private suspend fun <T> commitReceiptAndEnqueue(
         owner: SendOwner,
@@ -2692,14 +2735,14 @@ class ChatViewModel(
     ): T? =
         withContext(Dispatchers.Main.immediate) {
             if (!isCurrentSendContext(owner)) {
-                restoreKnownUnsentReceipt(attempted, rollback, deleteSnapshotOnRollback)
+                retainPromptAfterOwnerLoss(attempted, rollback, deleteSnapshotOnRollback)
                 return@withContext null
             }
             sendStore.put(attempted)
             publishPendingSends()
             // Store callbacks can re-enter profile selection.
             if (!isCurrentSendContext(owner)) {
-                restoreKnownUnsentReceipt(attempted, rollback, deleteSnapshotOnRollback)
+                retainPromptAfterOwnerLoss(attempted, rollback, deleteSnapshotOnRollback)
                 return@withContext null
             }
             enqueue()
@@ -2769,7 +2812,7 @@ class ChatViewModel(
             var staged = stageQueuedAttachments(reservation.pending).copy(requiresAttachmentRecovery = false)
             kotlinx.coroutines.yield()
             if (withCurrentSendOwner(owner) { true } != true) {
-                if (reservation.originalPending == null) deleteQueuedAttachmentSnapshot(reservation.pending.id)
+                if (reservation.originalPending == null) retainPromptAfterOwnerLoss(staged, null, false)
                 return
             }
             if (reservation.wasStreaming &&
@@ -2795,7 +2838,7 @@ class ChatViewModel(
                     true
                 } != true
             ) {
-                if (reservation.originalPending == null) deleteQueuedAttachmentSnapshot(staged.id)
+                if (reservation.originalPending == null) retainPromptAfterOwnerLoss(staged, null, false)
                 return
             }
 
@@ -2803,11 +2846,16 @@ class ChatViewModel(
                 staged.state == PendingSendState.QUEUED -> {
                     val committed =
                         withContext(Dispatchers.Main.immediate) {
-                            if (!isCurrentSendContext(owner)) return@withContext false
+                            if (!isCurrentSendContext(owner)) {
+                                if (reservation.originalPending == null) {
+                                    retainPromptAfterOwnerLoss(staged, null, false)
+                                }
+                                return@withContext false
+                            }
                             sendStore.put(staged)
                             publishPendingSends()
                             if (!isCurrentSendContext(owner)) {
-                                restoreKnownUnsentReceipt(
+                                retainPromptAfterOwnerLoss(
                                     staged,
                                     reservation.originalPending,
                                     deleteSnapshot = reservation.originalPending != null,
@@ -3909,7 +3957,7 @@ class ChatViewModel(
 
                 if (withCurrentSendOwner(owner) { true } != true) {
                     if (!outboundStarted) {
-                        restoreKnownUnsentReceipt(
+                        retainPromptAfterOwnerLoss(
                             attemptedReceipt,
                             rollbackReceipt,
                             deleteSnapshotOnRollback,
@@ -4602,7 +4650,25 @@ class ChatViewModel(
         val state = _uiState.value
         if (state.hasConversation || sessionHasServerPresence) return
         if (state.stagedProject?.id == project?.id) return
+        remintUnpromptedSession(project)
+    }
+
+    /**
+     * Replaces the gateway session of a chat that was never prompted. The user still sees the same
+     * chat, so staged attachments and a first prompt that was never submitted go back to the composer.
+     */
+    private fun remintUnpromptedSession(project: ProjectInfo?) {
+        val unsent = pendingInitialPrompt
+        val attachments = unsent?.attachments.orEmpty() + _uiState.value.pendingAttachments
         createNewSession(setLoading = false, project = project)
+        _uiState.update { state ->
+            state.copy(
+                pendingAttachments = attachments,
+                composerTextToRestore = unsent?.text,
+                errorMessage =
+                    if (unsent != null) UiText.res(R.string.chat_msg_first_prompt_unsent) else state.errorMessage,
+            )
+        }
     }
 
     fun createNewSession(
@@ -6177,6 +6243,35 @@ class ChatViewModel(
     fun navigateSearchMatch(direction: Int) = searchDelegate.navigateSearchMatch(direction)
 
     fun clearSearch() = searchDelegate.clearSearch()
+
+    /** Loads older pages until the open search gains a match, the history ends or the user moves on. */
+    fun searchOlderMessages() {
+        if (searchOlderJob?.isActive == true) return
+        val query = searchState.query
+        if (query.isBlank()) return
+        val generation = sessionGeneration
+
+        fun stillWanted() = searchState.isActive && searchState.query == query && generation == sessionGeneration
+        searchState.isSearchingOlder = true
+        searchOlderJob =
+            viewModelScope.launch {
+                try {
+                    val matchesBefore = searchState.matchTotal
+                    while (stillWanted() && _uiState.value.hasOlderMessages) {
+                        val loadedBefore = _uiState.value.messages.size
+                        loadOlderMessages()
+                        olderJob?.join()
+                        if (!stillWanted()) break
+                        searchDelegate.rescan()
+                        if (searchState.matchTotal > matchesBefore) break
+                        // A failed or refused page adds nothing; its error is already on screen.
+                        if (_uiState.value.messages.size == loadedBefore) break
+                    }
+                } finally {
+                    searchState.isSearchingOlder = false
+                }
+            }
+    }
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
 

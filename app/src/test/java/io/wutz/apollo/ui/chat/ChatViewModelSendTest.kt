@@ -1141,8 +1141,16 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             assertEquals("session-456", viewModel.uiState.value.currentSessionId)
-            assertTrue(store.all().isEmpty())
-            assertFalse(stagedFile.exists())
+            // Never submitted, but kept in its own chat: the composer was already cleared.
+            val kept = store.all().single()
+            assertEquals(sessionId, kept.sessionId)
+            assertEquals("Old session queued", kept.text)
+            assertEquals(PendingSendState.REJECTED, kept.state)
+            assertTrue(stagedFile.exists())
+            assertTrue(
+                viewModel.uiState.value.pendingSends
+                    .isEmpty(),
+            )
             verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Old session queued", any(), any()) }
         }
 

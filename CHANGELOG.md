@@ -5,6 +5,40 @@ Semantic Versioning. Since 2026-10-13 Iris no longer merges Hermes Mobile
 changes (see [ORIGIN.md](ORIGIN.md)); fixes ported by hand are listed like any
 other change. The entries below keep the names used at the time.
 
+## Unreleased
+
+### New
+
+- In-chat search can continue into older messages that are not loaded yet
+  ("Search older messages"), instead of reporting "0/0" for text that exists.
+
+### Changed
+
+- Sign-in: the keyboard's Go key checks the server and signs in, so the button
+  under the keyboard is no longer needed, and password managers can fill in the
+  user name and password.
+
+- In-chat search is ready for typing as soon as it opens, and Back closes the
+  search instead of leaving the chat.
+
+### Fixed
+
+- A reply that finished while the connection was down no longer leaves the chat
+  on "typing" with a half reply next to the complete one.
+- A message or attachment is no longer lost when the chat is switched or the
+  connection drops right after Send: it stays in its chat as "not sent". A first
+  message whose chat could not be created returns to the input field.
+- Attachments staged in a new chat survive a reconnect, a return from another
+  app and choosing a project.
+- Approvals, answers and passwords given while offline are no longer dropped
+  silently: the question stays open and Iris says that nothing was sent.
+- Opening or saving a file that the agent has overwritten shows the new version
+  instead of a copy that could be ten minutes old.
+- The message field stays usable while Iris reconnects, so the keyboard no
+  longer closes while typing.
+- Rotating the device or returning from another screen keeps the reading
+  position in a chat instead of jumping to the end.
+
 ## 0.3.0 — 2026-12-21
 
 The first release as Iris: a new name, logo and look, new features for

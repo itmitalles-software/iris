@@ -23,6 +23,8 @@
     <string name="chat_secret_body">Der Agent benötigt einen geheimen Wert (Token oder Passwort), um fortzufahren. Er wird nicht angezeigt.</string>
     <string name="chat_secret_value">Geheimnis</string>
     <string name="chat_search_placeholder">Nachrichten durchsuchen…</string>
+    <string name="chat_search_older">Ältere Nachrichten durchsuchen</string>
+    <string name="chat_search_older_running">Ältere Nachrichten werden durchsucht…</string>
     <string name="chat_clear_search_desc">Leeren</string>
     <string name="chat_prev_match_desc">Vorheriger Treffer</string>
     <string name="chat_next_match_desc">Nächster Treffer</string>
@@ -3056,6 +3058,8 @@
     <string name="chat_msg_voice_note_failed">Transkription der Sprachnachricht fehlgeschlagen: %1$s</string>
     <string name="chat_msg_voice_note_offline">Sprachnachricht nicht gesendet – keine Verbindung</string>
     <string name="chat_msg_voice_note_unsent">Sprachnachricht nicht gesendet – Transkript bleibt im Eingabefeld</string>
+    <string name="chat_msg_first_prompt_unsent">Deine erste Nachricht wurde wegen eines Verbindungsabbruchs nicht gesendet. Sie steht wieder im Eingabefeld.</string>
+    <string name="chat_msg_answer_unsent">Nicht gesendet: keine Verbindung. Bitte antworte noch einmal, sobald Iris verbunden ist.</string>
     <!-- Sessions -->
     <string name="sessions_msg_load_failed">Sitzungen konnten nicht geladen werden: %1$s</string>
     <string name="sessions_msg_load_more_failed_reason">Weitere Einträge konnten nicht geladen werden: %1$s</string>

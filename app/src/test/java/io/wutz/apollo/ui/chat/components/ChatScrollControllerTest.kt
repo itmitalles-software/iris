@@ -89,6 +89,19 @@ class ChatScrollControllerTest {
     }
 
     @Test
+    fun `controller restored while paused does not count the loaded messages as unread`() {
+        val controller =
+            ChatScrollController(mockk(relaxed = true), TestScope(testDispatcher), initiallyFollowing = false)
+
+        controller.onTailChanged(tailKey = "msg-40", messageCount = 40)
+        assertFalse(controller.isFollowingBottom)
+        assertEquals(0, controller.pendingCount)
+
+        controller.onTailChanged(tailKey = "msg-41", messageCount = 41)
+        assertEquals(1, controller.pendingCount)
+    }
+
+    @Test
     fun `resumeFollowing clears pendingCount and restores isFollowingBottom`() =
         runTest(testDispatcher) {
             val listState = mockLazyListStateAtBottom()

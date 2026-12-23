@@ -339,10 +339,10 @@ fun MainNavigation(sessionId: String? = null) {
         NavigationController.goBack()
     }
 
-    // Registered last so it wins: back closes an open modal drawer before it reaches the
-    // double-back-to-exit handler above.
-    BackHandler(enabled = drawerState.isOpen) {
-        scope.launch { drawerState.close() }
+    // Back closes an open modal drawer before anything else. Registered only while open, so it is the
+    // newest handler and wins over the double-back-to-exit handler and those of the screen below.
+    if (drawerState.isOpen) {
+        BackHandler { scope.launch { drawerState.close() } }
     }
 
     val drawerItems: @Composable ColumnScope.() -> Unit = {

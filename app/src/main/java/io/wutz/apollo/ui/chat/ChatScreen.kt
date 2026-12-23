@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -762,6 +763,7 @@ fun ChatScreen(
             // newer release exists. Tapping "Update" opens the in-place dialog.
             ChatAppUpdateSection()
 
+            BackHandler(enabled = searchState.isActive) { viewModel.clearSearch() }
             AnimatedVisibility(
                 visible = searchState.isActive,
                 enter = expandVertically() + fadeIn(),
@@ -787,6 +789,9 @@ fun ChatScreen(
                             onNavigateUp = { viewModel.navigateSearchMatch(-1) },
                             onNavigateDown = { viewModel.navigateSearchMatch(1) },
                             onClose = { viewModel.clearSearch() },
+                            hasOlderMessages = state.hasOlderMessages && !timelineState.isHistorical,
+                            isSearchingOlder = searchState.isSearchingOlder,
+                            onSearchOlder = viewModel::searchOlderMessages,
                         )
                     }
                 }

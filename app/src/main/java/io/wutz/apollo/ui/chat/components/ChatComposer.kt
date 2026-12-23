@@ -458,7 +458,8 @@ fun ChatInputBar(
                                                 Modifier
                                             },
                                         ),
-                                enabled = isConnected,
+                                // Stays editable offline: disabling drops focus and the keyboard on
+                                // every reconnect. canSend is what gates sending.
                                 inputTransformation =
                                     InputTransformation {
                                         if (isRecordingVoice) revertAllChanges()
