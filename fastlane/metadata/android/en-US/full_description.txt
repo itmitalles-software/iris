@@ -14,7 +14,7 @@ Features:
 • Hands-free voice conversation: Iris listens, sends what you say and speaks the reply while it streams; talk over it to interrupt
 • Dictation and read-aloud through your server's speech services
 • Layouts for tablets and foldables; Ctrl+Enter sends from a hardware keyboard
-• The Iris design: true black or all white, a white-grey or granite accent with a pastel purple menu highlight, colorful accents or one color from a rainbow slider, classical display type and engraving illustrations; Material You and seven further themes
+• The Iris design: true black or all white, a white-grey or granite accent, colorful accents or one color from a rainbow slider, classical display type and engraving illustrations; Material You and seven further themes
 • English and German, following your system language
 
 Privacy: no ads, no trackers, no telemetry. Iris connects only to your own Hermes server — ideally over Tailscale with HTTPS — and stores credentials in encrypted storage.

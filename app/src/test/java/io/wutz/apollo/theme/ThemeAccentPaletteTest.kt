@@ -179,13 +179,14 @@ class ThemeAccentPaletteTest {
     }
 
     @Test
-    fun menuHighlightIsPastelPurpleWithReadableContent() {
-        listOf(false, true).forEach { dark ->
-            val fill = menuHighlight(dark)
-            val c = fill.container
-            assertTrue("purple", c.blue > c.red && c.red > c.green)
-            assertTrue("pastel, not vivid", c.green > 0.7f && c.blue - c.green < 0.2f)
-            assertTrue(contrastRatio(fill.content, c) >= 7f)
+    fun everyColorOfTheArtRainbowIsVisibleOnItsBackground() {
+        listOf(false to Color.White, true to Color.Black).forEach { (dark, background) ->
+            val stops = irisArtRainbow(dark)
+            assertEquals(7, stops.toSet().size)
+            stops.forEach { stop ->
+                val ratio = contrastRatio(stop, background)
+                assertTrue("$stop has $ratio (dark=$dark), expected >= 3", ratio >= 3f)
+            }
         }
     }
 

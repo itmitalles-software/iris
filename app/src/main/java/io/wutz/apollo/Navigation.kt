@@ -76,7 +76,6 @@ import io.wutz.apollo.theme.AccentScope
 import io.wutz.apollo.theme.IrisWordmarkStyle
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.theme.LocalIrisAccent
-import io.wutz.apollo.theme.irisMenuHighlight
 import io.wutz.apollo.ui.common.DisableDrawerGestures
 import io.wutz.apollo.ui.common.DrawerGestureController
 import io.wutz.apollo.ui.common.LocalDrawerGestureController
@@ -497,7 +496,6 @@ internal fun ColumnScope.AppDrawerItems(
     )
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-    val highlight = irisMenuHighlight()
     // Large font sizes may wrap a label, so the item keeps its flexible Material height there.
     val itemHeight = if (LocalDensity.current.fontScale > 1.3f) Modifier else Modifier.height(48.dp)
     for (section in DrawerSection.entries) {
@@ -530,17 +528,15 @@ internal fun ColumnScope.AppDrawerItems(
                         shape = MaterialTheme.shapes.small,
                         colors =
                             NavigationDrawerItemDefaults.colors(
-                                selectedContainerColor =
-                                    highlight?.container ?: MaterialTheme.colorScheme.primaryContainer,
-                                selectedTextColor = highlight?.content ?: MaterialTheme.colorScheme.onPrimaryContainer,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                 // Iris light fills are vivid; their content color keeps the icon AA.
                                 selectedIconColor =
-                                    highlight?.content
-                                        ?: if (LocalIrisAccent.current != null) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        },
+                                    if (LocalIrisAccent.current != null) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
                                 unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             ),

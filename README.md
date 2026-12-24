@@ -81,9 +81,9 @@ Your agent keeps running on your own computer. Iris is the remote control in you
 - **Large screens and keyboards:** wide layouts keep the chat readable on
   tablets and foldables; Ctrl+Enter sends from a hardware keyboard.
 - **Look and language:** the Iris design system (true-black AMOLED dark by
-  default, a white-grey or granite accent with a pastel purple menu highlight, colorful accents or one accent
+  default, a white-grey or granite accent, colorful accents or one accent
   picked on a rainbow slider, classical
-  display type and purple engraving illustrations; see
+  display type and engraving illustrations in rainbow colors; see
   [docs/BRANDING.md](docs/BRANDING.md)), an optional all-white light mode, Material You
   and seven further themes. English and German follow
   the system language, with a manual switch in Settings (plus partial

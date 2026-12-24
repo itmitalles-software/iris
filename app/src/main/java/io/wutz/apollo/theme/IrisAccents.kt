@@ -14,8 +14,8 @@ import kotlinx.serialization.Serializable
 
 /**
  * How the Iris preset picks its accent (owner request 2026-12-21).
- * - [NEUTRAL] (default): the neutral base accent ([irisBaseScheme]) everywhere; the highlighted drawer
- *   destination is pastel purple ([irisMenuHighlight]). Stored as "RAINBOW", its name until 2026-12-24.
+ * - [NEUTRAL] (default): the neutral base accent ([irisBaseScheme]) everywhere, also for the selected
+ *   drawer destination. Stored as "RAINBOW", its name until 2026-12-24.
  * - [COLORFUL]: the five [ColorfulAccentHues] are spread evenly over the app's
  *   destinations, one accent per screen ([AccentScope]); Chat is grey.
  * - [CUSTOM]: one accent everywhere, generated from the user's hue.
@@ -103,28 +103,17 @@ fun AccentScope(
     )
 }
 
-/** Fill and content color of a highlighted surface. */
-@Immutable
-data class AccentFill(
-    val container: Color,
-    val content: Color,
-)
+/**
+ * The rainbow of the illustrations, red to violet: vivid on black, darker on white, so that
+ * every stop (yellow above all) stays visible on its background.
+ */
+fun irisArtRainbow(dark: Boolean): List<Color> = if (dark) ArtRainbowDark else ArtRainbowLight
 
-/** The pastel purple of the selected drawer destination (owner request 2026-12-24: not garish). */
-internal fun menuHighlight(dark: Boolean): AccentFill =
-    if (dark) {
-        AccentFill(container = Color(0xFFC9B8E3), content = Color(0xFF241A33))
-    } else {
-        AccentFill(container = Color(0xFFE3D8F3), content = Color(0xFF2E2140))
-    }
+private val ArtRainbowDark =
+    listOf(0xFFFF4B47, 0xFFFE8000, 0xFFFCFC00, 0xFF49F942, 0xFF00FDFD, 0xFF3D76FF, 0xFFA250FF).map(::Color)
 
-/** The selected drawer destination in [AccentMode.NEUTRAL]; null in every other mode, preset or Material You. */
-@Composable
-fun irisMenuHighlight(): AccentFill? {
-    val accent = LocalIrisAccent.current ?: return null
-    if (accent.mode != AccentMode.NEUTRAL) return null
-    return menuHighlight(accent.dark)
-}
+private val ArtRainbowLight =
+    listOf(0xFFD92B20, 0xFFC96100, 0xFFA88400, 0xFF2E8B2E, 0xFF008A97, 0xFF2B5BE0, 0xFF8A3FD9).map(::Color)
 
 /** A full Iris scheme for a hue in the current mode, e.g. for the live accent preview in Settings. */
 @Composable

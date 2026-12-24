@@ -50,6 +50,11 @@ burying them in dated log entries.
   and centred over the info column, and one saturated palette (`iris`) for
   rainbow, wordmark, interface and code highlighting (strings orange, numbers
   yellow, keywords blue, comments green). Files: `integrations/hermes-tui/`.
+- **Rainbow illustrations, grey menu selection, website accent** (2026-12-24, owner note on the corners
+  review page): the illustrations are ink masks filled with a rainbow per mode in app and website, the
+  selected drawer destination uses the neutral `primaryContainer`, and the website takes the app's
+  white-grey/granite accent. This replaces the purple illustrations and pastel menu below. The corners
+  were confirmed.
 - **Nearly square corners and a pastel menu selection** (2026-12-24, owner note on the accent review
   page: "alle border radi viel kleiner"): 2 to 6 dp from `HermesShapes`, app buttons instead of
   Material pills (`ui/common/HermesButtons.kt`); dots, avatars, switches and thumbs stay round. The

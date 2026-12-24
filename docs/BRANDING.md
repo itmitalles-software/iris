@@ -25,7 +25,7 @@ licenses of Hermes Mobile and Hermes Agent cover code, not trademarks.
 ## Visual direction
 
 Classical meets technical: dark monumental surfaces (pure white in light
-mode), a neutral accent (white-grey, granite) with a pastel purple menu highlight, Roman capitals, and fine technical linework
+mode), a neutral accent (white-grey, granite), Roman capitals, and fine technical linework
 (dial ticks, grid, Greek-key band) used sparingly. No fantasy chrome, no heavy textures, no
 decorative animation; readability and speed come first.
 
@@ -90,7 +90,7 @@ CairoSVG. FontTools and CairoSVG are asset-generation dependencies only.
 ## Colour
 
 Owner requests 2026-12-21 and 2026-12-24: light mode is white, the accent is white-grey in dark
-mode and granite in light mode with a pastel purple menu highlight by default, colorful per screen or freely chosen on a rainbow slider. Neutrals and status colors are
+mode and granite in light mode by default, colorful per screen or freely chosen on a rainbow slider. Neutrals and status colors are
 fixed in `theme/presets/IrisScheme.kt`; the accent families are generated per
 hue in `theme/AccentPalette.kt` (OKLCH with WCAG correction, see
 `theme/THEMES.md`). All text pairs are >= 4.5:1, graphics >= 3:1
@@ -106,9 +106,8 @@ used until then is superseded.
 | Outline / outline variant (hairline) | `#7D7972` / `#34343B` | `#737373` / `#E3E3E3` |
 | Success / warning / error / info | `#93C493` / `#DDAA5E` / `#E5857A` / `#94B9DE` | `#2D6A39` / `#805300` / `#B3261E` / `#2B5C8C` |
 
-Accents. "Neutral" (the default) uses the neutral base accent everywhere; the selected
-drawer destination is pastel purple (`#C9B8E3` with `#241A33` in dark mode, `#E3D8F3`
-with `#2E2140` in light mode), inset from the screen edge. "Colorful"
+Accents. "Neutral" (the default) uses the neutral base accent everywhere, also
+for the selected drawer destination, which is inset from the screen edge. "Colorful"
 assigns the five accents below round-robin to the drawer destinations, with Chat in
 grey (the green palette turned into the greys of equal luminance) but still counted in
 the rotation; "Custom" generates the same roles from any hue (slider start 275, purple).
@@ -151,12 +150,12 @@ Only when `ThemePreset.APOLLO` is active, so upstream presets look as before:
 - Tool calls: 2 dp accent edge, brighter while the tool runs
   (`ui/chat/ToolBubble.kt`).
 - Drawer: icons and labels stay grey (`onSurfaceVariant`); the selected item is
-  pastel purple, or has its screen accent in the colorful mode.
+  filled with the neutral `primaryContainer`, or its screen accent in the colorful mode.
   The IRIS wordmark follows the base accent (white-grey or granite by default).
 
 ## Illustrations
 
-Engraving-style illustrations in one colour, purple `#8D4BA3`, complement the
+Engraving-style illustrations, their lines in a rainbow from red to violet, complement the
 head-and-rainbow emblem: classical motifs (Iris with feathered wings and rainbow halo, her
 pitcher, the rainbow bridge, laurel, temple, columns) drawn with fine op-art
 linework. The Iris motifs replace the Apollo ones (bust, lyre, sun chariot) from
@@ -164,16 +163,18 @@ the 2026-11-17 Codex batch (`docs/brand/art/iris-art-spec.md`, provenance in
 `docs/brand/art/iris-art-provenance.md`). They are original artwork from an
 owner-run image batch, used only as decoration.
 
-- Pipeline: `scripts/brand/process_art.py <batch folder>` re-inks every
-  native output to exactly `#8D4BA3` with the paper turned into transparency
-  (needs Pillow). One file therefore works on both themes: a purple engraving
-  on white in light mode, glowing purple lines on black in dark mode.
+- Pipeline: `scripts/brand/process_art.py <batch folder>` turns the
+  paper of every native output into transparency and the ink into one placeholder
+  colour (needs Pillow). The files are masks: `IrisIllustration` and the website's
+  `.ink` fill them with the horizontal rainbow of the current mode
+  (`irisArtRainbow`, `--rainbow`), vivid on black and darker on white. Only the
+  opaque social preview (`08-web-og.webp`) contains its rainbow.
 - App (`res/drawable-nodpi/art_*.webp`, `IrisArt` in
   `ui/common/IrisBrand.kt`): Landing, About banner, and the empty, empty-chat
   and offline states (`ui/common/StateViews.kt`). Only with the Iris theme
   and when the state has at least 360 dp of height; other presets and short
   layouts keep the icon.
-- Website: `website/assets/img/*.webp`.
+- Website: `website/assets/img/*.webp`; its accent is the app's neutral one.
 
 Native outputs are never edited; regenerate the derived files from them.
 
