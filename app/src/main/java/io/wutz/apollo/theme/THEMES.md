@@ -147,7 +147,7 @@ rainbow hue slider while Iris is the preset and Material You is off.
 
 - `NEUTRAL` (default, stored as `RAINBOW`): one neutral base accent (`IrisTheme`:
   white-grey in dark mode, granite in light mode) for the whole app, also the IRIS
-  wordmark; the selected drawer destination is pastel purple (`irisMenuHighlight()`).
+  wordmark and the selected drawer destination (`primaryContainer`).
 - `COLORFUL`: `ColorfulAccentHues` = cyan 180, yellow 60, purple 275,
   green 120, orange 30 (HSV hues, the rainbow's own colors). `ScreenRegistry.accentSlotFor` assigns them
   round-robin in drawer order, so every accent is used equally often (±1).
@@ -159,7 +159,7 @@ rainbow hue slider while Iris is the preset and Material You is off.
   `MaterialTheme` with that accent's primary/secondary/tertiary families.
 - `CUSTOM`: one palette from the user's hue for the whole app.
 - In every mode the drawer icons stay grey (`onSurfaceVariant`); only the selected
-  destination is colored (pastel purple or its accent container).
+  destination is filled, with its accent container.
 
 The generator converts the HSV hue to the OKLCH hue of the saturated sRGB
 color, builds every role in OKLCH at that hue (chroma reduced to the sRGB gamut)

@@ -420,7 +420,7 @@
     <string name="settings_desc_use_dynamic_colors">Farbschema aus dem Hintergrundbild ableiten (Android 12+)</string>
     <string name="settings_item_theme_preset">Design-Vorlage</string>
     <string name="settings_item_accent">Akzentfarbe</string>
-    <string name="settings_desc_accent">Neutral ist im Dunkelmodus Weißgrau und im Hellmodus Granit, die Auswahl im Menü ist pastelllila. Bunt gibt jedem Bildschirm eine eigene Farbe. Mit dem Regler gilt eine Farbe überall.</string>
+    <string name="settings_desc_accent">Neutral ist im Dunkelmodus Weißgrau und im Hellmodus Granit. Bunt gibt jedem Bildschirm eine eigene Farbe. Mit dem Regler gilt eine Farbe überall.</string>
     <string name="accent_neutral">Neutral (Standard)</string>
     <string name="accent_colorful">Bunt</string>
     <string name="accent_hue_slider">Akzent-Farbton</string>
