@@ -17,12 +17,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +40,8 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.BotAvatarMeta
 import io.wutz.apollo.theme.parseHexColor
 import io.wutz.apollo.ui.common.BotAvatar
+import io.wutz.apollo.ui.common.Button
+import io.wutz.apollo.ui.common.TextButton
 
 private val AVAILABLE_SHAPES = listOf("circle", "square", "rounded", "hexagon")
 private val PALETTE_COLORS =

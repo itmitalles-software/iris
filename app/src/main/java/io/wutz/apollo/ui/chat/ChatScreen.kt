@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
@@ -42,7 +41,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -55,7 +53,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -158,10 +155,12 @@ import io.wutz.apollo.ui.chat.voice.VoiceConversationPanel
 import io.wutz.apollo.ui.chat.voice.rememberVoiceConversationStarter
 import io.wutz.apollo.ui.common.ActionProgressDialog
 import io.wutz.apollo.ui.common.AutoScrollingTitleText
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.CredentialWarningBanner
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.LocalDrawerGestureController
 import io.wutz.apollo.ui.common.NavIcon
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.model.components.ModelPickerDialog
 import io.wutz.apollo.ui.settings.SettingsViewModel
@@ -581,7 +580,7 @@ fun ChatScreen(
                 if (!terminalBackend.isNullOrBlank() && terminalBackend != "local") {
                     Spacer(modifier = Modifier.width(8.dp))
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ) {

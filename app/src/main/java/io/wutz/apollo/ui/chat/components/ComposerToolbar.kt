@@ -29,8 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
@@ -275,7 +273,7 @@ fun ComposerToolbar(
                     Modifier
                         .width(IntrinsicSize.Max)
                         .height(ControlSize)
-                        .clip(CircleShape)
+                        .clip(MaterialTheme.shapes.small)
                         .background(palette.control),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -591,7 +589,7 @@ fun ComposerToolbar(
                             ).testTag(if (isListening) "mic_stop_button" else "mic_button")
                             .then(flatMicGesture)
                             .padding(TouchInset)
-                            .clip(CircleShape)
+                            .clip(MaterialTheme.shapes.small)
                             .background(
                                 if (isConnected) micColors.containerColor else micColors.disabledContainerColor,
                             ).indication(micInteraction, ripple()),
@@ -664,7 +662,7 @@ fun ComposerToolbar(
                         },
                     ).then(if (showSend || canInterrupt) Modifier else actionMicGesture)
                     .padding(if (showSend) 0.dp else TouchInset)
-                    .clip(CircleShape)
+                    .clip(MaterialTheme.shapes.small)
                     .background(
                         if (!showSend && isListening) {
                             MaterialTheme.colorScheme.errorContainer
@@ -762,7 +760,7 @@ private fun ComposerCircleButton(
                     role = Role.Button,
                     onClick = onClick,
                 ).padding(TouchInset)
-                .clip(CircleShape)
+                .clip(MaterialTheme.shapes.small)
                 .background(if (enabled) colors.containerColor else colors.disabledContainerColor)
                 .indication(interactionSource, ripple()),
         contentAlignment = Alignment.Center,

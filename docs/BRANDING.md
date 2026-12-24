@@ -25,7 +25,7 @@ licenses of Hermes Mobile and Hermes Agent cover code, not trademarks.
 ## Visual direction
 
 Classical meets technical: dark monumental surfaces (pure white in light
-mode), a neutral accent (white-grey, granite) with a rainbow highlight, Roman capitals, and fine technical linework
+mode), a neutral accent (white-grey, granite) with a pastel purple menu highlight, Roman capitals, and fine technical linework
 (dial ticks, grid, Greek-key band) used sparingly. No fantasy chrome, no heavy textures, no
 decorative animation; readability and speed come first.
 
@@ -90,7 +90,7 @@ CairoSVG. FontTools and CairoSVG are asset-generation dependencies only.
 ## Colour
 
 Owner requests 2026-12-21 and 2026-12-24: light mode is white, the accent is white-grey in dark
-mode and granite in light mode with a rainbow highlight by default, colorful per screen or freely chosen on a rainbow slider. Neutrals and status colors are
+mode and granite in light mode with a pastel purple menu highlight by default, colorful per screen or freely chosen on a rainbow slider. Neutrals and status colors are
 fixed in `theme/presets/IrisScheme.kt`; the accent families are generated per
 hue in `theme/AccentPalette.kt` (OKLCH with WCAG correction, see
 `theme/THEMES.md`). All text pairs are >= 4.5:1, graphics >= 3:1
@@ -106,9 +106,9 @@ used until then is superseded.
 | Outline / outline variant (hairline) | `#7D7972` / `#34343B` | `#737373` / `#E3E3E3` |
 | Success / warning / error / info | `#93C493` / `#DDAA5E` / `#E5857A` / `#94B9DE` | `#2D6A39` / `#805300` / `#B3261E` / `#2B5C8C` |
 
-Accents. "Rainbow" (the default) uses the neutral base accent everywhere and fills the selected
-drawer destination with the rainbow gradient (red, orange, yellow, green, cyan,
-blue, violet; one near-black content color holds 4.5:1 on every stop). "Colorful"
+Accents. "Neutral" (the default) uses the neutral base accent everywhere; the selected
+drawer destination is pastel purple (`#C9B8E3` with `#241A33` in dark mode, `#E3D8F3`
+with `#2E2140` in light mode), inset from the screen edge. "Colorful"
 assigns the five accents below round-robin to the drawer destinations, with Chat in
 grey (the green palette turned into the greys of equal luminance) but still counted in
 the rotation; "Custom" generates the same roles from any hue (slider start 275, purple).
@@ -122,11 +122,6 @@ the rotation; "Custom" generates the same roles from any hue (slider start 275, 
 | Green (120) | `#008700` | `#6CF464` | `#7CD775` | `#163D14` |
 | Orange (30) | `#B95B00` | `#FE8000` | `#FFA56A` | `#512501` |
 | Grey (Chat in Colorful) | `#747474` | `#D8D8D8` | `#C2C2C2` | `#353535` |
-
-The rainbow stops, left to right: `#FF0B06`, `#FE8000`, `#FCFC00`, `#49F942`, `#00FDFD`,
-`#3D76FF`, `#A250FF`, with a near-black purple content color (about `#140E1D`). Each
-stop is the most saturated in-gamut tone of its hue, lightened only as far as that content
-color needs for 4.5:1; the same stops serve light and dark mode.
 
 Light fills carry near-black content (`onPrimaryContainer`), light inks white
 content. The brief's near-black `#0B0B0D` is the first dark container step; the
@@ -156,7 +151,7 @@ Only when `ThemePreset.APOLLO` is active, so upstream presets look as before:
 - Tool calls: 2 dp accent edge, brighter while the tool runs
   (`ui/chat/ToolBubble.kt`).
 - Drawer: icons and labels stay grey (`onSurfaceVariant`); the selected item is
-  filled with the rainbow gradient, or with its screen accent in the colorful mode.
+  pastel purple, or has its screen accent in the colorful mode.
   The IRIS wordmark follows the base accent (white-grey or granite by default).
 
 ## Illustrations

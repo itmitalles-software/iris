@@ -152,7 +152,7 @@ internal fun SettingsAppearancePage(
                 onThemePresetChange = viewModel::onThemePresetChange,
                 accentMode = state.accentMode,
                 accentHue = state.accentHue,
-                onRainbowAccentSelected = viewModel::onRainbowAccentSelected,
+                onNeutralAccentSelected = viewModel::onNeutralAccentSelected,
                 onColorfulAccentSelected = viewModel::onColorfulAccentSelected,
                 onAccentHueChange = viewModel::onAccentHueChange,
             )

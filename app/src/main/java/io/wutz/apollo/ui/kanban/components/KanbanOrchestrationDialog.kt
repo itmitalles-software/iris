@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,7 +31,6 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +46,8 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.KanbanProfile
 import io.wutz.apollo.data.model.OrchestrationSettings
 import io.wutz.apollo.data.model.OrchestrationSettingsUpdate
+import io.wutz.apollo.ui.common.Button
+import io.wutz.apollo.ui.common.TextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

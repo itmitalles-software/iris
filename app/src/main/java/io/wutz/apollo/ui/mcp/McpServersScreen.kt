@@ -158,14 +158,14 @@ fun McpServersScreen(
                 SegmentedButton(
                     selected = state.selectedTab == McpTab.INSTALLED,
                     onClick = { viewModel.setTab(McpTab.INSTALLED) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    shape = SegmentedButtonDefaults.itemShape(0, 2, MaterialTheme.shapes.small),
                 ) {
                     Text(stringResource(R.string.mcp_tab_installed))
                 }
                 SegmentedButton(
                     selected = state.selectedTab == McpTab.CATALOG,
                     onClick = { viewModel.setTab(McpTab.CATALOG) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    shape = SegmentedButtonDefaults.itemShape(1, 2, MaterialTheme.shapes.small),
                 ) {
                     Text(stringResource(R.string.mcp_tab_catalog))
                 }

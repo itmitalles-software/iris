@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -49,6 +47,7 @@ import io.wutz.apollo.theme.ThemePreset
 import io.wutz.apollo.theme.ThemeRegistry
 import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.chat.label
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.settings.SectionCard
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -63,7 +62,7 @@ internal fun AppearanceSection(
     onThemePresetChange: (ThemePreset) -> Unit,
     accentMode: AccentMode = DEFAULT_ACCENT_MODE,
     accentHue: Int = DEFAULT_ACCENT_HUE,
-    onRainbowAccentSelected: () -> Unit = {},
+    onNeutralAccentSelected: () -> Unit = {},
     onColorfulAccentSelected: () -> Unit = {},
     onAccentHueChange: (Int) -> Unit = {},
 ) {
@@ -83,6 +82,7 @@ internal fun AppearanceSection(
                         SegmentedButtonDefaults.itemShape(
                             index = index,
                             count = ThemePreference.entries.size,
+                            baseShape = MaterialTheme.shapes.small,
                         ),
                 ) {
                     Text(
@@ -174,7 +174,7 @@ internal fun AppearanceSection(
             AccentPicker(
                 accentMode = accentMode,
                 accentHue = accentHue,
-                onRainbowSelected = onRainbowAccentSelected,
+                onNeutralSelected = onNeutralAccentSelected,
                 onColorfulSelected = onColorfulAccentSelected,
                 onHueChange = onAccentHueChange,
             )
@@ -354,7 +354,7 @@ internal fun ChatSection(
         CompositionLocalProvider(LocalDensity provides previewDensity) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
             ) {
@@ -368,13 +368,7 @@ internal fun ChatSection(
                         horizontalArrangement = Arrangement.End,
                     ) {
                         Surface(
-                            shape =
-                                RoundedCornerShape(
-                                    topStart = 14.dp,
-                                    topEnd = 14.dp,
-                                    bottomStart = 14.dp,
-                                    bottomEnd = 4.dp,
-                                ),
+                            shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.primary,
                         ) {
                             Text(
@@ -392,13 +386,7 @@ internal fun ChatSection(
                         horizontalArrangement = Arrangement.Start,
                     ) {
                         Surface(
-                            shape =
-                                RoundedCornerShape(
-                                    topStart = 14.dp,
-                                    topEnd = 14.dp,
-                                    bottomStart = 4.dp,
-                                    bottomEnd = 14.dp,
-                                ),
+                            shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
                             Text(

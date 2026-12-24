@@ -20,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,11 +30,9 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,6 +54,9 @@ import io.wutz.apollo.data.model.KanbanTask
 import io.wutz.apollo.data.model.ModelProvider
 import io.wutz.apollo.data.model.PinnedModel
 import io.wutz.apollo.data.model.TaskEstimate
+import io.wutz.apollo.ui.common.Button
+import io.wutz.apollo.ui.common.OutlinedButton
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.expandToggleLabels
 import io.wutz.apollo.ui.common.expandToggleSemantics
 import io.wutz.apollo.ui.common.rememberSyncedTextFieldState

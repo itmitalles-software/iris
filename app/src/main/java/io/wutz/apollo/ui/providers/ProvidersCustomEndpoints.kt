@@ -19,15 +19,12 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,11 +49,14 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.CustomEndpoint
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.theme.LocalSpacing
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.ConfirmDialog
 import io.wutz.apollo.ui.common.ExposedDropdownField
 import io.wutz.apollo.ui.common.ManageableItemCard
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.asString
 
 /** The "Custom endpoints" block of the Providers list (issue #38): header with Add, then one card per endpoint. */

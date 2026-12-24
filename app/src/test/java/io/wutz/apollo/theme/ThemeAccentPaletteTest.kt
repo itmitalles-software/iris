@@ -120,7 +120,7 @@ class ThemeAccentPaletteTest {
 
     @Test
     fun theDefaultAccentIsWhiteGreyInDarkAndGraniteInLight() {
-        assertEquals(AccentMode.RAINBOW, DEFAULT_ACCENT_MODE)
+        assertEquals(AccentMode.NEUTRAL, DEFAULT_ACCENT_MODE)
         assertEquals("the slider still starts at purple", 275, DEFAULT_ACCENT_HUE)
         listOf(false, true).forEach { dark ->
             val c = irisBaseScheme(dark)
@@ -179,24 +179,14 @@ class ThemeAccentPaletteTest {
     }
 
     @Test
-    fun rainbowIsSevenVividSpectrumStopsThatReadWithTheDarkContent() {
-        val rainbow = rainbowAccent()
-        val stops = rainbow.stops
-        assertEquals(7, stops.size)
-        assertEquals("every stop is its own color", 7, stops.toSet().size)
-        stops.forEachIndexed { i, stop ->
-            val ratio = contrastRatio(rainbow.onFill, stop)
-            assertTrue("rainbow stop $i has $ratio with its content color, expected >= 4.5", ratio >= 4.5f)
-            val chroma = maxOf(stop.red, stop.green, stop.blue) - minOf(stop.red, stop.green, stop.blue)
-            assertTrue("rainbow stop $i must stay vivid, chroma $chroma", chroma >= 0.5f)
+    fun menuHighlightIsPastelPurpleWithReadableContent() {
+        listOf(false, true).forEach { dark ->
+            val fill = menuHighlight(dark)
+            val c = fill.container
+            assertTrue("purple", c.blue > c.red && c.red > c.green)
+            assertTrue("pastel, not vivid", c.green > 0.7f && c.blue - c.green < 0.2f)
+            assertTrue(contrastRatio(fill.content, c) >= 7f)
         }
-        val (red, yellow, green, cyan) = listOf(stops[0], stops[2], stops[3], stops[4])
-        assertTrue("red", red.red > 0.9f && red.green < 0.3f && red.blue < 0.3f)
-        assertTrue("a real yellow, not gold", yellow.red > 0.9f && yellow.green > 0.9f && yellow.blue < 0.2f)
-        assertTrue("a bright green", green.green > 0.9f && green.red < 0.5f && green.blue < 0.5f)
-        assertTrue("cyan", cyan.green > 0.9f && cyan.blue > 0.9f && cyan.red < 0.2f)
-        assertTrue("blue", stops[5].blue > 0.9f && stops[5].red < 0.5f)
-        assertTrue("violet", stops[6].blue > 0.9f && stops[6].red > stops[6].green)
     }
 
     private fun forEachScheme(

@@ -841,7 +841,7 @@ object AuthManager {
 
     fun getAccentMode(): AccentMode = serverStore.getLatestState().accentMode
 
-    /** Custom accent hue (0..359); kept while the rainbow or colorful accent is active. */
+    /** Custom accent hue (0..359); kept while the neutral or colorful accent is active. */
     fun getAccentHue(): Int = normalizeHue(serverStore.getLatestState().accentHue)
 
     /** Stores the accent mode and the custom hue together (one store write). */

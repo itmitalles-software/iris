@@ -258,32 +258,6 @@ private fun vividFill(
     onFill: Color,
 ): Color = walk(h, cuspLightness(h), 0.22, STEP) { it.contrastWith(onFill) >= TEXT_CONTRAST + MARGIN }
 
-/** The rainbow accent: gradient stops from red to violet and the one dark content color that reads on all of them. */
-internal class RainbowAccent(
-    val stops: List<Color>,
-    val onFill: Color,
-)
-
-/** HSV hues of the rainbow stops: red, orange, yellow, green, cyan, blue, violet. */
-private val RainbowHues = listOf(0, 30, 60, 120, 180, 240, 275)
-
-private const val RAINBOW_CHROMA_CAP = 0.26
-
-/**
- * The Iris rainbow for highlighted surfaces. Every stop is the most saturated in-gamut tone of its hue
- * (so yellow stays a real yellow and green a bright green), lightened only as far as the dark [RainbowAccent.onFill]
- * needs for AA: blue and violet end up lighter than their cusp, the others keep it. The same stops serve both modes.
- */
-internal fun rainbowAccent(): RainbowAccent {
-    val onFill = tone(oklchHueOf(DEFAULT_ACCENT_HUE), 0.18, 0.03)
-    val stops =
-        RainbowHues.map { hue ->
-            val h = oklchHueOf(hue)
-            walk(h, cuspLightness(h), RAINBOW_CHROMA_CAP, STEP) { it.contrastWith(onFill) >= TEXT_CONTRAST + MARGIN }
-        }
-    return RainbowAccent(stops, onFill)
-}
-
 /**
  * The same roles in grey: every color becomes the neutral of equal luminance. WCAG contrast depends on luminance
  * only, so each contrast ratio the generated roles hold is kept (up to 8-bit rounding, covered by [MARGIN]).

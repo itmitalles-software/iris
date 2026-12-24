@@ -15,14 +15,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +28,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +47,8 @@ import io.wutz.apollo.ui.bots.group.MAX_ALLOWED_BOT_MESSAGES
 import io.wutz.apollo.ui.bots.group.MAX_ALLOWED_CONTINUATION_PASSES
 import io.wutz.apollo.ui.bots.group.WARN_MAX_BOT_MESSAGES
 import io.wutz.apollo.ui.bots.group.WARN_MAX_CONTINUATION_PASSES
+import io.wutz.apollo.ui.common.Button
+import io.wutz.apollo.ui.common.TextButton
 import kotlin.math.roundToInt
 
 @Composable
@@ -185,7 +184,7 @@ fun GroupChatSettingsDialog(
                     Surface(
                         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
                         modifier =
                             Modifier

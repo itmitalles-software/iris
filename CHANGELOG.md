@@ -15,8 +15,11 @@ other change. The entries below keep the names used at the time.
 ### Changed
 
 - The default accent is neutral now: white-grey in dark mode and granite in light
-  mode instead of purple. The rainbow highlight stays, and "Colorful" or your own
-  color can still be chosen in Settings → Appearance.
+  mode instead of purple. "Colorful" or your own color can still be chosen in
+  Settings → Appearance.
+- The selected menu entry is pastel purple with space to the screen edge instead of
+  a full-width rainbow.
+- Corners are nearly square throughout the app.
 - A voice note that could not be transcribed is kept on the device, also when
   there is no connection. "Retry" puts its text into the input field.
 - Sign-in: the keyboard's Go key checks the server and signs in, so the button

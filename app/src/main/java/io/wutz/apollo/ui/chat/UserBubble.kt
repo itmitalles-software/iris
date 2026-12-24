@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -58,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.Attachment
 import io.wutz.apollo.theme.DarkOnSurface
+import io.wutz.apollo.theme.HermesShapes
 import io.wutz.apollo.theme.LightOnSurface
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.theme.LocalThemePreset
@@ -68,8 +68,7 @@ import io.wutz.apollo.ui.chat.tool.rememberToolText
 import io.wutz.apollo.util.BidiUtils
 import kotlinx.coroutines.launch
 
-private val UserBubbleShape =
-    RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp)
+private val UserBubbleShape = HermesShapes.medium
 
 /**
  * The user-message bubble — the universal anchor in the full-bleed chat

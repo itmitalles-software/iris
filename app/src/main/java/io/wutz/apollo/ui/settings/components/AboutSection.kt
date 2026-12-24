@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,9 +33,11 @@ import io.wutz.apollo.OpenSourceLicensesScreen
 import io.wutz.apollo.R
 import io.wutz.apollo.data.update.AppUpdateState
 import io.wutz.apollo.data.update.UpdateNoticeManager
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.IrisArt
 import io.wutz.apollo.ui.common.IrisBrandLockup
 import io.wutz.apollo.ui.common.IrisIllustration
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.common.irisArtEnabled
 import io.wutz.apollo.ui.settings.InfoRow
