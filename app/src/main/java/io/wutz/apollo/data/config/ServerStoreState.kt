@@ -21,7 +21,7 @@ data class ServerStoreState(
     val themePreference: ThemePreference = ThemePreference.DARK,
     val useDynamicColors: Boolean = false,
     val themePreset: ThemePreset = ThemePreset.APOLLO,
-    // Iris accent (owner request 2026-12-21): rainbow on purple by default; the custom hue (0..359)
+    // Iris accent (owner request 2026-12-21): rainbow on a neutral base by default; the custom hue (0..359)
     // is remembered while the rainbow or colorful mode is active.
     val accentMode: AccentMode = DEFAULT_ACCENT_MODE,
     val accentHue: Int = DEFAULT_ACCENT_HUE,

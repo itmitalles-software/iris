@@ -14,6 +14,11 @@ other change. The entries below keep the names used at the time.
 
 ### Changed
 
+- The default accent is neutral now: white-grey in dark mode and granite in light
+  mode instead of purple. The rainbow highlight stays, and "Colorful" or your own
+  color can still be chosen in Settings → Appearance.
+- A voice note that could not be transcribed is kept on the device, also when
+  there is no connection. "Retry" puts its text into the input field.
 - Sign-in: the keyboard's Go key checks the server and signs in, so the button
   under the keyboard is no longer needed, and password managers can fill in the
   user name and password.
@@ -22,6 +27,8 @@ other change. The entries below keep the names used at the time.
 
 ### Fixed
 
+- "Copy error" and the close button in the chat's error message are readable in
+  light mode.
 - A reply that finished while the connection was down no longer leaves the chat
   on "typing" with a half reply next to the complete one.
 - A message or attachment is no longer lost when the chat is switched or the

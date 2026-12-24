@@ -140,12 +140,13 @@ documented in [docs/BRANDING.md](../../../../../../../../docs/BRANDING.md).
 ### Accent system (Iris only)
 
 `AccentMode` + `accentHue` live in `ServerStoreState` (defaults:
-`DEFAULT_ACCENT_MODE` = `RAINBOW`, `DEFAULT_ACCENT_HUE` = 275, Iris purple) and
+`DEFAULT_ACCENT_MODE` = `RAINBOW`, `DEFAULT_ACCENT_HUE` = 275, where the slider starts) and
 reach `HermesControlTheme(accentMode, accentHue)` through `AuthManager` flows.
 Settings → Appearance shows "Rainbow (default)" and "Colorful" chips and a
 rainbow hue slider while Iris is the preset and Material You is off.
 
-- `RAINBOW` (default): one purple base accent for the whole app (also the IRIS
+- `RAINBOW` (default): one neutral base accent (`IrisTheme`: white-grey in dark mode,
+  granite in light mode) for the whole app (also the IRIS
   wordmark); the selected drawer destination is filled with the Iris rainbow
   (`irisRainbowFill()`: a horizontal gradient of seven vivid stops, red, orange,
   yellow, green, cyan, blue, violet, with one dark content color that holds AA
@@ -156,7 +157,7 @@ rainbow hue slider while Iris is the preset and Material You is off.
   Chat is grey (`NEUTRAL_ACCENT_SLOT`, the palette of one hue turned into the
   greys of equal luminance, `greyed()`), but still counts in the rotation, so
   History is yellow and Cron cyan. Drill-downs take their owner's slot; screens
-  outside the drawer (landing, sign-in) keep the base purple (`BASE_ACCENT_SLOT`).
+  outside the drawer (landing, sign-in) keep the base accent (`BASE_ACCENT_SLOT`).
   `Navigation.kt` wraps each entry in `AccentScope(slot)`, which re-provides
   `MaterialTheme` with that accent's primary/secondary/tertiary families.
 - `CUSTOM`: one palette from the user's hue for the whole app.

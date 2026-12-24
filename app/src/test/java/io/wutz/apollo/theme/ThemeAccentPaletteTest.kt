@@ -119,15 +119,28 @@ class ThemeAccentPaletteTest {
     }
 
     @Test
-    fun theDefaultAccentIsTheRainbowOnPurple() {
+    fun theDefaultAccentIsWhiteGreyInDarkAndGraniteInLight() {
         assertEquals(AccentMode.RAINBOW, DEFAULT_ACCENT_MODE)
-        assertEquals(275, DEFAULT_ACCENT_HUE)
-        assertTrue("purple is one of the colorful accents", DEFAULT_ACCENT_HUE in ColorfulAccentHues)
+        assertEquals("the slider still starts at purple", 275, DEFAULT_ACCENT_HUE)
+        listOf(false, true).forEach { dark ->
+            val c = irisBaseScheme(dark)
+            listOf(c.primary, c.primaryContainer, c.secondary, c.secondaryContainer, c.tertiary, c.tertiaryContainer)
+                .forEach { color ->
+                    val chroma = maxOf(color.red, color.green, color.blue) - minOf(color.red, color.green, color.blue)
+                    assertTrue("dark=$dark $color must stay a neutral stone tone", chroma <= 0.09f)
+                }
+            textContrastPairs(c).forEach { (name, pair) -> check(-2, dark, name, pair, 4.5f) }
+            componentGraphicPairs(c).forEach { (name, pair) -> check(-2, dark, name, pair, 3f) }
+            componentTextPairs(c).forEach { (name, pair) -> check(-2, dark, name, pair, 4.5f) }
+            check(-2, dark, "inversePrimary/inverseSurface", c.inversePrimary to c.inverseSurface, 4.5f)
+        }
+        assertTrue("dark: light grey", irisBaseScheme(true).primary.red > 0.8f)
+        assertTrue("light: dark stone", irisBaseScheme(false).primary.red < 0.35f)
+        assertEquals("fixed roles", fixedRoles(irisBaseScheme(true)), fixedRoles(irisBaseScheme(false)))
     }
 
     @Test
-    fun registryIrisIsThePurpleBaseAndPalettesAreCached() {
-        assertSame(IrisTheme, irisPalette(DEFAULT_ACCENT_HUE))
+    fun palettesAreCached() {
         assertSame(irisPalette(10), irisPalette(370))
         assertSame(irisPalette(350), irisPalette(-10))
         assertEquals(0, colorfulAccentHue(5).let { ColorfulAccentHues.indexOf(it) })

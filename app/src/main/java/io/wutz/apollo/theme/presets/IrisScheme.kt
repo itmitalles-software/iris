@@ -3,7 +3,6 @@ package io.wutz.apollo.theme.presets
 import androidx.compose.ui.graphics.Color
 import io.wutz.apollo.theme.AccentNeutrals
 import io.wutz.apollo.theme.AccentRoles
-import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
 import io.wutz.apollo.theme.HermesStatusColors
 import io.wutz.apollo.theme.PaletteColors
 import io.wutz.apollo.theme.ThemePalette
@@ -23,7 +22,8 @@ import java.util.concurrent.ConcurrentHashMap
 // - Light: white page, bars, panels and sheets (owner request 2026-12-21);
 //   separation comes from neutral hairlines (outlineVariant). Only the
 //   highest container tier and surfaceVariant keep a faint neutral grey.
-// The accent is purple with a rainbow highlight by default, colorful (cyan,
+// The accent is neutral by default (white-grey in dark mode, granite in light
+// mode, owner request 2026-12-24) with a rainbow highlight, colorful (cyan,
 // yellow, purple, green and orange spread over the screens, Chat grey) or
 // one custom hue (IrisAccents.kt).
 // Every text/surface pair is >= 4.5:1, enforced by ThemePaletteTest
@@ -193,15 +193,72 @@ fun irisPalette(hue: Int): ThemePalette =
 /** HSV hue whose roles are turned grey for the neutral accent: green, whose vivid fill becomes a calm light grey. */
 private const val NEUTRAL_SOURCE_HUE = 120
 
+private fun irisNeutralRoles(dark: Boolean): AccentRoles =
+    accentRoles(NEUTRAL_SOURCE_HUE, dark, if (dark) IrisDarkNeutrals else IrisLightNeutrals).greyed()
+
 private val irisNeutral: ThemePalette by lazy {
     buildTheme(
-        dark = irisDark(accentRoles(NEUTRAL_SOURCE_HUE, dark = true, neutrals = IrisDarkNeutrals).greyed()),
-        light = irisLight(accentRoles(NEUTRAL_SOURCE_HUE, dark = false, neutrals = IrisLightNeutrals).greyed()),
+        dark = irisDark(irisNeutralRoles(dark = true)),
+        light = irisLight(irisNeutralRoles(dark = false)),
     )
 }
 
 /** The Iris palette (both modes) with a grey accent, for the neutral slot. */
 fun irisNeutralPalette(): ThemePalette = irisNeutral
 
-/** The registry entry: Iris in its default state, the purple base accent. */
-val IrisTheme: ThemePalette = irisPalette(DEFAULT_ACCENT_HUE)
+private fun AccentRoles.withStoneFixedRoles(): AccentRoles =
+    copy(
+        primaryFixed = Color(0xFFE2E4E7),
+        primaryFixedDim = Color(0xFFC5C8CD),
+        onPrimaryFixed = Color(0xFF17191C),
+        onPrimaryFixedVariant = Color(0xFF45494E),
+        secondaryFixed = Color(0xFFE2E4E7),
+        secondaryFixedDim = Color(0xFFC5C8CD),
+        onSecondaryFixed = Color(0xFF17191C),
+        onSecondaryFixedVariant = Color(0xFF45494E),
+        tertiaryFixed = Color(0xFFDCE1E7),
+        tertiaryFixedDim = Color(0xFFBFC6CE),
+        onTertiaryFixed = Color(0xFF171B20),
+        onTertiaryFixedVariant = Color(0xFF414952),
+    )
+
+/** The base accent of dark mode: a white-grey. */
+private val IrisWhiteGrey =
+    irisNeutralRoles(dark = true)
+        .copy(
+            primary = Color(0xFFDADADE),
+            onPrimary = Color(0xFF1B1B1E),
+            primaryContainer = Color(0xFF36363B),
+            onPrimaryContainer = Color(0xFFF0F0F2),
+            secondary = Color(0xFFB9B9BF),
+            onSecondary = Color(0xFF1B1B1E),
+            secondaryContainer = Color(0xFF2A2A2F),
+            onSecondaryContainer = Color(0xFFE8E8EB),
+            tertiary = Color(0xFFC7CBD1),
+            onTertiary = Color(0xFF1B1D20),
+            tertiaryContainer = Color(0xFF2E3236),
+            onTertiaryContainer = Color(0xFFE6E9ED),
+            inversePrimary = Color(0xFF4B4F54),
+        ).withStoneFixedRoles()
+
+/** The base accent of light mode: granite. */
+private val IrisGranite =
+    irisNeutralRoles(dark = false)
+        .copy(
+            primary = Color(0xFF4B4F54),
+            onPrimary = IrisWhite,
+            primaryContainer = Color(0xFFD3D6DA),
+            onPrimaryContainer = Color(0xFF17191C),
+            secondary = Color(0xFF666A70),
+            onSecondary = IrisWhite,
+            secondaryContainer = Color(0xFFE4E6E9),
+            onSecondaryContainer = Color(0xFF202327),
+            tertiary = Color(0xFF5B6470),
+            onTertiary = IrisWhite,
+            tertiaryContainer = Color(0xFFDCE1E7),
+            onTertiaryContainer = Color(0xFF1C2127),
+            inversePrimary = Color(0xFFD0D3D7),
+        ).withStoneFixedRoles()
+
+/** The registry entry: Iris in its default state, the white-grey and granite base accent. */
+val IrisTheme: ThemePalette = buildTheme(dark = irisDark(IrisWhiteGrey), light = irisLight(IrisGranite))

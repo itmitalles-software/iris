@@ -8,13 +8,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import io.wutz.apollo.theme.presets.IrisTheme
 import io.wutz.apollo.theme.presets.irisNeutralPalette
 import io.wutz.apollo.theme.presets.irisPalette
 import kotlinx.serialization.Serializable
 
 /**
  * How the Iris preset picks its accent (owner request 2026-12-21).
- * - [RAINBOW] (default): one purple base accent everywhere; the highlighted drawer
+ * - [RAINBOW] (default): the neutral base accent ([irisBaseScheme]) everywhere; the highlighted drawer
  *   destination is filled with the Iris rainbow ([irisRainbowFill]).
  * - [COLORFUL]: the five [ColorfulAccentHues] are spread evenly over the app's
  *   destinations, one accent per screen ([AccentScope]); Chat is grey.
@@ -24,8 +25,7 @@ import kotlinx.serialization.Serializable
 enum class AccentMode { RAINBOW, COLORFUL, CUSTOM }
 
 /**
- * Iris purple (HSV hue): the base accent of [AccentMode.RAINBOW] and [AccentMode.COLORFUL],
- * and where the custom slider starts.
+ * Iris purple (HSV hue): where the custom slider starts. The base accent itself is neutral.
  */
 const val DEFAULT_ACCENT_HUE = 275
 
@@ -41,7 +41,7 @@ val ColorfulAccentHues: List<Int> = listOf(180, 60, 275, 120, 30)
 /** Slot of a grey accent: Chat in [AccentMode.COLORFUL]. */
 const val NEUTRAL_ACCENT_SLOT = -1
 
-/** Slot of screens that keep the app's base accent (purple) in every mode, e.g. sign-in. */
+/** Slot of screens that keep the app's base accent in every mode, e.g. sign-in. */
 const val BASE_ACCENT_SLOT = -2
 
 /** Accent state of the Iris preset; null in the composition when another preset or Material You is active. */
@@ -59,6 +59,9 @@ internal fun irisScheme(
     hue: Int,
     dark: Boolean,
 ): ColorScheme = requireNotNull(irisPalette(hue).schemeFor(dark))
+
+/** The base accent of [AccentMode.RAINBOW] and [AccentMode.COLORFUL]: white-grey in dark mode, granite in light mode. */
+internal fun irisBaseScheme(dark: Boolean): ColorScheme = requireNotNull(IrisTheme.schemeFor(dark))
 
 /** Iris color scheme with a grey accent in the given mode. */
 internal fun irisNeutralScheme(dark: Boolean): ColorScheme = requireNotNull(irisNeutralPalette().schemeFor(dark))

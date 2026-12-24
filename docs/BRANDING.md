@@ -25,7 +25,7 @@ licenses of Hermes Mobile and Hermes Agent cover code, not trademarks.
 ## Visual direction
 
 Classical meets technical: dark monumental surfaces (pure white in light
-mode), a purple accent with a rainbow highlight, Roman capitals, and fine technical linework
+mode), a neutral accent (white-grey, granite) with a rainbow highlight, Roman capitals, and fine technical linework
 (dial ticks, grid, Greek-key band) used sparingly. No fantasy chrome, no heavy textures, no
 decorative animation; readability and speed come first.
 
@@ -89,8 +89,8 @@ CairoSVG. FontTools and CairoSVG are asset-generation dependencies only.
 
 ## Colour
 
-Owner request 2026-12-21: light mode is white, the accent is purple with a
-rainbow highlight by default, colorful per screen or freely chosen on a rainbow slider. Neutrals and status colors are
+Owner requests 2026-12-21 and 2026-12-24: light mode is white, the accent is white-grey in dark
+mode and granite in light mode with a rainbow highlight by default, colorful per screen or freely chosen on a rainbow slider. Neutrals and status colors are
 fixed in `theme/presets/IrisScheme.kt`; the accent families are generated per
 hue in `theme/AccentPalette.kt` (OKLCH with WCAG correction, see
 `theme/THEMES.md`). All text pairs are >= 4.5:1, graphics >= 3:1
@@ -106,7 +106,7 @@ used until then is superseded.
 | Outline / outline variant (hairline) | `#7D7972` / `#34343B` | `#737373` / `#E3E3E3` |
 | Success / warning / error / info | `#93C493` / `#DDAA5E` / `#E5857A` / `#94B9DE` | `#2D6A39` / `#805300` / `#B3261E` / `#2B5C8C` |
 
-Accents. "Rainbow" (the default) uses purple everywhere and fills the selected
+Accents. "Rainbow" (the default) uses the neutral base accent everywhere and fills the selected
 drawer destination with the rainbow gradient (red, orange, yellow, green, cyan,
 blue, violet; one near-black content color holds 4.5:1 on every stop). "Colorful"
 assigns the five accents below round-robin to the drawer destinations, with Chat in
@@ -115,6 +115,7 @@ the rotation; "Custom" generates the same roles from any hue (slider start 275, 
 
 | Accent (HSV hue) | Light ink (`primary`) | Light fill (`primaryContainer`) | Dark ink (`primary`) | Dark container |
 | --- | --- | --- | --- | --- |
+| Base: white-grey (dark), granite (light) | `#4B4F54` | `#D3D6DA` | `#DADADE` | `#36363B` |
 | Cyan (180) | `#008282` | `#00FDFD` | `#00D8D8` | `#003B3B` |
 | Yellow (60) | `#787800` | `#FCFC00` | `#C5C631` | `#353500` |
 | Purple (275) | `#9C39FF` | `#A05CF5` | `#CAACFF` | `#3A2855` |
@@ -156,7 +157,7 @@ Only when `ThemePreset.APOLLO` is active, so upstream presets look as before:
   (`ui/chat/ToolBubble.kt`).
 - Drawer: icons and labels stay grey (`onSurfaceVariant`); the selected item is
   filled with the rainbow gradient, or with its screen accent in the colorful mode.
-  The IRIS wordmark follows the base accent (purple by default).
+  The IRIS wordmark follows the base accent (white-grey or granite by default).
 
 ## Illustrations
 
