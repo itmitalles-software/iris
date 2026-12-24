@@ -13,16 +13,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.InstallDesktop
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,9 +31,11 @@ import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.PluginCatalogEntry
 import io.wutz.apollo.theme.LocalHermesStatusColors
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.FilterChipRow
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.SearchBar
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.asString
@@ -164,7 +163,7 @@ fun CatalogPluginCard(
 
                 val isOfficial = entry.isOfficial
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color =
                         if (isOfficial) {
                             MaterialTheme.colorScheme.primaryContainer

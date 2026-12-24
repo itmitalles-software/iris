@@ -15,12 +15,10 @@ import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,9 +39,11 @@ import io.wutz.apollo.data.model.MessagingPlatform
 import io.wutz.apollo.data.model.MessagingPlatformUpdate
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.ui.channels.ConfigureForm
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.ConfirmDialog
 import io.wutz.apollo.ui.common.ManageableItemCard
 import io.wutz.apollo.ui.common.ManageableToggle
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
 import kotlinx.coroutines.launch

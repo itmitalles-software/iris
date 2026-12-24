@@ -14,13 +14,11 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,8 +34,10 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.GatewayMigrationPlan
 import io.wutz.apollo.theme.Spacing
 import io.wutz.apollo.theme.flatCardBorder
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.ConfirmDialog
 import io.wutz.apollo.ui.common.InfoRow
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.SectionHeader
 import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType

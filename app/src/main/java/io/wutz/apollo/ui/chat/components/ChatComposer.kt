@@ -33,7 +33,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -300,7 +299,7 @@ fun ChatInputBar(
                                     Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 12.dp, vertical = 4.dp),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                                 border =
                                     BorderStroke(
@@ -614,7 +613,7 @@ private fun VoiceNoteLockHintOverlay(
                 maxLines = 1,
                 modifier =
                     Modifier
-                        .background(palette.card, RoundedCornerShape(6.dp))
+                        .background(palette.card, MaterialTheme.shapes.extraSmall)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -624,7 +623,7 @@ private fun VoiceNoteLockHintOverlay(
                 modifier =
                     Modifier
                         .size(36.dp)
-                        .background(palette.control, RoundedCornerShape(8.dp)),
+                        .background(palette.control, MaterialTheme.shapes.small),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -670,7 +669,7 @@ fun AttachmentChip(
     val thumbnail = attachment.uri
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         tonalElevation = 2.dp,
     ) {
         Row(
@@ -684,7 +683,7 @@ fun AttachmentChip(
                     modifier =
                         Modifier
                             .size(40.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(MaterialTheme.shapes.extraSmall)
                             .clickable(onClick = onPreview)
                             .testTag("attachment_preview"),
                     contentScale = ContentScale.Crop,

@@ -709,12 +709,12 @@ class AuthManagerTest {
         AuthManager.setAccent(AccentMode.COLORFUL, AuthManager.getAccentHue())
         assertEquals(AccentMode.COLORFUL, AuthManager.getAccentMode())
         assertEquals(48, AuthManager.getAccentHue())
-        AuthManager.setAccent(AccentMode.RAINBOW, AuthManager.getAccentHue())
-        assertEquals(AccentMode.RAINBOW, AuthManager.getAccentMode())
+        AuthManager.setAccent(AccentMode.NEUTRAL, AuthManager.getAccentHue())
+        assertEquals(AccentMode.NEUTRAL, AuthManager.getAccentMode())
         assertEquals(48, AuthManager.getAccentHue())
         kotlinx.coroutines.runBlocking {
             kotlinx.coroutines.withTimeout(5_000) {
-                AuthManager.accentModeFlow.first { it == AccentMode.RAINBOW }
+                AuthManager.accentModeFlow.first { it == AccentMode.NEUTRAL }
                 AuthManager.accentHueFlow.first { it == 48 }
             }
         }

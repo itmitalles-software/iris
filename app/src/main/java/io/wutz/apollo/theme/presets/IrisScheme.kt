@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
 //   separation comes from neutral hairlines (outlineVariant). Only the
 //   highest container tier and surfaceVariant keep a faint neutral grey.
 // The accent is neutral by default (white-grey in dark mode, granite in light
-// mode, owner request 2026-12-24) with a rainbow highlight, colorful (cyan,
+// mode, owner request 2026-12-24) with a pastel purple highlight, colorful (cyan,
 // yellow, purple, green and orange spread over the screens, Chat grey) or
 // one custom hue (IrisAccents.kt).
 // Every text/surface pair is >= 4.5:1, enforced by ThemePaletteTest

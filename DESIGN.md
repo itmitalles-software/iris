@@ -44,7 +44,7 @@ The visual language follows Material 3 guidelines strictly adapted for developer
 - **Core Principle**: Zero fluff. Fast render cycles, explicit states, flat surfaces, and zero visual ambiguity.
 
 ## Colors
-The app supports 8 built-in presets: `Iris` (the default: true black in dark mode, pure white in light mode, with a neutral accent (white-grey in dark mode, granite in light mode) and a rainbow highlight, colorful accents or a user-chosen one, see [docs/BRANDING.md](docs/BRANDING.md)), `Default/Slate`, `Monochrome`, `Gruvbox`, `Catppuccin`, `AMOLED`, `Nord` and `Garnet`, plus optional Android 12+ wallpaper theming. The app starts in dark mode. `Theme.kt` selects the preset; `PaletteTemplate.kt` maps its colors to Material slots. AMOLED is dark-only; light mode falls back to Default.
+The app supports 8 built-in presets: `Iris` (the default: true black in dark mode, pure white in light mode, with a neutral accent (white-grey in dark mode, granite in light mode) and a pastel purple menu highlight, colorful accents or a user-chosen one, see [docs/BRANDING.md](docs/BRANDING.md)), `Default/Slate`, `Monochrome`, `Gruvbox`, `Catppuccin`, `AMOLED`, `Nord` and `Garnet`, plus optional Android 12+ wallpaper theming. The app starts in dark mode. `Theme.kt` selects the preset; `PaletteTemplate.kt` maps its colors to Material slots. AMOLED is dark-only; light mode falls back to Default.
 
 1. **Surfaces**:
    - `MaterialTheme.colorScheme.background`: Main canvas and full-bleed chat background.
@@ -52,9 +52,9 @@ The app supports 8 built-in presets: `Iris` (the default: true black in dark mod
    - Pair surfaces with their corresponding foreground tokens; do not assume Default Dark values apply to light or dynamic themes.
 2. **Accents & Tints**:
    - Primary accent is reserved for interactive controls, user bubbles, selected drawer icons, and active tabs. In the Iris preset, user bubbles use the accent `primaryContainer` with an accent hairline instead (see Components).
-   - Iris accent (`theme/IrisAccents.kt`, `theme/THEMES.md`): by default ("Rainbow") one neutral accent everywhere, white-grey in dark mode and granite in light mode, and the selected drawer destination filled with the Iris rainbow gradient. "Colorful" assigns cyan, yellow, purple, green and orange round-robin to the drawer destinations (Chat is grey) through `AccentScope`; "Custom" uses one hue from the rainbow slider in Settings → Appearance. Drawer icons stay grey in every mode. Use `MaterialTheme.colorScheme` roles only; never hardcode an accent or assume the primary is the same on every screen.
+   - Iris accent (`theme/IrisAccents.kt`, `theme/THEMES.md`): by default ("Neutral") one neutral accent everywhere, white-grey in dark mode and granite in light mode, and the selected drawer destination in pastel purple, inset by 12dp. "Colorful" assigns cyan, yellow, purple, green and orange round-robin to the drawer destinations (Chat is grey) through `AccentScope`; "Custom" uses one hue from the rainbow slider in Settings → Appearance. Drawer icons stay grey in every mode. Use `MaterialTheme.colorScheme` roles only; never hardcode an accent or assume the primary is the same on every screen.
    - Iris light mode is pure white on every surface tier except `surfaceContainerHighest`/`surfaceVariant` (`#F0F0F0`, default cards, filled fields, switch tracks). Separate cards, fields and panels with `outlineVariant` hairlines or `outline` borders, not tinted fills. A `Card`/`Surface` filled with a white tier takes `border = flatCardBorder(<fill>)` (`theme/FlatCardBorder.kt`), which draws the 1 dp `outlineVariant` hairline in light Iris only. Content on an Iris `primaryContainer` (a vivid fill in light mode) uses `onPrimaryContainer`.
-   - A selected navigation drawer item shows its icon and label in the content color of its fill (`onPrimaryContainer`, or the rainbow's dark content color); unselected icons are `onSurfaceVariant` grey, never tinted.
+   - A selected navigation drawer item shows its icon and label in the content color of its fill (`onPrimaryContainer`, or the dark content color of the pastel purple); unselected icons are `onSurfaceVariant` grey, never tinted.
 3. **Semantic Status Colors (`HermesStatusColors`)**:
    - Access semantic status colors through `LocalHermesStatusColors.current`, including when dynamic Material colors are active. Do not substitute Material accent colors for success/warning/error/info.
    - Pair status colors with icons or labels; color alone is insufficient, especially in Monochrome and AMOLED.
@@ -97,12 +97,9 @@ The app supports 8 built-in presets: `Iris` (the default: true black in dark mod
 
 ## Shapes
 - **Corner Radii Hierarchy (`Shapes.kt`)**:
-  - `MaterialTheme.shapes.extraSmall`: `4dp`.
-  - `MaterialTheme.shapes.small`: `8dp`.
-  - `MaterialTheme.shapes.medium`: `12dp`.
-  - `MaterialTheme.shapes.large`: `16dp`.
-  - `MaterialTheme.shapes.extraLarge`: `28dp`.
-  - Use the existing component's shape contract. Square and circular shapes are component choices, not additional `HermesShapes` tokens.
+  - Corners are nearly square (owner request 2026-12-24): `extraSmall` `2dp`, `small` `3dp`, `medium` and `large` `4dp`, `extraLarge` `6dp`.
+  - Use the tokens, not literal radii, and import `Button`, `FilledTonalButton`, `OutlinedButton` and `TextButton` from `ui/common/HermesButtons.kt`: Material draws its own as pills. `SmallCornersTest` checks both.
+  - Only status dots, avatars, color swatches, switches, radio buttons and slider thumbs are round.
 
 ## Components
 - **Top App Bar**: Flat surface; reuse `HermesScaffold` and its supported slots instead of duplicating dimensions or controls.

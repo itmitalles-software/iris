@@ -394,10 +394,10 @@ class SettingsViewModel(
         AuthManager.setThemePreset(preset)
     }
 
-    /** The rainbow default; the stored custom hue stays for the next slider move. */
-    fun onRainbowAccentSelected() {
-        _uiState.update { it.copy(accentMode = AccentMode.RAINBOW, isSaved = false) }
-        AuthManager.setAccent(AccentMode.RAINBOW, _uiState.value.accentHue)
+    /** The neutral default; the stored custom hue stays for the next slider move. */
+    fun onNeutralAccentSelected() {
+        _uiState.update { it.copy(accentMode = AccentMode.NEUTRAL, isSaved = false) }
+        AuthManager.setAccent(AccentMode.NEUTRAL, _uiState.value.accentHue)
     }
 
     /** One accent per screen; the stored custom hue stays for the next slider move. */

@@ -91,10 +91,10 @@ class SettingsViewModelTest {
         assertEquals("the custom hue is kept", 48, viewModel.uiState.value.accentHue)
         verify(exactly = 1) { AuthManager.setAccent(AccentMode.COLORFUL, 48) }
 
-        viewModel.onRainbowAccentSelected()
-        assertEquals(AccentMode.RAINBOW, viewModel.uiState.value.accentMode)
+        viewModel.onNeutralAccentSelected()
+        assertEquals(AccentMode.NEUTRAL, viewModel.uiState.value.accentMode)
         assertEquals("the custom hue is kept", 48, viewModel.uiState.value.accentHue)
-        verify(exactly = 1) { AuthManager.setAccent(AccentMode.RAINBOW, 48) }
+        verify(exactly = 1) { AuthManager.setAccent(AccentMode.NEUTRAL, 48) }
     }
 
     @Test

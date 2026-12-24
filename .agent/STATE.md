@@ -1,6 +1,6 @@
 # Iris (formerly Apollo) — verified state
 
-_Last updated: 2026-12-24 (neutral base accent, kept voice notes; v0.3.0 still prepared, handover #180)_
+_Last updated: 2026-12-24 (neutral accent, small corners, kept voice notes; v0.3.0 on hold by the owner, handover #180)_
 
 Owner decisions are in `DECISIONS.md`; open work is in GitHub Issues
 (#4 real-phone check, #28 credential recovery after a device transfer, and

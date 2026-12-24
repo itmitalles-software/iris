@@ -53,7 +53,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -77,7 +76,7 @@ import io.wutz.apollo.theme.AccentScope
 import io.wutz.apollo.theme.IrisWordmarkStyle
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.theme.LocalIrisAccent
-import io.wutz.apollo.theme.irisRainbowFill
+import io.wutz.apollo.theme.irisMenuHighlight
 import io.wutz.apollo.ui.common.DisableDrawerGestures
 import io.wutz.apollo.ui.common.DrawerGestureController
 import io.wutz.apollo.ui.common.LocalDrawerGestureController
@@ -498,7 +497,9 @@ internal fun ColumnScope.AppDrawerItems(
     )
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-    val rainbow = irisRainbowFill()
+    val highlight = irisMenuHighlight()
+    // Large font sizes may wrap a label, so the item keeps its flexible Material height there.
+    val itemHeight = if (LocalDensity.current.fontScale > 1.3f) Modifier else Modifier.height(48.dp)
     for (section in DrawerSection.entries) {
         Text(
             text = stringResource(section.titleRes).uppercase(),
@@ -525,26 +526,16 @@ internal fun ColumnScope.AppDrawerItems(
                         label = { Text(stringResource(entry.labelRes)) },
                         selected = selected,
                         onClick = { onNavigate(entry.key) },
-                        // The rainbow is a gradient, so it replaces the container color behind the item.
-                        modifier =
-                            if (selected && rainbow != null) {
-                                Modifier.background(rainbow.brush, CircleShape)
-                            } else {
-                                Modifier
-                            },
-                        shape = CircleShape,
+                        modifier = Modifier.padding(horizontal = 12.dp).then(itemHeight),
+                        shape = MaterialTheme.shapes.small,
                         colors =
                             NavigationDrawerItemDefaults.colors(
                                 selectedContainerColor =
-                                    if (rainbow != null) {
-                                        Color.Transparent
-                                    } else {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    },
-                                selectedTextColor = rainbow?.onFill ?: MaterialTheme.colorScheme.onPrimaryContainer,
+                                    highlight?.container ?: MaterialTheme.colorScheme.primaryContainer,
+                                selectedTextColor = highlight?.content ?: MaterialTheme.colorScheme.onPrimaryContainer,
                                 // Iris light fills are vivid; their content color keeps the icon AA.
                                 selectedIconColor =
-                                    rainbow?.onFill
+                                    highlight?.content
                                         ?: if (LocalIrisAccent.current != null) {
                                             MaterialTheme.colorScheme.onPrimaryContainer
                                         } else {

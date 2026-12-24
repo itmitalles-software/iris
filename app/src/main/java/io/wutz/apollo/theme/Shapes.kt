@@ -5,21 +5,23 @@ import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
 /**
- * Unified shape system — aligned to 8 dp rhythm (4/8/12/16/28).
+ * Unified shape system: nearly square corners (owner request 2026-12-24).
  *
  * | Token        | Radius | Use case                              |
  * |--------------|--------|---------------------------------------|
- * | extraSmall   | 4 dp   | Chips, badges, inline toggles         |
- * | small        | 8 dp   | Text fields, small cards, small FAB   |
- * | medium       | 12 dp  | Standard cards, list rows, dialogs    |
- * | large        | 16 dp  | Large cards, bottom sheets, FAB       |
- * | extraLarge   | 28 dp  | Feature cards, full-bleed surfaces   |
+ * | extraSmall   | 2 dp   | Chips, badges, text fields            |
+ * | small        | 3 dp   | Buttons, small cards                  |
+ * | medium       | 4 dp   | Standard cards, list rows, bubbles    |
+ * | large        | 4 dp   | Large cards, FAB                      |
+ * | extraLarge   | 6 dp   | Dialogs, bottom sheets                |
+ *
+ * Status dots, avatars, color swatches, switches and slider thumbs stay round.
  */
 val HermesShapes =
     Shapes(
-        extraSmall = RoundedCornerShape(4.dp),
-        small = RoundedCornerShape(8.dp),
-        medium = RoundedCornerShape(12.dp),
-        large = RoundedCornerShape(16.dp),
-        extraLarge = RoundedCornerShape(28.dp),
+        extraSmall = RoundedCornerShape(2.dp),
+        small = RoundedCornerShape(3.dp),
+        medium = RoundedCornerShape(4.dp),
+        large = RoundedCornerShape(4.dp),
+        extraLarge = RoundedCornerShape(6.dp),
     )

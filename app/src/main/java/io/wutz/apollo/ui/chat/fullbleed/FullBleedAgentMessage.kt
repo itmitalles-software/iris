@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -277,7 +276,7 @@ private fun MessageReactionButton(
                         modifier =
                             Modifier
                                 .size(48.dp)
-                                .clip(CircleShape)
+                                .clip(MaterialTheme.shapes.small)
                                 .background(
                                     if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                                 ).selectable(

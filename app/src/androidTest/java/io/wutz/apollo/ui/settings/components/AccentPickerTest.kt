@@ -50,7 +50,7 @@ class AccentPickerTest {
                     AccentPicker(
                         accentMode = mode,
                         accentHue = hue,
-                        onRainbowSelected = { mode = AccentMode.RAINBOW },
+                        onNeutralSelected = { mode = AccentMode.NEUTRAL },
                         onColorfulSelected = { mode = AccentMode.COLORFUL },
                         onHueChange = {
                             mode = AccentMode.CUSTOM
@@ -61,8 +61,8 @@ class AccentPickerTest {
             }
         }
 
-        assertEquals("rainbow is the default", AccentMode.RAINBOW, mode)
-        composeRule.onNodeWithTag("accent_rainbow").assertIsSelected()
+        assertEquals("neutral is the default", AccentMode.NEUTRAL, mode)
+        composeRule.onNodeWithTag("accent_neutral").assertIsSelected()
         composeRule.onNodeWithTag("accent_colorful").assertIsNotSelected()
         composeRule
             .onNodeWithTag("accent_hue_slider")
@@ -75,7 +75,7 @@ class AccentPickerTest {
         composeRule.waitForIdle()
         assertEquals(AccentMode.CUSTOM, mode)
         assertEquals(48, hue)
-        composeRule.onNodeWithTag("accent_rainbow").assertIsNotSelected()
+        composeRule.onNodeWithTag("accent_neutral").assertIsNotSelected()
         composeRule.onNodeWithTag("accent_colorful").assertIsNotSelected()
         composeRule.onNodeWithTag("accent_preview").assertIsDisplayed()
         composeRule
@@ -87,13 +87,13 @@ class AccentPickerTest {
         assertEquals(AccentMode.COLORFUL, mode)
         assertEquals("the custom hue is kept", 48, hue)
         composeRule.onNodeWithTag("accent_colorful").assertIsSelected()
-        composeRule.onNodeWithTag("accent_rainbow").assertIsNotSelected()
+        composeRule.onNodeWithTag("accent_neutral").assertIsNotSelected()
 
-        composeRule.onNodeWithTag("accent_rainbow").performClick()
+        composeRule.onNodeWithTag("accent_neutral").performClick()
         composeRule.waitForIdle()
-        assertEquals(AccentMode.RAINBOW, mode)
+        assertEquals(AccentMode.NEUTRAL, mode)
         assertEquals("the custom hue is kept", 48, hue)
-        composeRule.onNodeWithTag("accent_rainbow").assertIsSelected()
+        composeRule.onNodeWithTag("accent_neutral").assertIsSelected()
         composeRule.onNodeWithTag("accent_colorful").assertIsNotSelected()
     }
 
@@ -110,7 +110,7 @@ class AccentPickerTest {
                 AccentPicker(
                     accentMode = DEFAULT_ACCENT_MODE,
                     accentHue = DEFAULT_ACCENT_HUE,
-                    onRainbowSelected = {},
+                    onNeutralSelected = {},
                     onColorfulSelected = {},
                     onHueChange = { committed = it },
                 )

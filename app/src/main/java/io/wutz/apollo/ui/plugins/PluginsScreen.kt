@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.InstallDesktop
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,14 +30,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +55,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.PluginCatalogEntry
 import io.wutz.apollo.data.model.PluginInfo
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.DetailDialog
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
@@ -67,10 +65,12 @@ import io.wutz.apollo.ui.common.ManageableFilterRow
 import io.wutz.apollo.ui.common.ManageableItemCard
 import io.wutz.apollo.ui.common.ManageableToggle
 import io.wutz.apollo.ui.common.NavIcon
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
 import io.wutz.apollo.ui.common.StatusFilter
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.common.clearOnScopeChange
@@ -229,14 +229,14 @@ fun PluginsScreen(
                 SegmentedButton(
                     selected = state.selectedTab == PluginsTab.INSTALLED,
                     onClick = { viewModel.setTab(PluginsTab.INSTALLED) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    shape = SegmentedButtonDefaults.itemShape(0, 2, MaterialTheme.shapes.small),
                 ) {
                     Text(stringResource(R.string.plugins_tab_installed))
                 }
                 SegmentedButton(
                     selected = state.selectedTab == PluginsTab.CATALOG,
                     onClick = { viewModel.setTab(PluginsTab.CATALOG) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    shape = SegmentedButtonDefaults.itemShape(1, 2, MaterialTheme.shapes.small),
                 ) {
                     Text(stringResource(R.string.plugins_tab_catalog))
                 }

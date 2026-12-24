@@ -82,7 +82,7 @@ fun HermesControlTheme(
                 dynamicLightColorScheme(context)
             }
         } else if (irisAccent != null) {
-            // Rainbow and colorful share the neutral base (also everything outside an AccentScope,
+            // Neutral and colorful share the neutral base (also everything outside an AccentScope,
             // e.g. the IRIS wordmark); only a custom accent replaces it.
             if (accentMode == AccentMode.CUSTOM) {
                 irisScheme(irisAccent.hue, darkTheme)

@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,6 +33,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.SkillScanFinding
 import io.wutz.apollo.data.model.SkillScanResponse
 import io.wutz.apollo.theme.LocalHermesStatusColors
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.skills.SkillScanPresentation
@@ -76,7 +75,7 @@ fun SkillScanSection(
             scanError != null -> {
                 Surface(
                     color = LocalHermesStatusColors.current.errorContainer,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.small,
                 ) {
                     Text(
                         text = scanError.asString(),
@@ -134,7 +133,7 @@ fun ScanResultCard(result: SkillScanResponse) {
                 )
                 Surface(
                     color = policyColor.copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(50),
+                    shape = MaterialTheme.shapes.extraSmall,
                 ) {
                     Text(
                         text = policyLabel,
@@ -180,7 +179,7 @@ fun ScanResultCard(result: SkillScanResponse) {
                         val sevColor = SkillScanPresentation.resolveSeverityColor(sev, statusColors)
                         Surface(
                             color = sevColor.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(50),
+                            shape = MaterialTheme.shapes.extraSmall,
                         ) {
                             Text(
                                 text = "$count $sev",
@@ -231,7 +230,7 @@ fun ScanFindingRow(finding: SkillScanFinding) {
         ) {
             Surface(
                 color = severityColor.copy(alpha = 0.15f),
-                shape = RoundedCornerShape(4.dp),
+                shape = MaterialTheme.shapes.extraSmall,
             ) {
                 Text(
                     text = finding.severity,

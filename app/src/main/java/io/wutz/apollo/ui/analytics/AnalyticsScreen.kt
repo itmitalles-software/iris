@@ -162,7 +162,7 @@ private fun AnalyticsContent(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.medium,
                 ) {
                     Box(
                         modifier =
@@ -326,7 +326,7 @@ private fun TotalsCard(totals: io.wutz.apollo.data.model.AnalyticsTotals) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -395,7 +395,7 @@ private fun DailyCostChart(entries: List<AnalyticsDailyEntry>) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             if (maxCost <= 0.0) {
@@ -458,7 +458,7 @@ private fun ModelRow(model: ModelsAnalyticsModelEntry) {
     val status = LocalHermesStatusColors.current
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
@@ -509,7 +509,7 @@ private fun ModelEntryRow(entry: io.wutz.apollo.data.model.AnalyticsModelEntry) 
     val status = LocalHermesStatusColors.current
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Row(
             modifier =
@@ -554,7 +554,7 @@ private fun ModelEntryRow(entry: io.wutz.apollo.data.model.AnalyticsModelEntry) 
 private fun SkillRow(skill: io.wutz.apollo.data.model.AnalyticsSkillEntry) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Row(
             modifier =
@@ -591,7 +591,7 @@ private fun SkillRow(skill: io.wutz.apollo.data.model.AnalyticsSkillEntry) {
 private fun ToolRow(tool: io.wutz.apollo.data.model.AnalyticsToolUsage) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Row(
             modifier =

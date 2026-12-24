@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -40,7 +39,6 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -53,14 +51,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -101,11 +97,14 @@ import io.wutz.apollo.data.model.TaskLinks
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.ui.chat.MarkdownText
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.ConfirmDialog
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.NavIcon
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.SkeletonListState
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
@@ -534,7 +533,7 @@ internal fun TaskNotificationsCard(
     onToggle: (platform: String, subscribed: Boolean) -> Unit,
 ) {
     Card(
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -608,7 +607,7 @@ private fun TaskDiagnosticsSection(
                     CardDefaults.cardColors(
                         containerColor = statusColors.error.copy(alpha = 0.15f),
                     ),
-                shape = RoundedCornerShape(8.dp),
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
@@ -636,7 +635,7 @@ private fun TaskDiagnosticsSection(
                         Spacer(modifier = Modifier.height(8.dp))
                         Button(
                             onClick = onReclaim,
-                            shape = RoundedCornerShape(6.dp),
+                            shape = MaterialTheme.shapes.extraSmall,
                         ) {
                             Text(stringResource(R.string.kanban_reclaim_task))
                         }
@@ -665,7 +664,7 @@ private fun TaskAttributesCard(
 
     // Metadata / Attributes card
     Card(
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -780,7 +779,7 @@ internal fun TaskDependenciesCard(
 ) {
     var parentDraft by remember { mutableStateOf("") }
     Card(
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -862,7 +861,7 @@ private fun TaskEstimateCard(
     onEstimate: () -> Unit,
 ) {
     Card(
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -938,7 +937,7 @@ private fun TaskDescriptionCard(
     var isEditingDescription by remember { mutableStateOf(false) }
     var descriptionDraft by remember(body) { mutableStateOf(body ?: "") }
     Card(
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -1003,7 +1002,7 @@ private fun TaskDescriptionCard(
 @Composable
 private fun TaskOutcomeCard(summary: String) {
     Card(
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -1049,7 +1048,7 @@ private fun TaskDiscussionTab(
                 items(comments, key = { it.id }) { comment ->
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(10.dp)) {
@@ -1185,7 +1184,7 @@ private fun TaskRunsTab(
             items(runs, key = { it.id }) { run ->
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
@@ -1262,7 +1261,7 @@ private fun TaskRunsTab(
                 Spacer(modifier = Modifier.height(6.dp))
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -1615,7 +1614,7 @@ private fun TaskFilesTab(
                 items(attachments, key = { it.id }) { att ->
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(

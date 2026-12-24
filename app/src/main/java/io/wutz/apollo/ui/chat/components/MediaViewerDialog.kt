@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Audiotrack
@@ -297,7 +296,7 @@ private fun MediaViewerContent(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Surface(
-                        shape = CircleShape,
+                        shape = MaterialTheme.shapes.small,
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.size(100.dp),
                     ) {
@@ -435,7 +434,7 @@ private fun MediaViewerContent(
                     modifier = Modifier.align(Alignment.Center),
                 ) {
                     Surface(
-                        shape = CircleShape,
+                        shape = MaterialTheme.shapes.small,
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
                         modifier =
                             Modifier

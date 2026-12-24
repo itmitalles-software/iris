@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -42,17 +41,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,6 +75,9 @@ import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.chat.SubagentIndicator
 import io.wutz.apollo.ui.chat.SubagentTranscriptUiState
+import io.wutz.apollo.ui.common.FilledTonalButton
+import io.wutz.apollo.ui.common.OutlinedButton
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.common.expandToggleLabels
 import io.wutz.apollo.ui.common.expandToggleSemantics
@@ -327,7 +326,7 @@ private fun ProcessInspectionCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth().testTag("process_row_${process.sessionId}"),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
@@ -527,7 +526,7 @@ private fun TodoInspectionCard(
                         Modifier
                     },
                 ),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color =
             if (depth > 0) {
                 MaterialTheme.colorScheme.surfaceContainer
@@ -603,7 +602,7 @@ private fun TodoInspectionCard(
             if (row.hasChildren) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 ) {
                     Text(
@@ -695,7 +694,7 @@ private fun InspectionItemCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
@@ -723,7 +722,7 @@ private fun InspectionItemCard(
 
                 Spacer(modifier = Modifier.width(8.dp))
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = statusTint.copy(alpha = 0.15f),
                 ) {
                     Text(
@@ -776,7 +775,7 @@ private fun InspectionItemCard(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                             .padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -956,7 +955,7 @@ private fun SubagentTranscriptView(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth().testTag("subagent_transcript_container"),
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainerLowest),
     ) {

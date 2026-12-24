@@ -50,11 +50,16 @@ burying them in dated log entries.
   and centred over the info column, and one saturated palette (`iris`) for
   rainbow, wordmark, interface and code highlighting (strings orange, numbers
   yellow, keywords blue, comments green). Files: `integrations/hermes-tui/`.
+- **Nearly square corners and a pastel menu selection** (2026-12-24, owner note on the accent review
+  page: "alle border radi viel kleiner"): 2 to 6 dp from `HermesShapes`, app buttons instead of
+  Material pills (`ui/common/HermesButtons.kt`); dots, avatars, switches and thumbs stay round. The
+  selected drawer destination is pastel purple, 48 dp high and inset by 12 dp instead of the
+  full-width rainbow. The illustrations stay purple. v0.3.0 is not released for now.
 - **Neutral base accent** (2026-12-24, owner note on the daily-use review page: "änder die
   akzentfarbe im darkmode auf weissgrau und im light mode auf granit"): the base accent of
   Rainbow and Colorful is white-grey `#DADADE` in dark and granite `#4B4F54` in light mode
-  (`theme/presets/IrisScheme.kt`). The rainbow highlight, the five colorful accents, a custom
-  hue and the purple illustrations stay. This replaces the purple base accent below.
+  (`theme/presets/IrisScheme.kt`). The five colorful accents, a custom hue and the
+  purple illustrations stay. This replaces the purple base accent below.
 - **Failed voice notes are kept** (2026-12-24, same page): with a retry, until the server has
   transcribed them, the user discards them or logs out (`VoiceNoteStore`).
 - **v0.3.0 and the held-back PRs** (2026-12-24, same page): #150, #158 and #161 follow after
