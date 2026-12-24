@@ -14,7 +14,7 @@ Funktionen:
 • Freihändiges Sprachgespräch: Iris hört zu, sendet, was du sagst, und spricht die Antwort, während sie entsteht; sprich dazwischen, um sie zu unterbrechen
 • Diktieren und Vorlesen über die Sprachdienste deines Servers
 • Layouts für Tablets und Foldables; Strg+Enter sendet über eine Hardware-Tastatur
-• Das Iris-Design: tiefschwarz oder ganz weiß, ein lila Akzent mit Regenbogen-Hervorhebung, bunte Akzente oder eine Farbe vom Regenbogen-Regler, klassische Titelschrift und Gravur-Illustrationen; Material You und sieben weitere Themes
+• Das Iris-Design: tiefschwarz oder ganz weiß, ein Akzent in Weißgrau oder Granit mit Regenbogen-Hervorhebung, bunte Akzente oder eine Farbe vom Regenbogen-Regler, klassische Titelschrift und Gravur-Illustrationen; Material You und sieben weitere Themes
 • Deutsch und Englisch, passend zur Systemsprache
 
 Datenschutz: keine Werbung, keine Tracker, keine Telemetrie. Iris verbindet sich nur mit deinem eigenen Hermes-Server, idealerweise über Tailscale mit HTTPS, und speichert Zugangsdaten verschlüsselt.

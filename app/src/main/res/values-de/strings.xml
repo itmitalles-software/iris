@@ -264,6 +264,15 @@
     <string name="chat_busy_interrupt_warning">Hartes Unterbrechen kann Sub-Agents stoppen. Einreihen und Lenken lassen die aktuelle Arbeit weiterlaufen.</string>
     <string name="chat_pending_sends">Ausstehende Nachrichten</string>
     <string name="chat_send_accepted">Vom Server akzeptiert</string>
+    <plurals name="chat_voice_kept">
+        <item quantity="one">%d Sprachnachricht nicht umgewandelt</item>
+        <item quantity="other">%d Sprachnachrichten nicht umgewandelt</item>
+    </plurals>
+    <string name="chat_voice_kept_discard_title">Sprachnachrichten verwerfen?</string>
+    <plurals name="chat_voice_kept_discard_text">
+        <item quantity="one">%d Aufnahme wird von diesem Gerät gelöscht.</item>
+        <item quantity="other">%d Aufnahmen werden von diesem Gerät gelöscht.</item>
+    </plurals>
     <plurals name="chat_pending_count">
         <item quantity="one">%d ausstehende Nachricht</item>
         <item quantity="other">%d ausstehende Nachrichten</item>
@@ -411,7 +420,7 @@
     <string name="settings_desc_use_dynamic_colors">Farbschema aus dem Hintergrundbild ableiten (Android 12+)</string>
     <string name="settings_item_theme_preset">Design-Vorlage</string>
     <string name="settings_item_accent">Akzentfarbe</string>
-    <string name="settings_desc_accent">Regenbogen behält einen lila Akzent und markiert das gewählte Ziel mit dem Iris-Regenbogen. Bunt gibt jedem Bildschirm eine eigene Farbe. Mit dem Regler gilt eine Farbe überall.</string>
+    <string name="settings_desc_accent">Regenbogen behält einen neutralen Akzent, im Dunkelmodus Weißgrau und im Hellmodus Granit, und markiert das gewählte Ziel mit dem Iris-Regenbogen. Bunt gibt jedem Bildschirm eine eigene Farbe. Mit dem Regler gilt eine Farbe überall.</string>
     <string name="accent_rainbow">Regenbogen (Standard)</string>
     <string name="accent_colorful">Bunt</string>
     <string name="accent_hue_slider">Akzent-Farbton</string>

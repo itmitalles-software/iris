@@ -124,6 +124,7 @@ import io.wutz.apollo.ui.chat.components.ConnectionSetupSheet
 import io.wutz.apollo.ui.chat.components.ContextDetailSheet
 import io.wutz.apollo.ui.chat.components.ContextUsageChip
 import io.wutz.apollo.ui.chat.components.GatewayNoticeLine
+import io.wutz.apollo.ui.chat.components.KeptVoiceNotes
 import io.wutz.apollo.ui.chat.components.MediaViewerDialog
 import io.wutz.apollo.ui.chat.components.PendingSendRecovery
 import io.wutz.apollo.ui.chat.components.ProjectBadge
@@ -599,12 +600,15 @@ fun ChatScreen(
             SnackbarHost(snackbarHostState) { data ->
                 val statusColors = LocalHermesStatusColors.current
                 val isDownloadComplete = data.visuals is ChatSuccessSnackbarVisuals
+                val contentColor =
+                    if (isDownloadComplete) statusColors.onSuccess else MaterialTheme.colorScheme.onErrorContainer
                 Snackbar(
                     snackbarData = data,
                     containerColor =
                         if (isDownloadComplete) statusColors.success else MaterialTheme.colorScheme.errorContainer,
-                    contentColor =
-                        if (isDownloadComplete) statusColors.onSuccess else MaterialTheme.colorScheme.onErrorContainer,
+                    contentColor = contentColor,
+                    actionColor = contentColor,
+                    dismissActionContentColor = contentColor,
                 )
             }
         },
@@ -999,6 +1003,15 @@ fun ChatScreen(
                     onRemoveAcknowledged = viewModel::removeAcknowledgedPendingSend,
                     onOpenAttachment = viewModel::openAttachment,
                     onImageClick = { viewingImage = it },
+                )
+            }
+
+            if (!state.isTranscribingVoiceNote && !voiceState.isActive) {
+                KeptVoiceNotes(
+                    count = state.keptVoiceNotes,
+                    canRetry = state.isConnected,
+                    onRetry = viewModel::retryVoiceNote,
+                    onDiscard = viewModel::discardVoiceNotes,
                 )
             }
 

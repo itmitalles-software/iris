@@ -50,6 +50,15 @@ burying them in dated log entries.
   and centred over the info column, and one saturated palette (`iris`) for
   rainbow, wordmark, interface and code highlighting (strings orange, numbers
   yellow, keywords blue, comments green). Files: `integrations/hermes-tui/`.
+- **Neutral base accent** (2026-12-24, owner note on the daily-use review page: "änder die
+  akzentfarbe im darkmode auf weissgrau und im light mode auf granit"): the base accent of
+  Rainbow and Colorful is white-grey `#DADADE` in dark and granite `#4B4F54` in light mode
+  (`theme/presets/IrisScheme.kt`). The rainbow highlight, the five colorful accents, a custom
+  hue and the purple illustrations stay. This replaces the purple base accent below.
+- **Failed voice notes are kept** (2026-12-24, same page): with a retry, until the server has
+  transcribed them, the user discards them or logs out (`VoiceNoteStore`).
+- **v0.3.0 and the held-back PRs** (2026-12-24, same page): #150, #158 and #161 follow after
+  v0.3.0. The page did not give a go for the v0.3.0 tag itself.
 - **White light mode and a free accent** (2026-12-21, owner request: "der helle
   modus der app soll ganz weiss sein, die akzentfarbe soll frei wählbar sein mit
   einem regenbogen regler und als default sollen cyan gelb lila grün orange
