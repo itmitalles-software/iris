@@ -55,7 +55,15 @@ abstract class ChatViewModelTestBase {
         historyDispatcher: CoroutineDispatcher = testDispatcher,
         sendStore: ChatSendStore = ChatSendStore(),
         repository: ChatPersistenceRepository = fakeRepo,
-    ): ChatViewModel = harness.createViewModel(startCleanup, historyDispatcher, sendStore, repository)
+        ioDispatcher: CoroutineDispatcher = testDispatcher,
+    ): ChatViewModel =
+        harness.createViewModel(
+            startCleanup,
+            historyDispatcher,
+            sendStore,
+            repository,
+            ioDispatcher = ioDispatcher,
+        )
 
     protected suspend fun TestScope.createViewModelWithSession(
         startCleanup: Boolean = false,

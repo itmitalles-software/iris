@@ -244,6 +244,7 @@ class ChatViewModelHarness : TestRule {
         repository: ChatPersistenceRepository = fakeRepo,
         timing: ChatTimingConfig = ChatTimingConfig.TEST,
         onCompressionHistoryReplaced: (() -> Unit)? = null,
+        ioDispatcher: CoroutineDispatcher = testDispatcher,
     ): ChatViewModel =
         // All injected dispatchers share the test scheduler so RPC ordering is deterministic.
         ChatViewModel(
@@ -252,7 +253,7 @@ class ChatViewModelHarness : TestRule {
             repository,
             fakeSlashUsageStore,
             testDispatcher,
-            testDispatcher,
+            ioDispatcher,
             historyDispatcher,
             sendStore,
             onCompressionHistoryReplacedForTest = onCompressionHistoryReplaced,

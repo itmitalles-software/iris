@@ -10,6 +10,7 @@ import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.local.HermesDatabase
 import io.wutz.apollo.data.local.SlashUsageStore
+import io.wutz.apollo.data.local.VoiceNoteStore
 import io.wutz.apollo.data.model.Attachment
 import io.wutz.apollo.data.model.BusySendMode
 import io.wutz.apollo.data.model.ModelCapabilities
@@ -178,6 +179,8 @@ data class ChatUiState(
     val thinkingText: String = "",
     /** True while a recorded voice note uploads for server-side transcription. */
     val isTranscribingVoiceNote: Boolean = false,
+    /** Voice notes of this server and profile that still have to be transcribed. */
+    val keptVoiceNotes: Int = 0,
     val isLoading: Boolean = false,
     val isLoadingOlder: Boolean = false,
     val hasOlderMessages: Boolean = false,
@@ -963,6 +966,12 @@ class ChatViewModel(
             TranscriptUiState.resolve(_uiState.value, timelineDelegate.state.value, _streamingState.value, null, null),
         )
 
+    // Declared before the init blocks: one of them reads the kept clips on another thread.
+    @Volatile
+    private var voiceNoteInFlight: File? = null
+
+    private val voiceNoteStore by lazy { VoiceNoteStore(getApplication<Application>().filesDir) }
+
     init {
         // Parse tool payloads off the main thread before the transcript
         // composes them (issue #1327); ToolBubble then reads a cache hit.
@@ -1094,6 +1103,9 @@ class ChatViewModel(
                     sessionHasServerPresence = false
                     resetSessionState(sessionId = null, title = DEFAULT_CHAT_TITLE, isLoading = true)
                 }
+        }
+        viewModelScope.launch(ioDispatcher) {
+            AuthManager.dataScopeFlow.collect { publishKeptVoiceNotes() }
         }
         // Slash-command usage ranking (issue #865): mirror the local usage
         // counts into state so the autocomplete can surface most-used
@@ -3786,52 +3798,96 @@ class ChatViewModel(
      * transcription takes long enough for the socket, the profile, or the user
      * to move on, so a transcript that can no longer land in that session or
      * connection/profile scope is preserved in the composer instead of being
-     * dropped. Only one
-     * transcription runs at a time — [voiceNoteTranscriptionInFlight] keeps
-     * every branch below single-flight (review, PR #1250).
+     * dropped. Only one transcription runs at a time —
+     * [voiceNoteTranscriptionInFlight] keeps every branch below single-flight
+     * (review, PR #1250).
+     *
+     * The clip stays in [VoiceNoteStore] until the server has answered; what is
+     * left there is offered again ([retryVoiceNote]).
      */
     fun sendVoiceNote(file: File) {
-        if (voiceNoteTranscriptionInFlight) {
-            file.delete()
-            return
-        }
-        if (!canSubmitMessage()) {
-            file.delete()
-            _uiState.update { it.copy(errorMessage = UiText.res(R.string.chat_msg_voice_note_offline)) }
+        val recordedDataScope = AuthManager.currentDataScope()
+        val offline = !canSubmitMessage()
+        if (voiceNoteTranscriptionInFlight || offline) {
+            if (offline) _uiState.update { it.copy(errorMessage = UiText.res(R.string.chat_msg_voice_note_offline)) }
+            viewModelScope.launch(ioDispatcher) {
+                voiceNoteStore.keep(file, recordedDataScope)
+                publishKeptVoiceNotes()
+            }
             return
         }
         val recordedSessionId = _uiState.value.currentSessionId
         val recordedRuntimeSessionId = runtimeSessionId
-        // The recording also belongs to the connection/profile scope it was
-        // taken on: both session IDs can still be null/null across a scope
-        // switch while a replacement session create is pending, so the data
-        // scope is the deciding identity for that window (review, PR #1250).
-        val recordedDataScope = AuthManager.currentDataScope()
+        transcribeVoiceNote(clip = { voiceNoteStore.keep(file, recordedDataScope) }) { transcript ->
+            // The recording also belongs to the connection/profile scope it was
+            // taken on: both session IDs can still be null/null across a scope
+            // switch while a replacement session create is pending, so the data
+            // scope is the deciding identity for that window (review, PR #1250).
+            deliverVoiceTranscript(
+                transcript = transcript,
+                recordedSessionId = recordedSessionId,
+                recordedRuntimeSessionId = recordedRuntimeSessionId,
+                recordedDataScope = recordedDataScope,
+            )
+        }
+    }
+
+    /**
+     * Transcribes the oldest kept voice note again. The text goes to the input field instead of being
+     * sent: the clip may be old and may belong to another chat.
+     */
+    fun retryVoiceNote() {
+        if (voiceNoteTranscriptionInFlight) return
+        if (wsClient.connectionStatus.value != ConnectionStatus.CONNECTED) {
+            _uiState.update { it.copy(errorMessage = UiText.res(R.string.chat_msg_voice_note_offline)) }
+            return
+        }
+        val scope = AuthManager.currentDataScope()
+        transcribeVoiceNote(clip = { voiceNoteStore.list(scope).firstOrNull() }) { transcript ->
+            _uiState.update { it.copy(composerTextToRestore = transcript) }
+        }
+    }
+
+    /** Deletes the kept voice notes of this server and profile. */
+    fun discardVoiceNotes() {
+        if (voiceNoteTranscriptionInFlight) return
+        val scope = AuthManager.currentDataScope()
+        viewModelScope.launch(ioDispatcher) {
+            voiceNoteStore.list(scope).forEach { it.delete() }
+            publishKeptVoiceNotes()
+        }
+    }
+
+    private fun publishKeptVoiceNotes() {
+        val inFlight = voiceNoteInFlight
+        val count = voiceNoteStore.list(AuthManager.currentDataScope()).count { it != inFlight }
+        _uiState.update { it.copy(keptVoiceNotes = count) }
+    }
+
+    private fun transcribeVoiceNote(
+        clip: () -> File?,
+        deliver: (String) -> Unit,
+    ) {
         voiceNoteTranscriptionInFlight = true
         viewModelScope.launch {
             _uiState.update { it.copy(isTranscribingVoiceNote = true) }
             try {
-                val result =
+                val file =
                     withContext(ioDispatcher) {
-                        try {
-                            voiceNoteRepository.transcribe(file)
-                        } finally {
-                            file.delete()
+                        clip().also {
+                            voiceNoteInFlight = it
+                            publishKeptVoiceNotes()
                         }
-                    }
-                when (result) {
+                    } ?: return@launch
+                when (val result = withContext(ioDispatcher) { voiceNoteRepository.transcribe(file) }) {
                     is NetworkResult.Success -> {
                         val transcript = result.data.trim()
                         if (transcript.isEmpty()) {
                             _uiState.update { it.copy(errorMessage = UiText.res(R.string.chat_msg_voice_note_empty)) }
                         } else {
-                            deliverVoiceTranscript(
-                                transcript = transcript,
-                                recordedSessionId = recordedSessionId,
-                                recordedRuntimeSessionId = recordedRuntimeSessionId,
-                                recordedDataScope = recordedDataScope,
-                            )
+                            deliver(transcript)
                         }
+                        withContext(ioDispatcher) { file.delete() }
                     }
 
                     is NetworkResult.Failure -> {
@@ -3848,7 +3904,9 @@ class ChatViewModel(
                 // Always release the single-flight flag and the composer's
                 // transcription state, even if a branch above throws.
                 voiceNoteTranscriptionInFlight = false
+                voiceNoteInFlight = null
                 _uiState.update { it.copy(isTranscribingVoiceNote = false) }
+                viewModelScope.launch(ioDispatcher) { publishKeptVoiceNotes() }
             }
         }
     }
@@ -3856,7 +3914,7 @@ class ChatViewModel(
     /**
      * Submits a transcribed voice note, or keeps the transcript in the input
      * field when it can no longer land where it was recorded. The recording
-     * file is already deleted by now, so a rejected send restores the text
+     * is deleted right after this, so a rejected send restores the text
      * instead of losing it.
      */
     private fun deliverVoiceTranscript(
