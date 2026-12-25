@@ -7,11 +7,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.core.content.ContextCompat
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import io.wutz.apollo.data.local.ComposerDraftStore
 import io.wutz.apollo.data.model.Attachment
 import io.wutz.apollo.data.ws.ConnectionStatus
 import io.wutz.apollo.ui.chat.fullbleed.TranscriptUiState
@@ -21,6 +24,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -40,6 +45,8 @@ class ChatScreenTest {
 
     @Before
     fun setUp() {
+        ComposerDraftStore.init(ApplicationProvider.getApplicationContext())
+        runBlocking { ComposerDraftStore.clearAndAwait() }
         // Suppress the POST_NOTIFICATIONS runtime permission dialog that
         // the ChatScreen's LaunchedEffect(Unit) would otherwise trigger.
         // On the emulator this dialog pauses the activity and disposes the
@@ -48,6 +55,12 @@ class ChatScreenTest {
         every {
             ContextCompat.checkSelfPermission(any(), any())
         } returns PackageManager.PERMISSION_GRANTED
+    }
+
+    @After
+    fun tearDown() {
+        runBlocking { ComposerDraftStore.clearAndAwait() }
+        unmockkStatic(ContextCompat::class)
     }
 
     @Test

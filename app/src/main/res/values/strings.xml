@@ -238,6 +238,7 @@
     <string name="chat_relogin_submit">Login</string>
     <string name="chat_relogin_cancel">Cancel</string>
     <string name="chat_relogin_error_empty">Username and password cannot be empty</string>
+    <string name="chat_relogin_superseded">Sign-in cancelled because the server or session changed.</string>
     <string name="chat_empty_title">Ready to chat</string>
     <string name="chat_empty_subtitle">Send a message to start a conversation</string>
     <string name="chat_status_connecting">Connecting to Hermes\u2026</string>
@@ -2339,6 +2340,7 @@
     <string name="skills_msg_install_started">Install started: %1$s</string>
     <string name="skills_msg_install_failed">Failed to install %1$s: %2$s</string>
     <string name="skills_msg_uninstalled">Uninstalled: %1$s</string>
+    <string name="skills_msg_uninstall_started">Uninstall started: %1$s</string>
     <string name="skills_msg_uninstall_failed">Failed to uninstall %1$s: %2$s</string>
     <string name="skills_msg_toggle_failed">Failed to toggle skill: %1$s</string>
     <string name="skills_msg_content_load_failed">Failed to load skill content: %1$s</string>

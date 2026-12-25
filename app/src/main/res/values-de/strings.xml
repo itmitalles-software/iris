@@ -239,6 +239,7 @@
     <string name="chat_relogin_submit">Anmelden</string>
     <string name="chat_relogin_cancel">Abbrechen</string>
     <string name="chat_relogin_error_empty">Benutzername und Passwort dürfen nicht leer sein</string>
+    <string name="chat_relogin_superseded">Anmeldung abgebrochen, weil Server oder Sitzung gewechselt wurden.</string>
     <string name="chat_empty_title">Bereit zum Chatten</string>
     <string name="chat_empty_subtitle">Sende eine Nachricht, um ein Gespräch zu beginnen</string>
     <string name="chat_status_connecting">Verbindung zu Hermes wird hergestellt…</string>
@@ -2340,6 +2341,7 @@
     <string name="skills_msg_install_started">Installation gestartet: %1$s</string>
     <string name="skills_msg_install_failed">%1$s konnte nicht installiert werden: %2$s</string>
     <string name="skills_msg_uninstalled">Deinstalliert: %1$s</string>
+    <string name="skills_msg_uninstall_started">Deinstallation gestartet: %1$s</string>
     <string name="skills_msg_uninstall_failed">%1$s konnte nicht deinstalliert werden: %2$s</string>
     <string name="skills_msg_toggle_failed">Skill konnte nicht umgeschaltet werden: %1$s</string>
     <string name="skills_msg_content_load_failed">Skill-Inhalt konnte nicht geladen werden: %1$s</string>

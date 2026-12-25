@@ -136,6 +136,11 @@ object ComposerDraftStore : ComposerDraftStorage {
         writeScope.launch { runCatching { open()?.clear() } }
     }
 
+    /** Clears every draft on the serialized writer dispatcher and waits until finished. */
+    internal suspend fun clearAndAwait() {
+        withContext(writeDispatcher) { runCatching { open()?.clear() } }
+    }
+
     private fun open(): ComposerDrafts? {
         drafts?.let { return it }
         if (unavailable) return null

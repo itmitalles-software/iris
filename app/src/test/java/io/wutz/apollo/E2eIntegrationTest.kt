@@ -464,7 +464,9 @@ class E2eIntegrationTest {
     fun testSkillsHub_uninstall_success() =
         runTest {
             coEvery { mockApiService.uninstallHubSkill(any()) } returns
-                Response.success(ActionResponse("success", "Uninstalled"))
+                Response.success(ActionResponse(ok = true, name = "skills-uninstall"))
+            coEvery { mockApiService.getActionStatus("skills-uninstall") } returns
+                Response.success(ActionStatusResponse(running = false, exit_code = 0))
             coEvery { mockApiService.getSkills() } returns
                 Response.success(emptyList())
 
