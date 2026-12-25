@@ -31,6 +31,10 @@ other change. The entries below keep the names used at the time.
 
 ### Fixed
 
+- UI-only WebSocket refreshes (`session.list`, context usage, and non-pending
+  resumes) are deferred while the app is backgrounded and flushed on resume.
+- Chat notifications now use an explicit group summary that opens Iris without
+  jumping to the last chat or dismissing unread notifications when tapped.
 - Uninstalling a hub skill now waits for the background action to finish before
   reporting success or failure and reloading skills.
 - In-chat re-login ignores a late ticket if the server or session changed while
