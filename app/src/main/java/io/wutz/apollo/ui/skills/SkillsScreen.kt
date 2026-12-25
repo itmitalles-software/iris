@@ -140,7 +140,7 @@ fun SkillsScreen(
                         onClearHubScan = viewModel::clearHubScan,
                         onLoadHubSources = viewModel::loadHubSources,
                         isInstalling = state.isInstalling,
-                        installingSkillName = state.installingSkillName,
+                        installingSkillId = state.installingSkillId,
                     )
                 }
             }

@@ -31,6 +31,19 @@ other change. The entries below keep the names used at the time.
 
 ### Fixed
 
+- After a switch to another server, a late answer of the old server no longer gets
+  the new server's token, and a late sign-in no longer overwrites the connection
+  selected meanwhile.
+- Deleting the connection in use really disconnects from it, removes its login from
+  memory and moves on to a remaining connection.
+- The Credential Vault and the command list use the selected profile instead of the
+  server's launch profile.
+- Toolset and memory provider pages start over after a server or profile switch, so
+  a revealed key is never shown for another server.
+- Password and token are cleared from the sign-in form after signing in and out, and
+  the password field in the chat's sign-in dialog is treated as a password.
+- Hub skills are installed by their identifier, and Iris reports the real result of
+  the installation. A security scan is only shown for the skill it belongs to.
 - "Copy error" and the close button in the chat's error message are readable in
   light mode.
 - A reply that finished while the connection was down no longer leaves the chat

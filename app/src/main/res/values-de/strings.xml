@@ -2301,6 +2301,7 @@
     <string name="skills_msg_search_failed">Suche fehlgeschlagen: %1$s</string>
     <string name="skills_msg_hub_sources_failed">Hub-Quellen konnten nicht geladen werden: %1$s</string>
     <string name="skills_msg_installed">Installiert: %1$s</string>
+    <string name="skills_msg_install_started">Installation gestartet: %1$s</string>
     <string name="skills_msg_install_failed">%1$s konnte nicht installiert werden: %2$s</string>
     <string name="skills_msg_uninstalled">Deinstalliert: %1$s</string>
     <string name="skills_msg_uninstall_failed">%1$s konnte nicht deinstalliert werden: %2$s</string>

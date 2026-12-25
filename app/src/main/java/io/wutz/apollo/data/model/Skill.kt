@@ -24,7 +24,10 @@ data class HubSkill(
     @SerialName("trust_level") val trustLevel: String? = null,
     val repo: String? = null,
     val tags: List<String>? = null,
-)
+) {
+    /** What the server installs: [name] alone is ambiguous when several sources offer a skill of that name. */
+    val installId: String get() = identifier?.takeIf { it.isNotBlank() } ?: name
+}
 
 @Serializable
 data class SkillHubSearchResponse(

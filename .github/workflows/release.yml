@@ -1,7 +1,7 @@
 name: Release
 
 # Three jobs so the signing key never shares a job with a write token:
-#   verify  — checks the tag (SemVer, on main, green CI Summary) and extracts the
+#   verify  — checks the tag (SemVer, on main, green tests and builds) and extracts the
 #             CHANGELOG section that becomes the release notes. No secrets.
 #   build   — the only job with the signing secrets (GitHub environment
 #             "release"); builds, checks the signer and the version, deletes
@@ -33,7 +33,7 @@ jobs:
     timeout-minutes: 50
     permissions:
       contents: read
-      checks: read
+      actions: read
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
@@ -87,13 +87,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Only commits that are on main and passed CI are released. CI may still be
-      # running when the tag is pushed right after a merge, so wait for it.
-      - name: Require the tag commit on main with a green CI Summary
+      # Only commits that are on main and passed CI there are released. The test and
+      # build jobs must have succeeded themselves: a green CI Summary alone also
+      # covers skipped jobs of a doc-only PR. CI may still be running when the tag
+      # is pushed right after a merge, so wait for it.
+      - name: Require the tag commit on main with green tests and builds
         id: guard
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
+          # Job names in android.yml.
+          REQUIRED_JOBS: >-
+            ["CI Summary", "Unit & Integration Tests", "Instrumented Tests", "Build Debug APK", "Release Build Check"]
         run: |
           SHA="$(git rev-parse "refs/tags/$TAG^{commit}")"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
@@ -102,20 +107,27 @@ jobs:
             exit 1
           fi
           for _ in $(seq 1 45); do
-            RUNS="$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?check_name=CI%20Summary&per_page=100" \
-              --jq '[.check_runs[] | {status, conclusion}]')"
-            if jq -e 'any(.[]; .conclusion == "success")' <<< "$RUNS" > /dev/null; then
-              echo "CI Summary passed for $SHA"
-              exit 0
-            fi
+            # Not the pull request runs: those test a merge commit, not this one.
+            RUNS="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?head_sha=$SHA&branch=main&per_page=100" \
+              --jq '[.workflow_runs[] | select(.event != "pull_request") | {id, status, conclusion}]')"
+            for RUN_ID in $(jq -r '.[] | select(.conclusion == "success") | .id' <<< "$RUNS"); do
+              MISSING="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?filter=all&per_page=100" \
+                --jq '[.jobs[] | select(.conclusion == "success") | .name]' \
+                | jq -c --argjson required "$REQUIRED_JOBS" '$required - .')"
+              if [[ "$MISSING" == "[]" ]]; then
+                echo "Tests and builds passed for $SHA (run $RUN_ID)"
+                exit 0
+              fi
+              echo "Run $RUN_ID did not run or pass: $MISSING"
+            done
             if jq -e 'length > 0 and all(.[]; .status == "completed")' <<< "$RUNS" > /dev/null; then
-              echo "::error::CI Summary did not pass for $SHA ($RUNS). Re-run CI on main or tag a green commit."
+              echo "::error::No CI run on main passed all tests and builds for $SHA ($RUNS). Re-run CI on main or tag a green commit."
               exit 1
             fi
-            echo "Waiting for CI Summary on $SHA: $RUNS"
+            echo "Waiting for CI on $SHA: $RUNS"
             sleep 60
           done
-          echo "::error::No finished CI Summary for $SHA after 45 minutes"
+          echo "::error::No finished CI run for $SHA after 45 minutes"
           exit 1
 
       - name: Extract release notes from CHANGELOG.md

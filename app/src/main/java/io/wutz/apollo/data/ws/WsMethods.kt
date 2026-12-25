@@ -220,6 +220,12 @@ object WsMethods {
             PROJECTS_SET_PRIMARY,
             PROJECTS_DISCOVER_REPOS,
             PLUGINS_MANAGE, // methods_tools.py: @_scoped_rpc
+            VAULT_LIST, // methods_vault.py: @_profile_scoped on every vault.* handler below
+            VAULT_SOURCES,
+            VAULT_SOURCE_SET,
+            VAULT_UNLOCK,
+            VAULT_LOCK,
+            COMMANDS_CATALOG, // methods_tools.py: _session_home_scope(..., profile=params.get("profile"))
             "pet.info", // line 1253
             "pet.info.meta", // line 1279
             "pet.cells", // line 1302

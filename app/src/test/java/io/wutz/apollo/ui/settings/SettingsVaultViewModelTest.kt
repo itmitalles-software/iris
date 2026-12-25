@@ -4,13 +4,16 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.VaultItem
 import io.wutz.apollo.data.model.VaultSource
 import io.wutz.apollo.data.ws.VaultRepository
 import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -55,6 +58,11 @@ class SettingsVaultViewModelTest {
         mockRepo = mockk()
         coEvery { mockRepo.getSources() } returns sampleSources
         coEvery { mockRepo.listItems() } returns sampleItems
+    }
+
+    @After
+    fun tearDown() {
+        AuthManager.resetAuthStateForTest()
     }
 
     @Test
@@ -134,5 +142,40 @@ class SettingsVaultViewModelTest {
 
         coVerify(exactly = 1) { mockRepo.lockSource(null) }
         assertEquals(UiText.res(R.string.vault_msg_all_locked), viewModel.uiState.value.toastMessage)
+    }
+
+    @Test
+    fun `a profile switch drops the old profile's vault and loads the new one`() {
+        AuthManager.setBaseUrlForTest("http://server/")
+        AuthManager.setActiveProfileId("work")
+        val viewModel = SettingsVaultViewModel(vaultRepo = mockRepo, ioDispatcher = testDispatcher)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(sampleItems, viewModel.uiState.value.items)
+        viewModel.refreshForCurrentScope()
+        testDispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 1) { mockRepo.getSources() }
+
+        // A slow answer for the old profile is still on its way when the profile is switched.
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockRepo.lockSource(null) } coAnswers {
+            gate.await()
+            true
+        }
+        viewModel.lockSource(null)
+        testDispatcher.scheduler.advanceUntilIdle()
+        AuthManager.setActiveProfileId("home")
+        val homeItems = listOf(VaultItem(id = "item-2", backend = "local", label = "Bank", identifier = "me"))
+        coEvery { mockRepo.listItems() } returns homeItems
+        viewModel.refreshForCurrentScope()
+        assertTrue(
+            viewModel.uiState.value.items
+                .isEmpty(),
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+        gate.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(homeItems, viewModel.uiState.value.items)
+        assertNull(viewModel.uiState.value.toastMessage)
     }
 }

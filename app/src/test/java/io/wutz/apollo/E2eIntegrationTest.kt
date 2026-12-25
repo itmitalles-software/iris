@@ -10,6 +10,7 @@ import io.wutz.apollo.data.config.CleartextPolicy
 import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.ActionResponse
+import io.wutz.apollo.data.model.ActionStatusResponse
 import io.wutz.apollo.data.model.ActiveProfileResponse
 import io.wutz.apollo.data.model.AuxiliaryModelsResponse
 import io.wutz.apollo.data.model.BackupTriggerRequest
@@ -418,16 +419,18 @@ class E2eIntegrationTest {
         runTest {
             val installed = Skill("New Skill", "Just installed", "General", false)
             coEvery { mockApiService.installHubSkill(any()) } returns
-                Response.success(ActionResponse("success", "Installed"))
+                Response.success(ActionResponse(ok = true, name = "skills-install"))
+            coEvery { mockApiService.getActionStatus("skills-install") } returns
+                Response.success(ActionStatusResponse(running = false, exit_code = 0))
             coEvery { mockApiService.getSkills() } returns
                 Response.success(listOf(installed))
 
             val viewModel = SkillsViewModel(mockApp).onTestIo()
-            viewModel.installSkill("new-skill")
+            viewModel.installSkill(HubSkill("new-skill"))
 
             advanceUntilIdle()
             assertFalse(viewModel.uiState.value.isInstalling)
-            assertNull(viewModel.uiState.value.installingSkillName)
+            assertNull(viewModel.uiState.value.installingSkillId)
             assertNotNull(viewModel.uiState.value.toastMessage)
             assertEquals(
                 UiText.res(R.string.skills_msg_installed, "new-skill"),
@@ -445,11 +448,11 @@ class E2eIntegrationTest {
                 createErrorResponse(500)
 
             val viewModel = SkillsViewModel(mockApp).onTestIo()
-            viewModel.installSkill("failing-skill")
+            viewModel.installSkill(HubSkill("failing-skill"))
 
             advanceUntilIdle()
             assertFalse(viewModel.uiState.value.isInstalling)
-            assertNull(viewModel.uiState.value.installingSkillName)
+            assertNull(viewModel.uiState.value.installingSkillId)
             assertNotNull(viewModel.uiState.value.toastMessage)
             assertEquals(
                 UiText.failure(R.string.skills_msg_install_failed, "failing-skill", mapHttpError(500).toUiText()),

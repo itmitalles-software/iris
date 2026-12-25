@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.ToolsetConfigResponse
 import io.wutz.apollo.data.model.ToolsetEnvVar
 import io.wutz.apollo.data.model.ToolsetProvider
@@ -98,7 +99,8 @@ fun ToolsetDetailScreen(
 
     // The VM is shared across all toolset detail entries (activity-level
     // ViewModelStoreOwner) — drive it with the CURRENT entry's toolset.
-    LaunchedEffect(name) {
+    val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(name, dataScope) {
         viewModel.setToolset(name)
         viewModel.loadConfig()
     }

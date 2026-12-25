@@ -116,12 +116,14 @@ conventions are in `docs/ARCHITECTURE.md`.
   decision page are in `~/reviews/apollo-improvements-2026-10-14/` (local).
   The owner confirmed all recommendations; deferred items are issues #29-#41.
 - Wave 1 = PRs #42-#48, wave 2 = PR #54 (one merge commit per area).
-- Release workflow: verify (SemVer tag on main, green CI Summary, CHANGELOG
+- Release workflow: verify (SemVer tag on main, green tests and builds, CHANGELOG
   section) -> build (environment `release`, the only job with the signing
   secrets) -> publish (SHA256SUMS, provenance). The signer is pinned in
   `.github/release-cert.sha256`; release notes come from CHANGELOG.md via
-  `scripts/release-notes.sh`. A tag must point at a main commit whose CI
-  Summary passed (older main commits are often cancelled by concurrency).
+  `scripts/release-notes.sh`. A tag must point at a main commit with a CI run on
+  main in which the test and build jobs really succeeded, not only the CI Summary
+  (since 2026-12-25; pushes to main always run them). Older main commits are often
+  cancelled by concurrency and need a re-run first.
 - Signing secrets live in the `release` environment (tag policy `v*`); the
   repository-level copies are deleted once a release built from the
   environment succeeded.

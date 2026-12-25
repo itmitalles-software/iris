@@ -30,6 +30,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.clearCachedUserDataOnLogout
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.NavIcon
@@ -344,8 +345,13 @@ internal fun SettingsVaultPage(
     viewModel: SettingsVaultViewModel = viewModel { SettingsVaultViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalResources.current
+
+    LaunchedEffect(dataScope) {
+        viewModel.refreshForCurrentScope()
+    }
 
     LaunchedEffect(state.toastMessage) {
         state.toastMessage?.let { message ->

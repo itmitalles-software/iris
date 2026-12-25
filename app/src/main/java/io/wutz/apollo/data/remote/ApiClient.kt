@@ -158,7 +158,9 @@ object ApiClient {
                 return@Interceptor chain.proceed(request)
             }
             val token = AuthManager.getToken()
-            if (!token.isNullOrBlank()) {
+            // A client built for the previous server must not send it the token of the current one (see
+            // TokenRefreshAuthenticator): the selection changes before rebuild() drops that client.
+            if (!token.isNullOrBlank() && CookieManager.isActiveServerUrl(request.url)) {
                 chain.proceed(
                     request
                         .newBuilder()

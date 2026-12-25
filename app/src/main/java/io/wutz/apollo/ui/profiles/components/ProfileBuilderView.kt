@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.CreateProfileRequest
+import io.wutz.apollo.data.model.HubSkill
 import io.wutz.apollo.data.model.McpServerConfigInput
 import io.wutz.apollo.data.model.ModelProvider
 import io.wutz.apollo.ui.common.Button
@@ -77,7 +78,7 @@ fun ProfileBuilderView(
     // Step 3: Skills
     var useDefaultSkills by rememberSaveable { mutableStateOf(true) }
     var selectedSkills by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(emptySet()) }
-    var addedHubSkills by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var addedHubSkills by rememberSaveable(stateSaver = HubSkillsSaver) { mutableStateOf(emptyMap()) }
 
     // Step 4: MCP Servers
     var mcpServers by rememberSaveable(stateSaver = McpServersSaver) { mutableStateOf(emptyList()) }
@@ -252,7 +253,7 @@ fun ProfileBuilderView(
                                 provider = selectedProvider,
                                 model = selectedModel,
                                 selectedSkills = selectedSkills.takeUnless { useDefaultSkills },
-                                hubSkills = addedHubSkills,
+                                hubSkills = addedHubSkills.keys.toList(),
                                 mcpServers = mcpServers,
                             )
                         viewModel.createProfile(req)
@@ -276,6 +277,13 @@ fun ProfileBuilderView(
 
 private val StringSetSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
 
+/** The chosen hub skills, install id to display name. */
+internal val HubSkillsSaver =
+    listSaver<Map<String, String>, String>(
+        save = { skills -> skills.flatMap { (id, name) -> listOf(id, name) } },
+        restore = { saved -> saved.chunked(2).associate { (id, name) -> id to name } },
+    )
+
 /** [McpServerConfigInput] is no Bundle type, so the list is saved as JSON. */
 internal val McpServersSaver: Saver<List<McpServerConfigInput>, String> =
     Saver(
@@ -285,7 +293,8 @@ internal val McpServersSaver: Saver<List<McpServerConfigInput>, String> =
 
 /**
  * The request for the wizard's input. [selectedSkills] is null for the default skills. The server reads an empty
- * `keep_skills` list as "keep all", so choosing no skill at all is sent as `no_skills`.
+ * `keep_skills` list as "keep all", so choosing no skill at all is sent as `no_skills`. [hubSkills] are install ids
+ * ([HubSkill.installId]), because a name can exist in several sources.
  */
 internal fun buildCreateProfileRequest(
     name: String,
@@ -693,7 +702,7 @@ private fun ReviewStep(
     model: String,
     useDefaultSkills: Boolean,
     selectedSkills: Set<String>,
-    addedHubSkills: List<String>,
+    addedHubSkills: Map<String, String>,
     mcpServers: List<McpServerConfigInput>,
 ) {
     Column(

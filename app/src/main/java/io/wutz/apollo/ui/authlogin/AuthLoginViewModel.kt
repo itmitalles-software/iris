@@ -38,6 +38,7 @@ import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -114,26 +115,34 @@ class AuthLoginViewModel(
     /** Device API level; a field so tests can set it ([Build.VERSION.SDK_INT] cannot be mocked on the JVM). */
     internal var sdkVersion: Int = Build.VERSION.SDK_INT
 
+    private var connectJob: Job? = null
     private var browserJob: Job? = null
     private var refreshedConnectionId: String? = null
     private var refreshedBaseUrl: String? = null
+    private var refreshedAuthGeneration: Long? = null
 
     init {
         loadLoggedInProfiles()
     }
 
-    /** Refresh cached login state when the selected local connection changes. */
+    /** Refresh cached login state when the selected local connection changes or was logged out. */
     fun refreshForSelectedConnection() {
         val selectedConnectionId = AuthManager.getSelectedProfileId()
         val currentBaseUrl = AuthManager.getBaseUrl()
-        if (selectedConnectionId == refreshedConnectionId && currentBaseUrl == refreshedBaseUrl) {
+        // Changes with every logout: the form must not offer the credentials typed before it.
+        val authGeneration = AuthManager.authGenerationFlow.value
+        if (selectedConnectionId == refreshedConnectionId &&
+            currentBaseUrl == refreshedBaseUrl &&
+            authGeneration == refreshedAuthGeneration
+        ) {
             loadLoggedInProfiles()
             return
         }
 
         refreshedConnectionId = selectedConnectionId
         refreshedBaseUrl = currentBaseUrl
-        browserJob?.cancel()
+        refreshedAuthGeneration = authGeneration
+        cancelPendingSignIn()
         certificatePrompt.reset()
         _uiState.value = AuthLoginUiState(baseUrl = currentBaseUrl)
         loadLoggedInProfiles()
@@ -149,7 +158,15 @@ class AuthLoginViewModel(
         _uiState.update { it.copy(loggedInProfiles = loggedIn) }
     }
 
+    /** A sign-in still running belongs to the previous connection or address and must not finish any more. */
+    private fun cancelPendingSignIn() {
+        connectJob?.cancel()
+        browserJob?.cancel()
+    }
+
     fun useExistingProfile(profileId: String) {
+        cancelPendingSignIn()
+        _uiState.update { it.copy(isLoading = false, browserWaiting = false, token = "", password = "") }
         viewModelScope.launch {
             ProfileSwitchCoordinator.switchConnectionProfile(profileId)
             _uiState.update { it.copy(connectionSuccess = true) }
@@ -186,7 +203,7 @@ class AuthLoginViewModel(
 
     fun onBaseUrlChange(value: String) {
         certificatePrompt.reset()
-        browserJob?.cancel()
+        cancelPendingSignIn()
         val trimmed = value.trim()
         val warning =
             runCatching {
@@ -197,6 +214,8 @@ class AuthLoginViewModel(
                 baseUrl = trimmed,
                 transportWarning = warning,
                 errorMessage = null,
+                // The answer to a check still running for the previous address is dropped (see probe).
+                probing = false,
                 authMode = null,
                 providers = emptyList(),
                 selectedProvider = null,
@@ -211,6 +230,9 @@ class AuthLoginViewModel(
         certificatePrompt.reset()
         // A browser sign-in keeps running (and keeps its spinner) while the user is away in the browser.
         _uiState.update {
+            // After a sign-in the form starts over: its credentials are gone (see commitSignIn), so the
+            // address has to be checked again before the next one.
+            if (it.connectionSuccess) return@update AuthLoginUiState(it.baseUrl, loggedInProfiles = it.loggedInProfiles)
             it.copy(
                 connectionSuccess = false,
                 errorMessage = null,
@@ -309,6 +331,8 @@ class AuthLoginViewModel(
                     probeDashboardInternal(endpoint) { certificateFailure = true }
                 }
             _uiState.update {
+                // The form is for another server by now: this answer (and its token) must not end up there.
+                if (it.baseUrl != state.baseUrl) return@update it
                 it.copy(
                     probing = false,
                     authMode = result?.authMode,
@@ -487,6 +511,65 @@ class AuthLoginViewModel(
     )
 
     /**
+     * The connection a sign-in is started for: its id (none selected means the default one, which the
+     * first sign-in creates) and its saved address.
+     */
+    private data class SignInTarget(
+        val connectionId: String,
+        val savedBaseUrl: String,
+    )
+
+    private fun currentSignInTarget(): SignInTarget =
+        SignInTarget(
+            connectionId = AuthManager.getSelectedProfileId() ?: AuthManager.DEFAULT_PROFILE_ID,
+            savedBaseUrl = AuthManager.getBaseUrl(),
+        )
+
+    /**
+     * Saves a successful sign-in to the selected connection and connects. When that is no longer the
+     * [target] the sign-in was started for, the result is dropped: it would overwrite the address and
+     * login of another connection. Once started the commit runs to its end, so a cancelled job cannot
+     * leave a connection with a new address and an old login.
+     */
+    private suspend fun commitSignIn(
+        target: SignInTarget,
+        baseUrl: String,
+        credential: String,
+        loginCookies: LoginCookieAttempt?,
+        tokenMode: Boolean,
+    ) = withContext(NonCancellable) {
+        if (currentSignInTarget() != target) {
+            _uiState.update { it.copy(isLoading = false, browserWaiting = false) }
+            return@withContext
+        }
+        AuthManager.setBaseUrl(baseUrl)
+        loginCookies?.let(CookieManager::commitLoginAttempt)
+        AuthManager.setToken(credential)
+        if (tokenMode) {
+            // Loopback mode — no session cookie; ensure any stale one
+            // is cleared so the jar only sends the Bearer token.
+            AuthManager.setSessionCookie(null)
+            AuthManager.setWsAuthParam("token")
+        } else {
+            // Gated: the session cookie of the login attempt was committed to
+            // the shared CookieJar above (issue #470), so switch the WS auth
+            // param to the ticket minted with it.
+            AuthManager.setWsAuthParam("ticket")
+        }
+        ProfileSwitchCoordinator.switchConnectionProfile(AuthManager.getSelectedProfileId())
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                browserWaiting = false,
+                connectionSuccess = true,
+                // Saved now; the view model outlives the screen and must not keep them.
+                token = "",
+                password = "",
+            )
+        }
+    }
+
+    /**
      * Step 2: Connect using the detected auth mode.
      */
     fun connect() {
@@ -501,53 +584,40 @@ class AuthLoginViewModel(
             state.authMode == DashboardAuthMode.TOKEN_ONLY ||
                 (state.authMode == DashboardAuthMode.ALL && (state.token.isNotBlank() || state.username.isBlank()))
 
+        val target = currentSignInTarget()
+        connectJob?.cancel()
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
 
-        viewModelScope.launch {
-            val result =
-                withContext(ioDispatcher) {
-                    when (state.authMode) {
-                        DashboardAuthMode.TOKEN_ONLY, DashboardAuthMode.ALL, DashboardAuthMode.BASIC_AUTH -> {
-                            if (useToken) {
-                                val token = connectTokenOnly(endpoint, state.token)
-                                if (token != null) ConnectResult(wsCredential = token) else null
-                            } else {
-                                connectBasicAuth(endpoint, state.username, state.password, state.selectedProvider)
+        connectJob =
+            viewModelScope.launch {
+                val result =
+                    withContext(ioDispatcher) {
+                        when (state.authMode) {
+                            DashboardAuthMode.TOKEN_ONLY, DashboardAuthMode.ALL, DashboardAuthMode.BASIC_AUTH -> {
+                                if (useToken) {
+                                    val token = connectTokenOnly(endpoint, state.token)
+                                    if (token != null) ConnectResult(wsCredential = token) else null
+                                } else {
+                                    connectBasicAuth(endpoint, state.username, state.password, state.selectedProvider)
+                                }
+                            }
+
+                            DashboardAuthMode.BROWSER -> {
+                                // Started through startBrowserLogin(), which needs an Activity to open the browser.
+                                _uiState.update { it.copy(isLoading = false) }
+                                null
+                            }
+
+                            null -> {
+                                null
                             }
                         }
-
-                        DashboardAuthMode.BROWSER -> {
-                            // Started through startBrowserLogin(), which needs an Activity to open the browser.
-                            _uiState.update { it.copy(isLoading = false) }
-                            null
-                        }
-
-                        null -> {
-                            null
-                        }
                     }
-                }
 
-            if (result != null) {
-                AuthManager.setBaseUrl(state.baseUrl)
-                result.loginCookies?.let(CookieManager::commitLoginAttempt)
-                AuthManager.setToken(result.wsCredential)
-                if (useToken) {
-                    // Loopback mode — no session cookie; ensure any stale one
-                    // is cleared so the jar only sends the Bearer token.
-                    AuthManager.setSessionCookie(null)
-                    AuthManager.setWsAuthParam("token")
-                } else {
-                    // Gated (BASIC_AUTH / ALL): the session cookie of the login
-                    // attempt was committed to the shared CookieJar above
-                    // (issue #470), so switch the WS auth param to the ticket
-                    // minted with it.
-                    AuthManager.setWsAuthParam("ticket")
+                if (result != null) {
+                    commitSignIn(target, state.baseUrl, result.wsCredential, result.loginCookies, tokenMode = useToken)
                 }
-                ProfileSwitchCoordinator.switchConnectionProfile(AuthManager.getSelectedProfileId())
-                _uiState.update { it.copy(isLoading = false, connectionSuccess = true) }
             }
-        }
     }
 
     /**
@@ -663,25 +733,22 @@ class AuthLoginViewModel(
         val endpoint =
             runCatching { ServerEndpoint.parseForBuild(state.baseUrl) }.getOrNull() ?: return
 
+        val target = currentSignInTarget()
         _uiState.update { it.copy(isLoading = true, browserWaiting = true, errorMessage = null) }
         browserJob =
             viewModelScope.launch {
                 val outcome =
                     withContext(ioDispatcher) { runBrowserLogin(endpoint, provider, openBrowser) }
-                if (outcome.connected) {
-                    AuthManager.setBaseUrl(state.baseUrl)
-                    outcome.loginCookies?.let(CookieManager::commitLoginAttempt)
-                    AuthManager.setToken(outcome.wsTicket)
-                    AuthManager.setWsAuthParam("ticket")
-                    ProfileSwitchCoordinator.switchConnectionProfile(AuthManager.getSelectedProfileId())
-                }
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        browserWaiting = false,
-                        connectionSuccess = outcome.connected,
-                        errorMessage = outcome.error ?: it.errorMessage,
-                    )
+                if (outcome.wsTicket != null) {
+                    commitSignIn(target, state.baseUrl, outcome.wsTicket, outcome.loginCookies, tokenMode = false)
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            browserWaiting = false,
+                            errorMessage = outcome.error ?: it.errorMessage,
+                        )
+                    }
                 }
             }
     }
@@ -697,9 +764,7 @@ class AuthLoginViewModel(
         val wsTicket: String? = null,
         val error: UiText? = null,
         val loginCookies: LoginCookieAttempt? = null,
-    ) {
-        val connected: Boolean get() = wsTicket != null
-    }
+    )
 
     private suspend fun runBrowserLogin(
         endpoint: ServerEndpoint,

@@ -183,26 +183,33 @@ class SettingsViewModel(
     }
 
     fun deleteProfile(profileId: String) {
+        // Read before saving: a list without the selected profile clears the selection (selfHealed).
+        val wasSelected = AuthManager.getSelectedProfileId() == profileId
         val updatedProfiles = AuthManager.getConnectionProfiles().filter { it.id != profileId }
+        // Never leave selection null (issue #478): if the deleted profile was selected, fall back to the
+        // default profile, or to the first one left when there is no default.
+        val fallbackId =
+            updatedProfiles.firstOrNull { it.id == AuthManager.DEFAULT_PROFILE_ID }?.id
+                ?: updatedProfiles.firstOrNull()?.id
+                ?: AuthManager.DEFAULT_PROFILE_ID
+        // The deleted server's session cookie goes with it, while its cookie store is still the active one.
+        if (wasSelected) AuthManager.setSessionCookie(null)
         AuthManager.saveConnectionProfiles(updatedProfiles)
         AuthManager.setProfileToken(profileId, null)
         AuthManager.clearLastOpenedSessionIdsForConnection(profileId)
-        // Never leave selection null (issue #478): if the deleted profile was selected,
-        // fall back to the default profile instead of clearing selection.
-        val reselectDefault =
-            if (AuthManager.getSelectedProfileId() == profileId) {
-                if (updatedProfiles.none { it.id == AuthManager.DEFAULT_PROFILE_ID }) {
-                    AuthManager.ensureDefaultProfile()
-                }
-                true
-            } else {
-                false
-            }
+        if (wasSelected) {
+            if (updatedProfiles.isEmpty()) AuthManager.ensureDefaultProfile()
+            // Right away, not only in the coordinator below: until then the deleted server's token stays in
+            // memory and would go to the fallback server.
+            AuthManager.setSelectedProfileId(fallbackId)
+            // The active Hermes profile existed only on the deleted server.
+            AuthManager.setActiveProfileId(null)
+        }
         updateConnection {
-            if (reselectDefault) {
+            if (wasSelected) {
                 // Same re-home as a manual switch: the WebSocket must leave
                 // the deleted server too, or chat keeps its stale socket.
-                ProfileSwitchCoordinator.switchConnectionProfile(AuthManager.DEFAULT_PROFILE_ID)
+                ProfileSwitchCoordinator.switchConnectionProfile(fallbackId)
             } else {
                 ApiClient.rebuild()
             }
