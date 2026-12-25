@@ -31,6 +31,14 @@ other change. The entries below keep the names used at the time.
 
 ### Fixed
 
+- Uninstalling a hub skill now waits for the background action to finish before
+  reporting success or failure and reloading skills.
+- In-chat re-login ignores a late ticket if the server or session changed while
+  signing in.
+- Media streaming auth headers now match the configured reverse-proxy base path
+  prefix in addition to origin.
+- Repeated runs of `ChatScreenTest` now clear persisted composer drafts before and
+  after each test.
 - Open dialogs, sheets and form inputs across Kanban, Bots, Profiles, Plugins, MCP,
   Skills, System, Webhooks, Toolsets, Memory, Models, Pairing, Cron, Channels,
   Achievements, Settings and Chat survive screen rotation.
