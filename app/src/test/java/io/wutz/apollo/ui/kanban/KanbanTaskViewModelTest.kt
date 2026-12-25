@@ -11,6 +11,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.AttachmentListResponse
 import io.wutz.apollo.data.model.DeleteAttachmentResponse
 import io.wutz.apollo.data.model.KanbanAttachment
+import io.wutz.apollo.data.model.KanbanComment
 import io.wutz.apollo.data.model.KanbanRun
 import io.wutz.apollo.data.model.KanbanRunInspection
 import io.wutz.apollo.data.model.KanbanRunResponse
@@ -824,4 +825,101 @@ class KanbanTaskViewModelTest {
         }
         assertOtherTaskStaysOpen(gate) { updateModelOverride("dev", "t_1", KanbanModelOverride()) }
     }
+
+    @Test
+    fun testSwitchingTasksClearsPreviousCommentsAndTracksIdentity() =
+        runTest(testDispatcher) {
+            val taskAGate =
+                NetworkResult.Success(
+                    KanbanTaskDetailResponse(
+                        task = KanbanTaskFull(id = "t_1", title = "Task A", status = "todo"),
+                        comments = listOf(KanbanComment(id = 1L, author = "alice", body = "Old comment", createdAt = 1L)),
+                    ),
+                )
+            val taskBDeferred = CompletableDeferred<NetworkResult<KanbanTaskDetailResponse>>()
+            coEvery { mockRepository.getTask("t_1", "dev", any(), any()) } returns taskAGate
+            coEvery { mockRepository.getTask("t_2", "dev", any(), any()) } coAnswers { taskBDeferred.await() }
+
+            val vm = createViewModel()
+            vm.loadTask("dev", "t_1")
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals("dev", vm.uiState.value.loadedBoard)
+            assertEquals("t_1", vm.uiState.value.loadedTaskId)
+            assertEquals(1, vm.uiState.value.detail?.comments?.size)
+
+            vm.loadTask("dev", "t_2")
+            assertNull(vm.uiState.value.detail)
+            assertNull(vm.uiState.value.loadedBoard)
+            assertNull(vm.uiState.value.loadedTaskId)
+            assertEquals("dev", vm.uiState.value.requestedBoard)
+            assertEquals("t_2", vm.uiState.value.requestedTaskId)
+
+            val taskBDetail =
+                KanbanTaskDetailResponse(
+                    task = KanbanTaskFull(id = "t_2", title = "Task B", status = "todo"),
+                    comments = listOf(KanbanComment(id = 2L, author = "bob", body = "New comment", createdAt = 2L)),
+                )
+            taskBDeferred.complete(NetworkResult.Success(taskBDetail))
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals("dev", vm.uiState.value.loadedBoard)
+            assertEquals("t_2", vm.uiState.value.loadedTaskId)
+            assertEquals(listOf("New comment"), vm.uiState.value.detail?.comments?.map { it.body })
+        }
+
+    @Test
+    fun testLateReloadForPreviousTaskDoesNotPopulateCurrentTask() =
+        runTest(testDispatcher) {
+            val taskAReload = CompletableDeferred<NetworkResult<KanbanTaskDetailResponse>>()
+            val taskBDeferred = CompletableDeferred<NetworkResult<KanbanTaskDetailResponse>>()
+            var taskACalls = 0
+            coEvery { mockRepository.getTask("t_1", "dev", any(), any()) } coAnswers {
+                taskACalls++
+                if (taskACalls == 1) {
+                    NetworkResult.Success(
+                        KanbanTaskDetailResponse(
+                            task = KanbanTaskFull(id = "t_1", title = "Task A", status = "todo"),
+                            comments = listOf(KanbanComment(id = 1L, author = "alice", body = "A", createdAt = 1L)),
+                        ),
+                    )
+                } else {
+                    taskAReload.await()
+                }
+            }
+            coEvery { mockRepository.getTask("t_2", "dev", any(), any()) } coAnswers { taskBDeferred.await() }
+
+            val vm = createViewModel()
+            vm.loadTask("dev", "t_1")
+            testDispatcher.scheduler.advanceUntilIdle()
+            vm.loadTask("dev", "t_1")
+            testDispatcher.scheduler.runCurrent()
+
+            vm.loadTask("dev", "t_2")
+            testDispatcher.scheduler.runCurrent()
+
+            taskAReload.complete(
+                NetworkResult.Success(
+                    KanbanTaskDetailResponse(
+                        task = KanbanTaskFull(id = "t_1", title = "Task A", status = "todo"),
+                        comments = listOf(KanbanComment(id = 9L, author = "alice", body = "Stale A", createdAt = 9L)),
+                    ),
+                ),
+            )
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertNull(vm.uiState.value.detail)
+            assertNull(vm.uiState.value.loadedTaskId)
+
+            taskBDeferred.complete(
+                NetworkResult.Success(
+                    KanbanTaskDetailResponse(
+                        task = KanbanTaskFull(id = "t_2", title = "Task B", status = "todo"),
+                        comments = emptyList(),
+                    ),
+                ),
+            )
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals("t_2", vm.uiState.value.loadedTaskId)
+            assertTrue(vm.uiState.value.detail?.comments.isNullOrEmpty())
+        }
 }

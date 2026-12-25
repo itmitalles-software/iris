@@ -128,7 +128,18 @@ fun KanbanTaskScreen(
     viewModel: KanbanTaskViewModel = viewModel { KanbanTaskViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
+    val matchingDetail =
+        state.detail?.takeIf { detail ->
+            detail.task.id == taskId &&
+                (state.loadedBoard == null || state.loadedBoard == boardSlug) &&
+                (state.loadedTaskId == null || state.loadedTaskId == taskId)
+        }
+    val matchingError =
+        state.errorMessage?.takeIf {
+            (state.requestedBoard == null || state.requestedBoard == boardSlug) &&
+                (state.requestedTaskId == null || state.requestedTaskId == taskId)
+        }
+    var selectedTabIndex by rememberSaveable(boardSlug, taskId) { mutableIntStateOf(0) }
     val tabs =
         listOf(
             stringResource(R.string.kanban_tab_overview),
@@ -156,7 +167,7 @@ fun KanbanTaskScreen(
         title = {
             Column {
                 Text(
-                    text = state.detail?.task?.title ?: stringResource(R.string.kanban_task_details),
+                    text = matchingDetail?.task?.title ?: stringResource(R.string.kanban_task_details),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -183,20 +194,16 @@ fun KanbanTaskScreen(
         onRefresh = { viewModel.loadTask(boardSlug, taskId) },
     ) { paddingValues ->
         when {
-            state.isLoading && state.detail == null -> {
-                SkeletonListState(modifier = Modifier.padding(paddingValues))
-            }
-
-            state.errorMessage != null && state.detail == null -> {
+            matchingDetail == null && matchingError != null -> {
                 ErrorState(
-                    message = state.errorMessage?.asString() ?: "",
+                    message = matchingError.asString(),
                     onRetry = { viewModel.loadTask(boardSlug, taskId) },
                     modifier = Modifier.padding(paddingValues),
                 )
             }
 
-            state.detail != null -> {
-                val detail = state.detail!!
+            matchingDetail != null -> {
+                val detail = matchingDetail
                 val task = detail.task
 
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -303,6 +310,10 @@ fun KanbanTaskScreen(
                     }
                 }
             }
+
+            else -> {
+                SkeletonListState(modifier = Modifier.padding(paddingValues))
+            }
         }
     }
 
@@ -364,7 +375,7 @@ fun KanbanTaskScreen(
             },
             confirmButton = {
                 if (selectedRun.endedAt == null && selectedRun.status == "running" &&
-                    state.detail?.task?.status == "running"
+                    matchingDetail?.task?.status == "running"
                 ) {
                     TextButton(onClick = { runToTerminate = selectedRun.id }, enabled = !state.isTerminatingRun) {
                         Text(stringResource(R.string.kanban_terminate_run))

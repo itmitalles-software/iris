@@ -40,6 +40,10 @@ import okhttp3.ResponseBody
 data class KanbanTaskUiState(
     val isLoading: Boolean = false,
     val detail: KanbanTaskDetailResponse? = null,
+    val requestedBoard: String? = null,
+    val requestedTaskId: String? = null,
+    val loadedBoard: String? = null,
+    val loadedTaskId: String? = null,
     val workerLog: WorkerLog? = null,
     val profiles: List<KanbanProfile> = emptyList(),
     val modelProviders: List<ModelProvider> = emptyList(),
@@ -136,18 +140,28 @@ class KanbanTaskViewModel(
                     selectedRun = null,
                     runInspection = null,
                     detail = null,
+                    loadedBoard = null,
+                    loadedTaskId = null,
                     workerLog = null,
                     estimate = null,
                     homeChannels = emptyList(),
                     homeChannelBusy = emptySet(),
                     commentDraft = "",
+                    errorMessage = null,
                 )
             }
         }
         activeTaskId = taskId
         activeBoard = board
         activeScope = scope
-        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                requestedBoard = board,
+                requestedTaskId = taskId,
+                errorMessage = null,
+            )
+        }
         loadProfiles()
         loadModelOptions()
         loadHomeChannels(board, taskId)
@@ -171,6 +185,8 @@ class KanbanTaskViewModel(
                         it.copy(
                             isLoading = false,
                             detail = taskData,
+                            loadedBoard = board,
+                            loadedTaskId = taskId,
                         )
                     }
                     if (taskData.task.status.equals("running", ignoreCase = true)) {
@@ -343,7 +359,11 @@ class KanbanTaskViewModel(
         if (result is NetworkResult.Success) {
             val taskData = result.data
             _uiState.update { state ->
-                state.copy(detail = taskData.copy(attachments = taskData.attachments ?: state.detail?.attachments))
+                state.copy(
+                    detail = taskData.copy(attachments = taskData.attachments ?: state.detail?.attachments),
+                    loadedBoard = board,
+                    loadedTaskId = taskId,
+                )
             }
             if (taskData.task.status.equals("running", ignoreCase = true)) {
                 if (logPollJob == null) startLogPolling(board, taskId)
