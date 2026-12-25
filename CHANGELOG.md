@@ -31,6 +31,9 @@ other change. The entries below keep the names used at the time.
 
 ### Fixed
 
+- Background reply notifications now recover from the REST transcript via the
+  armed turn boundary when a `message.complete` event is missed during a long
+  disconnect gap, failing closed when no reply can be confirmed (`#193`).
 - UI-only WebSocket refreshes (`session.list`, context usage, and non-pending
   resumes) are deferred while the app is backgrounded and flushed on resume.
 - Chat notifications now use an explicit group summary that opens Iris without

@@ -120,6 +120,7 @@ class WsTransportTest {
 
         val socket = mockk<WebSocket>(relaxed = true)
         val busySessions = mutableSetOf<String>()
+        val activeSessionKeys = mutableMapOf<String, String>()
 
         /** Installs an open socket whose gateway answers `session.active_list` with [busySessions]. */
         fun connected(busySessions: Set<String> = emptySet()): Fixture {
@@ -127,7 +128,19 @@ class WsTransportTest {
             every { socket.send(any<String>()) } answers {
                 val frame = Json.parseToJsonElement(firstArg<String>()).jsonObject
                 if (frame["method"]?.jsonPrimitive?.content == WsMethods.SESSION_ACTIVE_LIST) {
-                    val sessions = this@Fixture.busySessions.map { mapOf("id" to it, "status" to "working") }
+                    val sessions =
+                        this@Fixture.busySessions.map { id ->
+                            buildMap<String, String> {
+                                put("id", id)
+                                put("status", "working")
+                                activeSessionKeys[id]?.let { put("session_key", it) }
+                            }
+                        } +
+                            activeSessionKeys
+                                .filterKeys { it !in this@Fixture.busySessions }
+                                .map { (id, stored) ->
+                                    mapOf("id" to id, "session_key" to stored, "status" to "idle")
+                                }
                     val id = frame.getValue("id").jsonPrimitive.content
                     rpcChannel.resolvePending(id, mapOf("sessions" to sessions), null)
                 }
@@ -157,7 +170,7 @@ class WsTransportTest {
 
     @After
     fun tearDown() {
-        ActiveSessionHolder.clear()
+        ActiveSessionHolder.forgetAll()
         unmockkAll()
     }
 
@@ -619,7 +632,8 @@ class WsTransportTest {
     fun turnThatEndedWithoutCompletionIsDroppedAfterAskingTheGateway() =
         runTest {
             val fixture = Fixture(this, testJson).connected(busySessions = setOf("s2"))
-            val dropped = mutableListOf<Unit>()
+            fixture.activeSessionKeys["s1"] = "stored-s1"
+            val dropped = mutableListOf<List<DroppedPendingTurn>>()
             backgroundScope.launch { fixture.transport.pendingTurnsDropped.collect { dropped += it } }
             runCurrent()
             for (sid in listOf("s1", "s2")) {
@@ -631,12 +645,17 @@ class WsTransportTest {
             fixture.transport.observeEvent(WsEvent.GatewayError("agent failed", sessionId = "s1"))
             advanceTimeBy(20_000)
             assertEquals(1, dropped.size)
+            assertEquals(listOf(DroppedPendingTurn("s1", "stored-s1")), dropped.single())
             assertTrue("s2 is still busy", fixture.transport.pendingReply)
             assertTrue(fixture.transport.isConnected)
 
-            // Its completion gets lost as well: the periodic check settles it.
+            // Its completion gets lost as well: the periodic check settles it using ActiveSessionHolder fallback.
+            ActiveSessionHolder.set("s2", "stored-s2")
+            ActiveSessionHolder.clear()
             fixture.busySessions.clear()
             advanceTimeBy(6 * 60_000)
+            assertEquals(2, dropped.size)
+            assertEquals(listOf(DroppedPendingTurn("s2", "stored-s2")), dropped.last())
             assertFalse(fixture.transport.pendingReply)
             assertFalse(fixture.transport.isConnected)
         }
