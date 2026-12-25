@@ -1,9 +1,7 @@
 package io.wutz.apollo.data.ws
 
-import android.util.Log
 import androidx.annotation.VisibleForTesting
 import io.wutz.apollo.data.remote.OkHttpProvider
-import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.ws.contract.ClientCapabilitiesParams
 import io.wutz.apollo.data.ws.contract.RpcMethod
 import io.wutz.apollo.data.ws.contract.RpcMethods
@@ -24,6 +22,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import okhttp3.WebSocket
 
 /**
  * One WebSocket connection to the Hermes Dashboard JSON-RPC 2.0 interface.
@@ -42,11 +41,13 @@ open class HermesWsConnection internal constructor(
     nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
     json: Json = OkHttpProvider.json,
     auth: WsAuthSource = AuthManagerWsAuthSource(),
+    private val network: WsNetworkSource = NetworkMonitorWsNetworkSource,
+    webSocketFactory: WebSocket.Factory = defaultWebSocketFactory(),
+    private val sessionState: WsSessionState = ActiveSessionHolderWsSessionState,
+    onChangeEvent: (WsEvent.ChangeEvent) -> Unit = ChangeEventHub::emit,
+    decorateParams: (String, Map<String, Any>) -> Map<String, Any> = WsProfileParams::decorate,
+    logger: WsLogger = AndroidWsLogger(),
 ) {
-    private companion object {
-        const val TAG = "HermesWsClient"
-    }
-
     private val outboundLock = Any()
     private val reconnectPolicy = ReconnectPolicy()
 
@@ -77,8 +78,8 @@ open class HermesWsConnection internal constructor(
             cancelSocket = { transport.cancelSocket() },
             pendingReply = { transport.pendingReply },
             nowMs = nowMs,
-            log = { Log.w(TAG, it) },
-            debugLog = { Log.d(TAG, it) },
+            log = { logger.w(it) },
+            debugLog = { logger.d(it) },
         )
 
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
@@ -90,8 +91,8 @@ open class HermesWsConnection internal constructor(
             },
             emitEvent = { parsedEvents.tryEmit(it) },
             resolveStoredSessionId = ::resolveStoredSessionId,
-            onReplayFailure = { sid, e -> Log.w(TAG, "Replay failed for session $sid: ${e.message}") },
-            activeSessionId = { ActiveSessionHolder.lastActiveSessionId },
+            onReplayFailure = { sid, e -> logger.w("Replay failed for session $sid: ${e.message}") },
+            activeSessionId = { sessionState.lastActiveSessionId },
         )
 
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
@@ -103,13 +104,13 @@ open class HermesWsConnection internal constructor(
             sendFrame = { frameJson -> transport.sendDirectFrame(frameJson) },
             removeQueuedMessage = { transport.removeQueuedMessage(it) },
             onIdleCheck = { transport.disconnectIfIdleInBackground() },
-            logRejected = { method, id -> Log.w(TAG, "Rejecting pending request on disconnect: $method (id=$id)") },
+            logRejected = { method, id -> logger.w("Rejecting pending request on disconnect: $method (id=$id)") },
             outboundLock = outboundLock,
             onResult = { id -> transport.onRpcResult(id) },
             onError = { id -> transport.onRpcError(id) },
             resolveStoredSessionId = ::resolveStoredSessionId,
-            logParseFailure = { e -> Log.e(TAG, "Failed to parse message: ${e.javaClass.simpleName}") },
-            decorateParams = { method, params -> WsProfileParams.decorate(method, params) },
+            logParseFailure = { e -> logger.e("Failed to parse message: ${e.javaClass.simpleName}") },
+            decorateParams = decorateParams,
         )
 
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
@@ -133,14 +134,18 @@ open class HermesWsConnection internal constructor(
                     (id as? JsonPrimitive)?.contentOrNull?.let(_answeredPrompts::tryEmit)
                 }
             },
+            network = network,
+            webSocketFactory = webSocketFactory,
+            sessionState = sessionState,
+            logger = logger,
         )
 
     val connectionStatus: StateFlow<ConnectionStatus> = transport.connectionStatus
 
     /** The stored id also for chats that are not on screen: several can be waiting for a reply. */
     private fun resolveStoredSessionId(sessionId: String?): String? =
-        sessionId?.let(ActiveSessionHolder::knownStoredSessionId)
-            ?: ActiveSessionHolder.resolveStoredSessionId(sessionId)
+        sessionId?.let(sessionState::knownStoredSessionId)
+            ?: sessionState.resolveStoredSessionId(sessionId)
 
     val pendingReply: Boolean get() = transport.pendingReply
 
@@ -180,7 +185,7 @@ open class HermesWsConnection internal constructor(
             }
         }
         scope.launch {
-            events.filterIsInstance<WsEvent.ChangeEvent>().collect { ChangeEventHub.emit(it) }
+            events.filterIsInstance<WsEvent.ChangeEvent>().collect { onChangeEvent(it) }
         }
         scope.launch {
             events.collect { event ->
@@ -222,7 +227,7 @@ open class HermesWsConnection internal constructor(
     fun connect() = transport.connect()
 
     fun reconnectForNetworkChange(
-        networkAvailable: Boolean = io.wutz.apollo.data.remote.NetworkMonitor.isConnected.value,
+        networkAvailable: Boolean = network.isConnected,
         openReplacement: () -> Unit = ::openSocket,
     ) = transport.reconnectForNetworkChange(networkAvailable, openReplacement)
 

@@ -1,14 +1,10 @@
 package io.wutz.apollo.data.ws
 
-import android.util.Log
 import androidx.annotation.VisibleForTesting
 import io.wutz.apollo.BuildConfig
 import io.wutz.apollo.data.model.ActiveSessionsResponse
-import io.wutz.apollo.data.remote.NetworkMonitor
-import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.remote.WsTicketResult
 import io.wutz.apollo.data.remote.await
-import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.ws.contract.PromptSubmitParams
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SessionActiveListParams
@@ -70,9 +66,12 @@ internal class WsTransport(
     private val rpcChannel: RpcChannel,
     private val onRawMessage: (String) -> Unit,
     private val onRequestAccepted: (JsonRpcRequest) -> Unit = {},
+    private val network: WsNetworkSource = NetworkMonitorWsNetworkSource,
+    private val webSocketFactory: WebSocket.Factory = defaultWebSocketFactory(),
+    private val sessionState: WsSessionState = ActiveSessionHolderWsSessionState,
+    private val logger: WsLogger = AndroidWsLogger(),
 ) {
     companion object {
-        private const val TAG = "HermesWsClient"
         private const val MAX_OUTBOUND_MESSAGE_BYTES = 16 * 1024 * 1024
         private const val OUTBOUND_DRAIN_TIMEOUT_MS = 60_000L
         private const val HTTP_UNAUTHORIZED = 401
@@ -191,12 +190,12 @@ internal class WsTransport(
     fun connect() {
         if (networkCollectorStarted.compareAndSet(false, true)) {
             scope.launch {
-                NetworkMonitor.networkChanges.collect { networkAvailable ->
+                network.networkChanges.collect { networkAvailable ->
                     reconnectForNetworkChange(networkAvailable)
                 }
             }
             scope.launch {
-                NetworkMonitor.transportChanges.collect {
+                network.transportChanges.collect {
                     connectionHealth.probeLivenessOnTransportChange(
                         onFailureAction = { cancelSocket() },
                     )
@@ -220,13 +219,13 @@ internal class WsTransport(
                     connectionHealth.stop()
                 }
                 if (connected.get()) {
-                    Log.d(TAG, "Already connected — skipping")
+                    logger.d("Already connected — skipping")
                     return@synchronized false
                 }
                 if (_connectionStatus.value == ConnectionStatus.CONNECTING ||
                     _connectionStatus.value == ConnectionStatus.RECONNECTING
                 ) {
-                    Log.d(TAG, "Connection already in flight (${_connectionStatus.value}) — skipping")
+                    logger.d("Connection already in flight (${_connectionStatus.value}) — skipping")
                     return@synchronized false
                 }
                 // An explicit connect follows successful authentication and is
@@ -244,7 +243,7 @@ internal class WsTransport(
     }
 
     fun reconnectForNetworkChange(
-        networkAvailable: Boolean = NetworkMonitor.isConnected.value,
+        networkAvailable: Boolean = network.isConnected,
         openReplacement: () -> Unit = ::openSocket,
     ) {
         val socketToCancel: WebSocket?
@@ -253,7 +252,7 @@ internal class WsTransport(
             if (intentionalClose.get() || _connectionStatus.value == ConnectionStatus.AUTH_EXPIRED) {
                 return
             }
-            Log.d(TAG, "Default network changed — reconnecting WebSocket")
+            logger.d("Default network changed — reconnecting WebSocket")
             reconnectPolicy.reset()
             reconnectJob?.cancel()
             reconnectJob = null
@@ -286,7 +285,7 @@ internal class WsTransport(
                 // serverStore not initialized yet (transient early call); treat
                 // as loopback so a stale-token refresh still runs. Log so a real
                 // misconfiguration isn't silently swallowed.
-                Log.w(TAG, "serverStore uninitialized during WS handshake; assuming non-gated")
+                logger.w("serverStore uninitialized during WS handshake; assuming non-gated")
                 false
             }
         if (!isGated) {
@@ -315,7 +314,7 @@ internal class WsTransport(
                 if (!isCurrentGeneration(generation)) return false
                 auth.setToken(ticketResult.ticket)
             }
-            if (BuildConfig.DEBUG) Log.d(TAG, "WS ticket refreshed")
+            if (BuildConfig.DEBUG) logger.d("WS ticket refreshed")
             return true
         }
         val status =
@@ -367,17 +366,17 @@ internal class WsTransport(
                 }
 
                 is WsTicketResult.HttpError -> {
-                    Log.w(TAG, "WS ticket mint failed: HTTP ${result.code}")
+                    logger.w("WS ticket mint failed: HTTP ${result.code}")
                     TicketRequestResult(null, result.code)
                 }
 
                 WsTicketResult.InvalidTicket -> {
-                    Log.w(TAG, "WS ticket mint failed: unparseable ticket response")
+                    logger.w("WS ticket mint failed: unparseable ticket response")
                     TicketRequestResult(null, null)
                 }
 
                 is WsTicketResult.ConnectionFailed -> {
-                    Log.w(TAG, "WS ticket mint failed: ${result.cause.javaClass.simpleName}", result.cause)
+                    logger.w("WS ticket mint failed: ${result.cause.javaClass.simpleName}", result.cause)
                     TicketRequestResult(null, null, exception = true)
                 }
             }
@@ -388,7 +387,7 @@ internal class WsTransport(
             // NetworkOnMainThreadException) can't show WHICH caller on what
             // thread tripped the mint (main-scope kanban events connect vs
             // the WS reconnect path).
-            Log.w(TAG, "WS ticket mint failed: ${e.javaClass.simpleName}", e)
+            logger.w("WS ticket mint failed: ${e.javaClass.simpleName}", e)
             return TicketRequestResult(null, null, exception = true)
         }
     }
@@ -406,7 +405,7 @@ internal class WsTransport(
     }
 
     fun disconnect(clearPendingMessages: Boolean = false) {
-        if (clearPendingMessages) ActiveSessionHolder.forgetAll() else ActiveSessionHolder.clear()
+        if (clearPendingMessages) sessionState.forgetAll() else sessionState.clear()
         synchronized(outboundLock) {
             intentionalClose.set(true)
             acceptQueuedMessages.set(!clearPendingMessages)
@@ -457,7 +456,7 @@ internal class WsTransport(
         val method = request.method
         val json = rpcChannel.encodeRequest(request)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, formatSafeOutgoingFrameLog(id, method, request.params.keys, json.length, queued = false))
+            logger.d(formatSafeOutgoingFrameLog(id, method, request.params.keys, json.length, queued = false))
         }
         var reconnect = false
         var accepted = false
@@ -473,22 +472,22 @@ internal class WsTransport(
                     if (queueIfDisconnected && isRetryableMessage(json)) {
                         accepted = true
                         onSent?.invoke(id)
-                        Log.w(TAG, "WS rejected outgoing message — queuing for reconnect")
+                        logger.w("WS rejected outgoing message — queuing for reconnect")
                         queueMessage(id, json)
                         recoverRejectedSocket(ws)
                     } else {
-                        Log.w(TAG, "WS rejected oversized outgoing message — not retrying")
+                        logger.w("WS rejected oversized outgoing message — not retrying")
                     }
                 }
             } else if (acceptQueuedMessages.get() && queueIfDisconnected) {
                 if (isRetryableMessage(json)) {
                     accepted = true
                     onSent?.invoke(id)
-                    Log.d(TAG, "WS disconnected — queuing message")
+                    logger.d("WS disconnected — queuing message")
                     queueMessage(id, json)
                     reconnect = true
                 } else {
-                    Log.w(TAG, "WS disconnected with oversized outgoing message — not queueing")
+                    logger.w("WS disconnected with oversized outgoing message — not queueing")
                 }
             }
             if (accepted && method == WsMethods.PROMPT_SUBMIT) {
@@ -527,7 +526,7 @@ internal class WsTransport(
 
     /** Pending turns are kept by runtime id; a prompt addressed to the stored id counts for its runtime. */
     private fun turnKey(sessionId: String?): String =
-        sessionId?.let { ActiveSessionHolder.resolveRuntimeSessionId(it) ?: it }.orEmpty()
+        sessionId?.let { sessionState.resolveRuntimeSessionId(it) ?: it }.orEmpty()
 
     fun observeEvent(event: WsEvent) {
         when (event) {
@@ -630,7 +629,7 @@ internal class WsTransport(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Could not check pending turns: ${e.javaClass.simpleName}")
+                logger.w("Could not check pending turns: ${e.javaClass.simpleName}")
                 return
             }
         val busy = sessions.filter { it.status?.trim()?.lowercase() in BUSY_SESSION_STATES }.map { it.id?.trim() }
@@ -655,8 +654,8 @@ internal class WsTransport(
                         runtimeSessionId = key,
                         storedSessionId =
                             storedByRuntime[key]
-                                ?: nonBlankKey?.let(ActiveSessionHolder::knownStoredSessionId)
-                                ?: ActiveSessionHolder.resolveStoredSessionId(nonBlankKey),
+                                ?: nonBlankKey?.let(sessionState::knownStoredSessionId)
+                                ?: sessionState.resolveStoredSessionId(nonBlankKey),
                     )
                 }
             disconnectIfIdleInBackground()
@@ -751,7 +750,7 @@ internal class WsTransport(
             scope.launch(Dispatchers.IO) {
                 if (!isCurrentGeneration(generation)) return@launch
                 if (!refreshWsTicketIfNeeded(generation)) {
-                    Log.w(TAG, "Aborting openSocket: WS ticket refresh failed")
+                    logger.w("Aborting openSocket: WS ticket refresh failed")
                     return@launch
                 }
                 if (!isCurrentGeneration(generation)) return@launch
@@ -759,10 +758,10 @@ internal class WsTransport(
                 val safeUrl =
                     io.wutz.apollo.data.config.ServerEndpoint
                         .redactWebSocketUrlForLog(url)
-                if (BuildConfig.DEBUG) Log.d(TAG, "Connecting to $safeUrl")
+                if (BuildConfig.DEBUG) logger.d("Connecting to $safeUrl")
 
                 val request = Request.Builder().url(url).build()
-                val newSocket = OkHttpProvider.websocket.newWebSocket(request, WsListenerImpl(generation))
+                val newSocket = webSocketFactory.newWebSocket(request, WsListenerImpl(generation))
                 synchronized(outboundLock) {
                     if (connectionGeneration.get() == generation && !intentionalClose.get()) {
                         webSocket = newSocket
@@ -794,18 +793,18 @@ internal class WsTransport(
                 return
             }
             if (!auth.isAutoReconnect()) {
-                if (BuildConfig.DEBUG) Log.d(TAG, "Auto-reconnect disabled")
+                if (BuildConfig.DEBUG) logger.d("Auto-reconnect disabled")
                 _connectionStatus.value = ConnectionStatus.DISCONNECTED
                 return
             }
-            if (!NetworkMonitor.isConnected.value) {
-                Log.d(TAG, "No network available — delaying reconnect scheduling")
+            if (!network.isConnected) {
+                logger.d("No network available — delaying reconnect scheduling")
                 _connectionStatus.value = ConnectionStatus.NO_NETWORK
                 return
             }
             val reconnectDelay = reconnectPolicy.nextDelayMs()
             reconnectPolicy.advance()
-            if (BuildConfig.DEBUG) Log.d(TAG, "Reconnecting in ${reconnectDelay}ms …")
+            if (BuildConfig.DEBUG) logger.d("Reconnecting in ${reconnectDelay}ms …")
 
             reconnectJob =
                 scope.launch {
@@ -853,7 +852,7 @@ internal class WsTransport(
                 closingSocket = null
                 outboundDrainJob?.cancel()
                 outboundDrainJob = null
-                Log.i(TAG, "WebSocket opened")
+                logger.i("WebSocket opened")
                 connected.set(true)
                 _connectionStatus.value = ConnectionStatus.CONNECTED
                 reconnectPolicy.reset()
@@ -865,12 +864,12 @@ internal class WsTransport(
                 while (true) {
                     val msg = messageQueue.peek() ?: break
                     if (!isRetryableMessage(msg)) {
-                        Log.w(TAG, "Dropping oversized queued message")
+                        logger.w("Dropping oversized queued message")
                         messageQueue.poll()
                         markQueuedMessageSent(msg)
                         continue
                     }
-                    if (BuildConfig.DEBUG) Log.d(TAG, formatSafeQueuedFrameLog(msg))
+                    if (BuildConfig.DEBUG) logger.d(formatSafeQueuedFrameLog(msg))
                     if (!webSocket.send(msg)) {
                         recoverRejectedSocket(webSocket)
                         break
@@ -888,7 +887,7 @@ internal class WsTransport(
             text: String,
         ) {
             if (!isCurrent() || this@WsTransport.webSocket !== webSocket) return
-            if (BuildConfig.DEBUG) Log.d(TAG, formatSafeIncomingFrameLog(text))
+            if (BuildConfig.DEBUG) logger.d(formatSafeIncomingFrameLog(text))
             connectionHealth.onInboundFrame()
             onRawMessage(text)
         }
@@ -905,7 +904,7 @@ internal class WsTransport(
                 }
                 closingSocket = webSocket
                 // Do NOT log [reason] — it may carry server-side context.
-                Log.d(TAG, "WebSocket closing: $code")
+                logger.d("WebSocket closing: $code")
                 if (isTerminalAuthClose(code, reason)) {
                     _connectionStatus.value = ConnectionStatus.AUTH_EXPIRED
                 }
@@ -927,9 +926,9 @@ internal class WsTransport(
                 if (this@WsTransport.webSocket === webSocket) this@WsTransport.webSocket = null
                 // Do NOT log [reason] — it may carry server-side context. The
                 // reason is still inspected internally to detect auth failures.
-                Log.i(TAG, "WebSocket closed: $code")
+                logger.i("WebSocket closed: $code")
                 connected.set(false)
-                ActiveSessionHolder.clear()
+                sessionState.clear()
                 connectionHealth.stop()
                 rpcChannel.clearCapabilityRequests()
                 if (isTerminalAuthClose(code, reason)) {
@@ -957,9 +956,9 @@ internal class WsTransport(
                 if (this@WsTransport.webSocket === webSocket) this@WsTransport.webSocket = null
                 // Log the exception class only — [Throwable.message] can leak URLs
                 // or headers.
-                Log.e(TAG, "WebSocket failure: ${t.javaClass.simpleName}", t)
+                logger.e("WebSocket failure: ${t.javaClass.simpleName}", t)
                 connected.set(false)
-                ActiveSessionHolder.clear()
+                sessionState.clear()
                 connectionHealth.stop()
                 rpcChannel.clearCapabilityRequests()
                 // A rejected handshake carries its HTTP response. Never match digits in the

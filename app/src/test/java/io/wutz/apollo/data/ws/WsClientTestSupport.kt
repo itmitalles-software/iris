@@ -6,8 +6,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okhttp3.WebSocket
 
 /*
  * Isolation helpers for tests that drive a real [HermesWsConnection].
@@ -33,9 +35,25 @@ internal fun awaitSingletonWsHandshakeForTest() {
  */
 internal class TestWsConnection(
     auth: WsAuthSource = AuthManagerWsAuthSource(),
+    network: WsNetworkSource = NetworkMonitorWsNetworkSource,
+    webSocketFactory: WebSocket.Factory = defaultWebSocketFactory(),
+    sessionState: WsSessionState = ActiveSessionHolderWsSessionState,
+    onChangeEvent: (WsEvent.ChangeEvent) -> Unit = ChangeEventHub::emit,
+    decorateParams: (String, Map<String, Any>) -> Map<String, Any> = WsProfileParams::decorate,
+    logger: WsLogger = AndroidWsLogger(),
 ) {
     private val job = SupervisorJob()
-    val client = HermesWsConnection(scope = CoroutineScope(Dispatchers.IO + job), auth = auth)
+    val client =
+        HermesWsConnection(
+            scope = CoroutineScope(Dispatchers.IO + job),
+            auth = auth,
+            network = network,
+            webSocketFactory = webSocketFactory,
+            sessionState = sessionState,
+            onChangeEvent = onChangeEvent,
+            decorateParams = decorateParams,
+            logger = logger,
+        )
 
     /**
      * Disconnects and then cancels and joins every coroutine of the connection (handshakes,
@@ -76,4 +94,53 @@ internal class FakeWsAuthSource(
     override suspend fun refreshDashboardToken(): String? = dashboardToken()
 
     override suspend fun mintTicket(): WsTicketResult = ticket()
+}
+
+/** Isolated [WsNetworkSource] for tests that should not touch global `NetworkMonitor`. */
+internal class FakeWsNetworkSource(
+    @Volatile override var isConnected: Boolean = true,
+) : WsNetworkSource {
+    override val networkChanges = MutableSharedFlow<Boolean>(extraBufferCapacity = 16)
+    override val transportChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+}
+
+/** Isolated [WsSessionState] for tests that should not touch global `ActiveSessionHolder`. */
+internal class FakeWsSessionState : WsSessionState {
+    @Volatile override var lastActiveSessionId: String? = null
+    private val knownStored = mutableMapOf<String, String>()
+    private var activeRuntime: String? = null
+    private var activeStored: String? = null
+    var clears: Int = 0
+    var forgetAlls: Int = 0
+
+    fun setActive(
+        runtimeId: String,
+        storedId: String,
+    ) {
+        activeRuntime = runtimeId
+        activeStored = storedId
+        lastActiveSessionId = runtimeId
+        knownStored[runtimeId] = storedId
+    }
+
+    override fun knownStoredSessionId(sessionId: String): String? = knownStored[sessionId]
+
+    override fun resolveStoredSessionId(sessionId: String?): String? =
+        if (sessionId == activeRuntime) activeStored ?: sessionId else sessionId
+
+    override fun resolveRuntimeSessionId(sessionId: String): String? =
+        activeRuntime.takeIf { activeStored == sessionId }
+
+    override fun clear() {
+        clears++
+        activeRuntime = null
+        activeStored = null
+    }
+
+    override fun forgetAll() {
+        forgetAlls++
+        clear()
+        knownStored.clear()
+        lastActiveSessionId = null
+    }
 }
