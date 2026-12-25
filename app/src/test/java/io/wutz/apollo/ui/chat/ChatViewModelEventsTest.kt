@@ -208,6 +208,44 @@ class ChatViewModelEventsTest : ChatViewModelTestBase() {
         }
 
     @Test
+    fun legacyPagingOpensAChatAtItsNewestMessagesFromTheListedCount() =
+        runTest {
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+            mockConnectionStatus.value = ConnectionStatus.CONNECTED
+            mockEventsFlow.emit(WsEvent.GatewayReady(null))
+            advanceUntilIdle()
+            val rows =
+                listOf(
+                    // JSON integers arrive as Int, see JsonElement.toAny().
+                    mapOf("id" to "long-chat", "title" to "Long", "message_count" to 400),
+                    mapOf("id" to "uncounted", "title" to "Uncounted"),
+                )
+            mockEventsFlow.emit(WsEvent.RpcResult("req-id-1", mapOf("sessions" to rows)))
+            advanceUntilIdle()
+            assertEquals(
+                listOf(400, null),
+                viewModel.uiState.value.sessions
+                    .map { it.messageCount },
+            )
+
+            val api = ApiClient.hermesApi
+            val offsets = mutableListOf<Int?>()
+            coEvery { api.getSessionMessages("long-chat", any(), any(), any(), any()) } coAnswers {
+                offsets += arg<Int?>(2)
+                // No pagination echo: the gateway predates order=latest.
+                retrofit2.Response.success(
+                    io.wutz.apollo.data.model
+                        .SessionMessagesResponse(messages = emptyList()),
+                )
+            }
+            viewModel.switchSession("long-chat")
+            advanceUntilIdle()
+
+            assertEquals(250, offsets.last())
+        }
+
+    @Test
     fun testSessionListRpcResult() =
         runTest {
             val viewModel = createViewModel()

@@ -865,7 +865,6 @@ class CronJobsViewModelTest {
         coVerify(exactly = 1) { mockApi.updateCronJob("existing", capture(request)) }
         assertEquals(
             mapOf(
-                "schedule" to JsonPrimitive("0 8 * * *"),
                 "prompt" to JsonPrimitive(""),
                 "deliver" to JsonPrimitive("local"),
                 "skills" to JsonArray(emptyList()),
@@ -892,6 +891,9 @@ class CronJobsViewModelTest {
                 JsonObject(
                     mapOf("value" to JsonPrimitive("editable value"), "display" to JsonPrimitive("display text")),
                 ) to "editable value",
+                JsonObject(
+                    mapOf("expr" to JsonPrimitive("0 9 * * 1"), "display" to JsonPrimitive("every monday 9am")),
+                ) to "0 9 * * 1",
                 JsonObject(mapOf("display" to JsonPrimitive("display text"))) to "display text",
                 JsonObject(emptyMap()) to "fallback text",
                 JsonArray(emptyList()) to "fallback text",
@@ -946,6 +948,7 @@ class CronJobsViewModelTest {
                 jobId = "requested",
                 name = "Configured",
                 schedule = "0 8 * * *",
+                loadedSchedule = "0 8 * * *",
                 prompt = "prompt of Configured",
                 deliver = "telegram",
                 skills = "first\nsecond",
@@ -1064,5 +1067,41 @@ class CronJobsViewModelTest {
             ids("news", "self"),
             savedContextFrom(listOf("news")) { updateEditorField("run_continuity", "true") },
         )
+    }
+
+    @Test
+    fun `editing a one-time job keeps its schedule out of the update until it is changed`() {
+        val runAt = "2026-02-03T14:00:00+01:00"
+        coEvery { mockApi.getCronJob("once") } returns
+            Response.success(
+                job("once", "Reminder").copy(
+                    schedule =
+                        JsonObject(
+                            mapOf(
+                                "kind" to JsonPrimitive("once"),
+                                "run_at" to JsonPrimitive(runAt),
+                                "display" to JsonPrimitive("once at 2026-02-03 14:00"),
+                            ),
+                        ),
+                ),
+            )
+        coEvery { mockApi.updateCronJob(any(), any()) } returns Response.success(job("once", "Reminder"))
+        val requests = mutableListOf<UpdateCronJobRequest>()
+        val vm = createViewModel()
+
+        listOf<String?>(null, "in 2h").forEach { newSchedule ->
+            vm.openEditJobDialog("once")
+            settle()
+            assertEquals(runAt, vm.uiState.value.editorState.schedule)
+            vm.updateEditorField("prompt", "Changed")
+            newSchedule?.let { vm.updateEditorField("schedule", it) }
+            vm.saveEditor()
+            settle()
+        }
+
+        coVerify(exactly = 2) { mockApi.updateCronJob("once", capture(requests)) }
+        assertEquals(JsonPrimitive("Changed"), requests[0].updates["prompt"])
+        assertFalse("schedule" in requests[0].updates)
+        assertEquals(JsonPrimitive("in 2h"), requests[1].updates["schedule"])
     }
 }

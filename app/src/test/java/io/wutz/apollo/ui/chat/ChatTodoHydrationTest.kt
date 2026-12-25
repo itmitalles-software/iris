@@ -92,4 +92,54 @@ class ChatTodoHydrationTest {
     private companion object {
         const val SESSION = "session-1"
     }
+
+    @Test
+    fun todoUpdateIsMatchedAgainstTheRuntimeSessionNotTheStoredOne() {
+        val state = ChatUiState(currentSessionId = "stored-1", todosHydrated = true)
+        val plan = listOf(TodoItem(id = "a", content = "Write tests"))
+
+        val own = ChatWsEventReducer.reduce(state, StreamingState(), WsEvent.TodoUpdated(plan, 1, "rt-1"), "rt-1")
+        assertEquals(plan, own.state.todos)
+
+        val other = ChatWsEventReducer.reduce(state, StreamingState(), WsEvent.TodoUpdated(plan, 1, "rt-2"), "rt-1")
+        assertTrue(other.state.todos.isEmpty())
+    }
+
+    @Test
+    fun currentTodoListToolFeedsThePanelLikeItsLegacyName() {
+        val item = mapOf("id" to "a", "content" to "Write tests", "status" to "pending")
+        for (name in listOf("todo", "todo_list")) {
+            val start =
+                WsEvent.ToolStart(
+                    name,
+                    mapOf("tool_id" to "c", "args" to mapOf("todos" to listOf(item))),
+                    SESSION,
+                )
+            val started = reduce(ChatUiState(currentSessionId = SESSION, todosHydrated = true), start)
+            assertEquals(name, listOf("a"), started.todos.map { it.id })
+
+            val cleared = todoMessage.copy(id = "todo-9", toolName = name, content = """{"todos":[]}""")
+            assertTrue(name, hydrateTodosFromMessages(listOf(todoMessage, cleared)).isEmpty())
+        }
+    }
+
+    @Test
+    fun mergeCallKeepsTheFullListUntilItsResultArrives() {
+        val plan = listOf(TodoItem(id = "a", content = "Write tests"), TodoItem(id = "b", content = "Review"))
+        val change = mapOf("id" to "a", "content" to "Write tests", "status" to "completed")
+        val args = mapOf("merge" to true, "todos" to listOf(change))
+        val start = WsEvent.ToolStart("todo_list", mapOf("tool_id" to "c", "args" to args), SESSION)
+
+        val started = reduce(ChatUiState(currentSessionId = SESSION, todos = plan, todosHydrated = true), start)
+        assertEquals(plan, started.todos)
+
+        val full = mapOf("todos" to listOf(change, mapOf("id" to "b", "content" to "Review", "status" to "pending")))
+        val done =
+            reduce(
+                started,
+                WsEvent.ToolComplete("todo_list", mapOf("tool_id" to "c", "args" to args, "result" to full), SESSION),
+            )
+        assertEquals(listOf("a", "b"), done.todos.map { it.id })
+        assertTrue(done.todos.first().isCompleted)
+    }
 }

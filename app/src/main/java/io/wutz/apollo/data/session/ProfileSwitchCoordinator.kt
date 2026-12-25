@@ -62,17 +62,45 @@ object ProfileSwitchCoordinator {
             if (result !is NetworkResult.Success) return@withLock result
 
             AuthManager.setActiveProfileId(name)
-            _switched.emit(name)
-            // The ticket mint inside connect() does blocking network I/O — it must
-            // run off the main thread or the dial crashes with
-            // NetworkOnMainThreadException and falls back to the 1s reconnect
-            // retry (visible in the 2026-08-06 live logcat).
-            withContext(ioDispatcher) {
-                HermesWsClient.disconnect(clearPendingMessages = true)
-                HermesWsClient.connect()
-            }
+            broadcastAndRedialUnlocked(name)
             result
         }
+
+    /**
+     * Keeps the app on an existing Hermes profile after [oldName] was renamed to [newName] on the server, or
+     * deleted ([newName] is then `default`). No-op unless [oldName] is the app's active profile. Renaming
+     * `default` only sets a display name there, its id stays, so that is a no-op too.
+     *
+     * Unlike [switchProfile], the local selection moves first and also when the server call fails: [oldName] is
+     * gone, so staying on it would make every scoped call fail.
+     */
+    suspend fun followProfileChange(
+        oldName: String,
+        newName: String = AuthManager.DEFAULT_PROFILE_ID,
+    ) {
+        switchMutex.withLock {
+            if (oldName == AuthManager.DEFAULT_PROFILE_ID || AuthManager.activeProfileId.value != oldName) return
+            // The server stores profile ids trimmed and in lower case (hermes_cli/profiles.py normalize_profile_name).
+            val target = newName.trim().lowercase()
+            AuthManager.setActiveProfileId(target)
+            withContext(ioDispatcher) {
+                safeApiCall { ApiClient.hermesApi.setActiveProfile(SetActiveProfileRequest(target)) }
+            }
+            broadcastAndRedialUnlocked(target)
+        }
+    }
+
+    private suspend fun broadcastAndRedialUnlocked(name: String) {
+        _switched.emit(name)
+        // The ticket mint inside connect() does blocking network I/O — it must
+        // run off the main thread or the dial crashes with
+        // NetworkOnMainThreadException and falls back to the 1s reconnect
+        // retry (visible in the 2026-08-06 live logcat).
+        withContext(ioDispatcher) {
+            HermesWsClient.disconnect(clearPendingMessages = true)
+            HermesWsClient.connect()
+        }
+    }
 
     /**
      * Switches the CONNECTION profile — which server the app talks to (e.g.

@@ -361,6 +361,7 @@ fun ChatScreen(
         subagentIndicators = state.subagentIndicators,
         todos = state.todos,
         clarifyRequest = state.clarifyRequest,
+        vaultPrompts = listOf(state.vaultUnlockPrompt, state.vaultSaveLoginPrompt, state.vaultCodePrompt),
     )
     LaunchedEffect(timelineState.historyAnchorRowId) {
         if (timelineState.isHistorical && displayedMessages.isNotEmpty()) {
@@ -1298,6 +1299,7 @@ private fun TranscriptTailFollower(
     subagentIndicators: List<SubagentIndicator>,
     todos: List<TodoItem>,
     clarifyRequest: ClarifyUi?,
+    vaultPrompts: List<Any?>,
 ) {
     val streamingState by streamingStateFlow.collectAsStateWithLifecycle()
     LaunchedEffect(
@@ -1308,6 +1310,7 @@ private fun TranscriptTailFollower(
         subagentIndicators,
         todos,
         clarifyRequest,
+        vaultPrompts,
     ) {
         if (isHistorical) {
             scrollController.pauseFollowing()
@@ -1321,6 +1324,7 @@ private fun TranscriptTailFollower(
                     isThinking = streamingState.isThinking,
                     subagentIndicators = subagentIndicators,
                     clarifyRequest = clarifyRequest,
+                    vaultPrompts = vaultPrompts,
                 ),
             messageCount = displayedMessages.size,
         )

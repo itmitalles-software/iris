@@ -18,6 +18,7 @@ import io.wutz.apollo.testutil.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -201,4 +202,47 @@ class ProfileSwitchCoordinatorTest {
         }
 
     private fun <T> errorResponse(code: Int): Response<T> = Response.error(code, "{}".toResponseBody(null))
+
+    @Test
+    fun `renaming the active profile moves the app to the normalized new name`() =
+        runTest {
+            every { AuthManager.activeProfileId } returns MutableStateFlow("work")
+            coEvery { mockApi.setActiveProfile(any()) } returns Response.success(Unit)
+
+            ProfileSwitchCoordinator.followProfileChange("work", " Office ")
+
+            coVerify(exactly = 1) { mockApi.setActiveProfile(SetActiveProfileRequest("office")) }
+            verify(ordering = Ordering.ORDERED) {
+                AuthManager.setActiveProfileId("office")
+                HermesWsClient.disconnect(clearPendingMessages = true)
+                HermesWsClient.connect()
+            }
+        }
+
+    @Test
+    fun `deleting the active profile falls back to default even when the server call fails`() =
+        runTest {
+            every { AuthManager.activeProfileId } returns MutableStateFlow("work")
+            coEvery { mockApi.setActiveProfile(any()) } returns errorResponse(400)
+
+            ProfileSwitchCoordinator.followProfileChange("work")
+
+            verify(exactly = 1) { AuthManager.setActiveProfileId("default") }
+            verify(exactly = 1) { HermesWsClient.connect() }
+        }
+
+    @Test
+    fun `changing another profile or the display name of default does not switch`() =
+        runTest {
+            val active = MutableStateFlow<String?>("work")
+            every { AuthManager.activeProfileId } returns active
+
+            ProfileSwitchCoordinator.followProfileChange("play", "games")
+            active.value = "default"
+            ProfileSwitchCoordinator.followProfileChange("default", "Home")
+
+            coVerify(exactly = 0) { mockApi.setActiveProfile(any()) }
+            verify(exactly = 0) { AuthManager.setActiveProfileId(any()) }
+            verify(exactly = 0) { HermesWsClient.disconnect(any()) }
+        }
 }

@@ -282,19 +282,20 @@ class AndroidVoiceEngine(
             }
     }
 
+    /** Null when no AudioTrack can play the format; [ReplySpeech] then speaks through the relay. */
     private fun createSink(
         sampleRate: Int,
         channels: Int,
         onDrained: (played: Boolean) -> Unit,
-    ): PcmSink =
+    ): PcmSink? =
         try {
             AudioTrackPcmSink(sampleRate, channels, onDrained)
         } catch (e: IllegalArgumentException) {
             Log.w(TAG, "Unsupported reply audio format ($sampleRate Hz, $channels ch)", e)
-            FailedPcmSink(onDrained)
+            null
         } catch (e: UnsupportedOperationException) {
             Log.w(TAG, "Reply audio track unavailable", e)
-            FailedPcmSink(onDrained)
+            null
         }
 
     /** Last resort: synthesize the whole reply via `POST /api/audio/speak` and play it with ExoPlayer. */
@@ -379,19 +380,6 @@ class AndroidVoiceEngine(
             runCatching { api.setSttLease(body) }
             runCatching { api.setTtsLease(body) }
         }
-    }
-
-    /** No usable AudioTrack: the reply audio cannot be played, so speech output fails. */
-    private class FailedPcmSink(
-        private val onDrained: (played: Boolean) -> Unit,
-    ) : PcmSink {
-        override fun write(bytes: ByteArray) = Unit
-
-        override fun finish() = onDrained(false)
-
-        override fun stop() = Unit
-
-        override fun isAudible(): Boolean = false
     }
 
     private companion object {

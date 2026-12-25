@@ -241,7 +241,7 @@ fun GroupChatScreen(
                 state.errorMessage != null -> {
                     ErrorState(
                         message = state.errorMessage?.asString() ?: "",
-                        onRetry = { viewModel.setGroup(groupName) },
+                        onRetry = viewModel::loadGroup,
                         modifier =
                             Modifier
                                 .weight(1f)

@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import kotlinx.coroutines.delay
@@ -252,7 +254,7 @@ private fun slideToCancelText(palette: ComposerPalette) =
         }
     }
 
-/** The small drawn left chevron that precedes the cancel hint. */
+/** The small drawn chevron that precedes the cancel hint and points to the cancel side. */
 @Composable
 private fun CancelChevron(tint: Color) {
     Canvas(modifier = Modifier.size(width = 4.dp, height = 10.dp)) {
@@ -264,11 +266,13 @@ private fun CancelChevron(tint: Color) {
                 lineTo(stroke / 2f, midY)
                 lineTo(size.width - stroke / 2f, midY + 5.dp.toPx())
             }
-        drawPath(
-            path = path,
-            color = tint,
-            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
+        scale(scaleX = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f, scaleY = 1f) {
+            drawPath(
+                path = path,
+                color = tint,
+                style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
     }
 }
 

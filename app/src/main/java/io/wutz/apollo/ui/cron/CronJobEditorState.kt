@@ -9,6 +9,7 @@ import io.wutz.apollo.data.ws.toJsonElement
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /** Form values and pure editor rules; loading, saving and rollback belong to [CronJobsViewModel]. */
 data class CronJobEditorState(
@@ -21,6 +22,8 @@ data class CronJobEditorState(
     // Form fields
     val name: String = "",
     val schedule: String = "",
+    /** [schedule] as loaded from an existing job; an update sends the schedule only when it differs. */
+    val loadedSchedule: String? = null,
     val prompt: String = "",
     val deliver: String = "local",
     val skills: String = "",
@@ -172,7 +175,9 @@ data class CronJobEditorState(
         val updates =
             buildMap<String, Any?> {
                 if (fields.name.isNotEmpty()) put("name", fields.name)
-                put("schedule", fields.schedule)
+                // Re-sending an untouched schedule can fail (a display text is not parseable, a one-time job may
+                // be in the past) and makes the server recompute the next run.
+                if (fields.schedule != loadedSchedule) put("schedule", fields.schedule)
                 put("prompt", fields.prompt)
                 put("deliver", fields.deliver)
                 put("skills", fields.skills)
@@ -208,14 +213,16 @@ data class CronJobEditorState(
             job: CronJob,
             requestedJobId: String,
             deliveryTargets: List<DeliveryTarget>,
-        ): CronJobEditorState =
-            CronJobEditorState(
+        ): CronJobEditorState {
+            val schedule = extractScheduleString(job)
+            return CronJobEditorState(
                 isOpen = true,
                 isNew = false,
                 jobId = requestedJobId,
                 deliveryTargets = deliveryTargets,
                 name = job.name,
-                schedule = extractScheduleString(job),
+                schedule = schedule,
+                loadedSchedule = schedule,
                 prompt = job.prompt.orEmpty(),
                 deliver = job.deliver ?: "local",
                 skills = (job.skills ?: emptyList()).joinToString("\n"),
@@ -237,13 +244,25 @@ data class CronJobEditorState(
                 monitor_script = job.monitor_script.orEmpty(),
                 monitor_url = job.monitor_url.orEmpty(),
             )
+        }
 
         private fun extractScheduleString(job: CronJob): String {
             val s = job.schedule
             return when (s) {
-                is JsonPrimitive -> s.content
-                is JsonObject -> (s["value"] as? JsonPrimitive)?.content ?: job.scheduleText
-                else -> job.scheduleText
+                is JsonPrimitive -> {
+                    s.content
+                }
+
+                // The server sends `expr` (cron) or `run_at` (once), both accepted as input again; an interval's
+                // display text ("every 30m") is accepted too.
+                is JsonObject -> {
+                    listOf("value", "expr", "run_at").firstNotNullOfOrNull { (s[it] as? JsonPrimitive)?.contentOrNull }
+                        ?: job.scheduleText
+                }
+
+                else -> {
+                    job.scheduleText
+                }
             }
         }
     }

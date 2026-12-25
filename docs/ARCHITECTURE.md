@@ -235,7 +235,7 @@ that turn's `message.complete` and adopts only the next `message.start`.
 `CronJobEditorState` owns the scheduled-job form values, blueprint defaults,
 monitor-mode transitions, job-to-form mapping and request construction. Create
 and update requests share field normalization; updates retain explicit nulls
-to clear stored values and omit only an empty name. The follow-up monitor
+to clear stored values and omit only an empty name and an unchanged schedule. The follow-up monitor
 request keeps its separate trimming rule.
 
 `CronJobsViewModel` owns loading, request cancellation, stale-editor guards,

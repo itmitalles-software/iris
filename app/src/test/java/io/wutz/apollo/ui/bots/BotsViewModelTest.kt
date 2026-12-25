@@ -626,4 +626,22 @@ class BotsViewModelTest {
                     .map { it.name },
             )
         }
+
+    @Test
+    fun testDeleteBot_letsTheAppFollowWhenItWasActive() =
+        runTest {
+            mockkObject(ProfileSwitchCoordinator)
+            try {
+                coEvery { ProfileSwitchCoordinator.followProfileChange(any(), any()) } returns Unit
+                coEvery { mockApi.deleteProfile("scout") } returns Response.success(Unit)
+                val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false)
+
+                viewModel.deleteBot("scout") {}
+                advanceUntilIdle()
+
+                coVerify(exactly = 1) { ProfileSwitchCoordinator.followProfileChange("scout", "default") }
+            } finally {
+                unmockkObject(ProfileSwitchCoordinator)
+            }
+        }
 }

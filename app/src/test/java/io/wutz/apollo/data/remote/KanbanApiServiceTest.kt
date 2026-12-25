@@ -12,6 +12,7 @@ import io.wutz.apollo.data.model.SpecifyTaskBody
 import io.wutz.apollo.data.model.TaskLinkBody
 import io.wutz.apollo.data.model.TerminateRunBody
 import io.wutz.apollo.data.model.UpdateTaskBody
+import io.wutz.apollo.ui.kanban.components.boardSettingsBody
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.mockwebserver.MockResponse
@@ -244,6 +245,7 @@ class KanbanApiServiceTest {
             val reassignReq = mockServer.takeRequest()
             assertEquals("POST", reassignReq.method)
             assertEquals("/api/plugins/kanban/tasks/t_1/reassign?board=dev", reassignReq.path)
+            assertEquals("""{"profile":"reviewer","reclaim_first":true}""", reassignReq.body.readUtf8())
 
             mockServer.enqueue(
                 MockResponse()
@@ -523,5 +525,18 @@ class KanbanApiServiceTest {
             val unsubscribe = mockServer.takeRequest()
             assertEquals("DELETE", unsubscribe.method)
             assertEquals("/api/plugins/kanban/tasks/t_1/home-subscribe/telegram?board=dev", unsubscribe.path)
+        }
+
+    @Test
+    fun testBoardSettingsSendEmptyTextToClearIt() =
+        runBlocking {
+            mockServer.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+
+            api.updateBoard("dev", boardSettingsBody(" Dev ", description = " ", defaultWorkdir = "", projectId = null))
+
+            assertEquals(
+                """{"name":"Dev","description":"","default_workdir":"","project_id":""}""",
+                mockServer.takeRequest().body.readUtf8(),
+            )
         }
 }

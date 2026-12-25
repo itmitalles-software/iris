@@ -147,6 +147,14 @@ object GatewayContract {
         }
         return false
     }
+
+    /** Values of the string enum [schema] in the published contract. */
+    fun enumValues(schema: String): Set<String> =
+        schemas[schema]!!
+            .jsonObject["enum"]!!
+            .jsonArray
+            .map { it.jsonPrimitive.content }
+            .toSet()
 }
 
 /**

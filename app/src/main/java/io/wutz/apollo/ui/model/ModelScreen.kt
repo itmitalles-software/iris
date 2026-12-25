@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
@@ -323,19 +325,14 @@ fun ModelScreen(
 private fun ModelSettingsSection(
     mainProvider: String,
     mainModel: String,
-    auxTasks: List<*>?,
+    auxTasks: List<io.wutz.apollo.data.model.AuxiliaryTaskAssignment>,
     moaEnabled: Boolean,
     moaSummary: String,
     onSetMainModel: () -> Unit,
     onConfigureAux: () -> Unit,
     onConfigureMoa: () -> Unit,
 ) {
-    val auxOverrideCount =
-        auxTasks?.let { tasks ->
-            tasks
-                .filterIsInstance<io.wutz.apollo.data.model.AuxiliaryTaskAssignment>()
-                .count { a -> a.provider.isNotBlank() && a.provider != "auto" }
-        } ?: 0
+    val auxOverrideCount = auxTasks.count { it.provider.isNotBlank() && it.provider != "auto" }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -404,14 +401,16 @@ private fun ModelSettingsSection(
                 },
                 label = stringResource(R.string.model_aux_tasks_label),
                 value =
-                    if (auxOverrideCount > 0) {
+                    if (auxTasks.isEmpty()) {
+                        stringResource(R.string.model_moa_not_loaded)
+                    } else if (auxOverrideCount > 0) {
                         stringResource(
                             R.string.model_aux_summary_overrides,
                             auxOverrideCount,
-                            AUX_TASKS.size - auxOverrideCount,
+                            auxTasks.size - auxOverrideCount,
                         )
                     } else {
-                        pluralStringResource(R.plurals.model_aux_summary_all_auto, AUX_TASKS.size, AUX_TASKS.size)
+                        pluralStringResource(R.plurals.model_aux_summary_all_auto, auxTasks.size, auxTasks.size)
                     },
                 actionLabel = stringResource(R.string.model_action_configure),
                 onAction = onConfigureAux,
@@ -512,7 +511,7 @@ private fun AuxTasksDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.model_aux_tasks_title)) },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     text = stringResource(R.string.model_aux_tasks_desc),
                     style = MaterialTheme.typography.bodySmall,
@@ -520,9 +519,16 @@ private fun AuxTasksDialog(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
-                AUX_TASKS.forEach { info ->
-                    val cur = auxTasks.find { it.task == info.key }
-                    val isAuto = cur == null || cur.provider.isBlank() || cur.provider == "auto"
+                if (auxTasks.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.model_moa_not_loaded),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                auxTasks.forEach { cur ->
+                    val info = auxTaskInfo(cur.task)
+                    val hint = info?.let { stringResource(it.hintRes) } ?: cur.hint.orEmpty()
+                    val isAuto = cur.provider.isBlank() || cur.provider == "auto"
 
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -535,12 +541,12 @@ private fun AuxTasksDialog(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
-                                    text = stringResource(info.labelRes),
+                                    text = info?.let { stringResource(it.labelRes) } ?: cur.task,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                 )
                                 Text(
-                                    text = stringResource(info.hintRes),
+                                    text = hint,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -561,7 +567,7 @@ private fun AuxTasksDialog(
                             )
                         }
                         OutlinedButton(
-                            onClick = { onSetTask(info.key) },
+                            onClick = { onSetTask(cur.task) },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         ) {
                             Text(

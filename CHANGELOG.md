@@ -31,6 +31,24 @@ other change. The entries below keep the names used at the time.
 
 ### Fixed
 
+- Errors of another session no longer appear in the open chat or wipe its running
+  reply, and the task list updates live.
+- Password manager prompts scroll into view, sent files open from the chat, tool cards
+  keep their name in the history, and long chats on older servers open at the newest
+  message.
+- Signing in again from the chat uses the server's own password provider, and
+  /compress reports running and aborted compressions correctly.
+- Spoken replies at 22.05 kHz play, the project picker scrolls, and slide to cancel
+  works in right-to-left languages.
+- Renaming or deleting the active profile takes the app to an existing profile.
+- Auxiliary models come from the server and can all be saved; one-time cron jobs can
+  be edited; running Kanban tasks can be reassigned; a board's description and folder
+  can be cleared.
+- Hub skills can be uninstalled, after a confirmation. One disconnected plugin no
+  longer hides the settings of all plugins.
+- MCP configurations with a command list can be pasted without a crash. Restore works
+  after a failure or a rotation, update results with skipped steps are shown, and
+  Retry works in group chats.
 - After a switch to another server, a late answer of the old server no longer gets
   the new server's token, and a late sign-in no longer overwrites the connection
   selected meanwhile.

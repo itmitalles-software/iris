@@ -40,15 +40,37 @@ data class AuxTaskInfo(
     @param:StringRes val hintRes: Int,
 )
 
-val AUX_TASKS =
+/**
+ * Names for the auxiliary tasks Hermes ships (`_AUX_TASK_SLOTS` in hermes_cli/web_server_config.py; `session_search`
+ * exists on older servers only). Which tasks exist is up to the server, so this must not be used as the task list.
+ */
+private val AUX_TASK_INFOS =
     listOf(
         AuxTaskInfo("vision", R.string.model_aux_vision, R.string.model_aux_vision_hint),
+        AuxTaskInfo("compression", R.string.model_aux_compression, R.string.model_aux_compression_hint),
+        AuxTaskInfo("skills_hub", R.string.model_aux_skills_hub, R.string.model_aux_skills_hub_hint),
+        AuxTaskInfo("approval", R.string.model_aux_approval, R.string.model_aux_approval_hint),
+        AuxTaskInfo("mcp", R.string.model_aux_mcp, R.string.model_aux_mcp_hint),
+        AuxTaskInfo("title_generation", R.string.model_aux_title_generation, R.string.model_aux_title_generation_hint),
+        AuxTaskInfo("review", R.string.model_aux_review, R.string.model_aux_review_hint),
+        AuxTaskInfo("voice_chat", R.string.model_aux_voice_chat, R.string.model_aux_voice_chat_hint),
+        AuxTaskInfo("triage_specifier", R.string.model_aux_triage_specifier, R.string.model_aux_triage_specifier_hint),
+        AuxTaskInfo(
+            "kanban_decomposer",
+            R.string.model_aux_kanban_decomposer,
+            R.string.model_aux_kanban_decomposer_hint,
+        ),
+        AuxTaskInfo(
+            "profile_describer",
+            R.string.model_aux_profile_describer,
+            R.string.model_aux_profile_describer_hint,
+        ),
+        AuxTaskInfo("curator", R.string.model_aux_curator, R.string.model_aux_curator_hint),
         AuxTaskInfo("session_search", R.string.model_aux_session_search, R.string.model_aux_session_search_hint),
-        AuxTaskInfo("summarizer", R.string.model_aux_compression, R.string.model_aux_compression_hint),
-        AuxTaskInfo("code_exec", R.string.model_aux_code_exec, R.string.model_aux_code_exec_hint),
-        AuxTaskInfo("computer_use", R.string.model_aux_computer_use, R.string.model_aux_computer_use_hint),
-        AuxTaskInfo("web_search", R.string.model_aux_web_search, R.string.model_aux_web_search_hint),
-    )
+    ).associateBy { it.key }
+
+/** Name and hint of a known auxiliary task, or null for a task only the server (a plugin) knows. */
+internal fun auxTaskInfo(task: String): AuxTaskInfo? = AUX_TASK_INFOS[task]
 
 data class ModelUiState(
     val isLoading: Boolean = false,

@@ -260,4 +260,23 @@ class ChatScrollControllerTest {
         assertTrue(controller.isFollowingBottom)
         assertFalse(controller.showFab(contentPresent = true))
     }
+
+    @Test
+    fun `an arriving password manager prompt changes the tail key`() {
+        fun key(vararg prompts: Any?) =
+            tailContentKey(
+                messages = listOf("message"),
+                streamingMessage = null,
+                isThinking = false,
+                subagentIndicators = emptyList<Any>(),
+                clarifyRequest = null,
+                vaultPrompts = prompts.toList(),
+            )
+
+        val none = key(null, null, null)
+        assertEquals(none, key(null, null, null))
+        val withPrompt = listOf(key("unlock", null, null), key(null, "save", null), key(null, null, "code"))
+        assertEquals(3, withPrompt.toSet().size)
+        assertFalse(none in withPrompt)
+    }
 }

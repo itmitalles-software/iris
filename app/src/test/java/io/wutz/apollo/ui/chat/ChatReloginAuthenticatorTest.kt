@@ -21,6 +21,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.io.IOException
@@ -54,6 +55,7 @@ class ChatReloginAuthenticatorTest {
     @Test
     fun `successful relogin installs the fresh ticket`() =
         runTest {
+            server.enqueue(MockResponse().setResponseCode(404))
             server.enqueue(MockResponse().setResponseCode(200))
             server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ticket":"fresh"}"""))
 
@@ -61,22 +63,52 @@ class ChatReloginAuthenticatorTest {
 
             verify { AuthManager.setWsAuthParam("ticket") }
             verify { AuthManager.setToken("fresh") }
+            assertEquals("/api/auth/providers", server.takeRequest().path)
+            assertTrue(
+                server
+                    .takeRequest()
+                    .body
+                    .readUtf8()
+                    .contains(""""provider":"basic""""),
+            )
+        }
+
+    @Test
+    fun `relogin uses the password provider the server advertises`() =
+        runTest {
+            server.enqueue(
+                MockResponse().setBody(
+                    """{"providers":[{"name":"oidc","supports_password":false},""" +
+                        """{"name":"ldap","supports_password":true}]}""",
+                ),
+            )
+            server.enqueue(MockResponse().setResponseCode(200))
+            server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ticket":"fresh"}"""))
+
+            assertNull(authenticator.relogin("alice", "s3cret"))
+
+            server.takeRequest()
+            val login = server.takeRequest()
+            assertEquals("/auth/password-login", login.path)
+            assertTrue(login.body.readUtf8().contains(""""provider":"ldap""""))
         }
 
     @Test
     fun `wrong password shows the localized credentials error and keeps the old token`() =
         runTest {
+            server.enqueue(MockResponse().setResponseCode(404))
             server.enqueue(MockResponse().setResponseCode(401))
 
             assertEquals(UiText.res(R.string.auth_error_invalid_credentials), authenticator.relogin("alice", "x"))
 
             verify(exactly = 0) { AuthManager.setToken(any()) }
-            assertEquals(1, server.requestCount)
+            assertEquals(2, server.requestCount)
         }
 
     @Test
     fun `ticket failure after a good login is reported`() =
         runTest {
+            server.enqueue(MockResponse().setResponseCode(404))
             server.enqueue(MockResponse().setResponseCode(200))
             server.enqueue(MockResponse().setResponseCode(500))
 

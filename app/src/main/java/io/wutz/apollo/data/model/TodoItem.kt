@@ -20,9 +20,10 @@ fun extractTodosFromMap(data: Map<String, Any?>?): List<TodoItem>? {
     if (data == null) return null
     val rawList =
         (data["todos"] as? List<*>)
+            // The result is the full list; the arguments of a merge call hold only the changed items.
+            ?: ((data["result"] as? Map<String, Any?>)?.get("todos") as? List<*>)
             ?: ((data["args"] as? Map<String, Any?>)?.get("todos") as? List<*>)
             ?: ((data["parameters"] as? Map<String, Any?>)?.get("todos") as? List<*>)
-            ?: ((data["result"] as? Map<String, Any?>)?.get("todos") as? List<*>)
             ?: return null
 
     // An explicit empty list clears the plan; a non-empty list without any valid item is ignored.

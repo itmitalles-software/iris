@@ -1,6 +1,9 @@
 package io.wutz.apollo.data.model
+
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNames
 
 @Serializable
 data class Skill(
@@ -9,7 +12,11 @@ data class Skill(
     val category: String? = null,
     val enabled: Boolean,
     val content: String? = null,
-    val source: String? = null, // built-in, hub, optional
+    /** Where the skill comes from: hub, bundled, external or agent. The server calls it `provenance`. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @SerialName("provenance")
+    @JsonNames("source")
+    val source: String? = null,
     val pinned: Boolean? = null,
     val linked_files: List<String>? = null,
 )

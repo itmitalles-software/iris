@@ -249,4 +249,25 @@ class McpJsonParserTest {
             ),
         )
     }
+
+    @Test
+    fun testParseCommandListAsCommandPlusArgs() {
+        val parsed = McpJsonParser.parse("""{"mcpServers":{"x":{"command":["npx","-y","pkg"],"args":["--verbose"]}}}""")
+
+        assertEquals("npx", parsed.single().command)
+        assertEquals(listOf("-y", "pkg", "--verbose"), parsed.single().args)
+        assertEquals("pkg", McpJsonParser.parse("""{"command":["npx","mcp-server-pkg"]}""").single().name)
+    }
+
+    @Test
+    fun testParseUnexpectedValueTypesAreInvalidInsteadOfThrowing() {
+        listOf(
+            """{"mcpServers":{"x":{"command":{"path":"npx"}}}}""",
+            """{"mcpServers":{"x":{"command":[]}}}""",
+            """{"mcpServers":{"x":{"command":["npx",{"a":1}]}}}""",
+            """{"mcpServers":{"x":{"url":["https://example.com"]}}}""",
+        ).forEach { assertTrue(it, McpJsonParser.parse(it).isEmpty()) }
+
+        assertEquals("npx", McpJsonParser.parse("""{"name":["x"],"command":"npx"}""").single().name)
+    }
 }

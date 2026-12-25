@@ -69,6 +69,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -82,6 +83,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import kotlinx.coroutines.withTimeoutOrNull
@@ -173,8 +175,10 @@ fun ComposerToolbar(
                 MAX_CANCEL_DISTANCE_DP.dp.toPx(),
             )
         }
+    // The composer mirrors in a right-to-left layout, so the free side of the mic does too.
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val flatMicGesture =
-        Modifier.pointerInput(Unit) {
+        Modifier.pointerInput(isRtl) {
             micHoldHandler(
                 isEnabled = {
                     currentIsConnected.value && currentShowSend.value && !currentCanInterrupt.value &&
@@ -192,6 +196,7 @@ fun ComposerToolbar(
                 },
                 onSlideProgress = { currentOnSlideProgress.value(it) },
                 cancelDistance = cancelDistancePx,
+                isRtl = isRtl,
             )
         }
     // TalkBack and Switch Access cannot hold and slide: offer the locked recording mode (Cancel/Send panel)
@@ -211,7 +216,7 @@ fun ComposerToolbar(
             emptyList()
         }
     val actionMicGesture =
-        Modifier.pointerInput(Unit) {
+        Modifier.pointerInput(isRtl) {
             micHoldHandler(
                 isEnabled = {
                     currentIsConnected.value && !currentShowSend.value && !currentCanInterrupt.value &&
@@ -229,6 +234,7 @@ fun ComposerToolbar(
                 },
                 onSlideProgress = { currentOnSlideProgress.value(it) },
                 cancelDistance = cancelDistancePx,
+                isRtl = isRtl,
             )
         }
 
@@ -923,6 +929,7 @@ private suspend fun PointerInputScope.micHoldHandler(
     onHoldLock: () -> Unit,
     onSlideProgress: (Float) -> Unit,
     cancelDistance: Float,
+    isRtl: Boolean,
 ) {
     val lockSlop = MIC_SLIDE_LOCK_DP.dp.toPx()
     awaitEachGesture {
@@ -932,7 +939,7 @@ private suspend fun PointerInputScope.micHoldHandler(
         }
 
         fun slideAlpha(position: Offset): Float =
-            (1f + (position.x - down.position.x) / cancelDistance).coerceIn(0f, 1f)
+            slideToCancelAlpha(position.x - down.position.x, cancelDistance, isRtl)
 
         fun slidUp(position: Offset): Boolean = position.y - down.position.y < -lockSlop
 
@@ -969,7 +976,7 @@ private suspend fun PointerInputScope.micHoldHandler(
 
         // Phase 2 — the threshold passed with the finger down: record until
         // the finger lifts (send, unless dragged into the cancel zone), drags
-        // all the way left (cancel), or slides up (lock hands-free).
+        // all the way to the cancel side, or slides up (lock hands-free).
         onHoldStart()
         var send = false
         var lock = false
@@ -1009,6 +1016,13 @@ private suspend fun PointerInputScope.micHoldHandler(
         }
     }
 }
+
+/** 1 → 0 fraction of a horizontal drag toward the cancel side: left, or right in a right-to-left layout. */
+internal fun slideToCancelAlpha(
+    dragX: Float,
+    cancelDistance: Float,
+    isRtl: Boolean,
+): Float = (1f + (if (isRtl) -dragX else dragX) / cancelDistance).coerceIn(0f, 1f)
 
 /** A press shorter than this is a tap; longer arms voice-note recording. */
 private const val HOLD_TO_RECORD_THRESHOLD_MS = 400L

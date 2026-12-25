@@ -29,7 +29,8 @@ interface PcmSink {
 /**
  * Speaks one agent reply: deltas go to the speak-stream socket while the reply generates, PCM
  * plays as it arrives. When the socket yields no audio (`fallback` frame, or it failed before the
- * first PCM) the whole reply is spoken through [relaySpeaker] (`POST /api/audio/speak`) instead,
+ * first PCM), or [sinkFactory] has no sink for its format (null), the whole reply is spoken through
+ * [relaySpeaker] (`POST /api/audio/speak`) instead,
  * the same last resort the desktop client uses. When the socket breaks off after audio played, or
  * playback itself fails, what arrived plays out and the reply counts as failed (the rest of it
  * was never spoken; it stays as text). Exactly one of [Listener.onFinished] or
@@ -39,7 +40,7 @@ class ReplySpeech(
     private val scope: CoroutineScope,
     private val listener: Listener,
     streamFactory: (SpeakStreamCallbacks) -> SpeakStream,
-    private val sinkFactory: (sampleRate: Int, channels: Int, onDrained: (played: Boolean) -> Unit) -> PcmSink,
+    private val sinkFactory: (sampleRate: Int, channels: Int, onDrained: (played: Boolean) -> Unit) -> PcmSink?,
     private val relaySpeaker: suspend (text: String, onPlaying: () -> Unit) -> Boolean,
     private val clock: () -> Long = System::currentTimeMillis,
     private val stallTimeoutMs: Long = DEFAULT_STALL_TIMEOUT_MS,
@@ -256,16 +257,26 @@ class ReplySpeech(
             var first = false
             val target =
                 synchronized(lock) {
-                    if (cancelled || settled || relayStarted) return
+                    if (cancelled || settled || relayStarted || fallbackRequested) return
                     lastProgressAt = clock()
-                    first = !audioStarted
-                    audioStarted = true
-                    sink ?: sinkFactory(
-                        format?.first ?: SPEAK_STREAM_DEFAULT_SAMPLE_RATE,
-                        format?.second ?: 1,
-                        ::onDrained,
-                    ).also { sink = it }
+                    val playable =
+                        sink ?: sinkFactory(
+                            format?.first ?: SPEAK_STREAM_DEFAULT_SAMPLE_RATE,
+                            format?.second ?: 1,
+                            ::onDrained,
+                        ).also { sink = it }
+                    if (playable == null) {
+                        fallbackRequested = true
+                    } else {
+                        first = !audioStarted
+                        audioStarted = true
+                    }
+                    playable
                 }
+            if (target == null) {
+                evaluate()
+                return
+            }
             target.write(bytes)
             if (first) scope.launch { listener.onAudioStarted() }
         }

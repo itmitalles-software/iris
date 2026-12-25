@@ -270,6 +270,7 @@ internal fun mapServerMessages(
                 role = role,
                 content = finalContent,
                 reasoningText = rowReasoning,
+                toolName = msg.tool_name?.takeIf { it.isNotBlank() },
                 toolCallId = msg.toolCallId,
                 attachments = attachments,
                 timestamp = timestamp,

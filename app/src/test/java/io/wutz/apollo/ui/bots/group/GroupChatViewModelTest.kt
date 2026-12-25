@@ -8,6 +8,8 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
+import io.wutz.apollo.data.local.AuthManager
+import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.model.BotAvatarMeta
 import io.wutz.apollo.data.model.BotRosterMeta
 import io.wutz.apollo.data.model.GroupChatRoomMeta
@@ -654,5 +656,65 @@ class GroupChatViewModelTest {
 
             assertFalse("lease" in store.room())
             assertEquals(listOf("@scout status?"), store.logTexts())
+        }
+
+    @Test
+    fun testSetGroup_reloadsTheSameNameAfterServerOrProfileSwitch() =
+        runTest(testDispatcher) {
+            val home = DataScope("home", "http://home", "default", inMemoryAuthGeneration = 1L)
+            var scope = home
+            mockkObject(AuthManager)
+            try {
+                every { AuthManager.currentDataScope() } answers { scope }
+                val viewModel = GroupChatViewModel(ioDispatcher = testDispatcher)
+                viewModel.setGroup("Dev Team")
+                advanceUntilIdle()
+                assertEquals(
+                    listOf("scout", "coder"),
+                    viewModel.uiState.value.members
+                        .map { it.name },
+                )
+                coEvery { mockApi.getProfiles() } returns Response.success(ProfilesResponse(listOf(botB)))
+
+                // Same place, only the login was renewed: the running chat stays.
+                scope = home.copy(inMemoryAuthGeneration = 2L)
+                viewModel.setGroup("Dev Team")
+                advanceUntilIdle()
+                assertEquals(2, viewModel.uiState.value.members.size)
+
+                listOf(home.copy(baseUrl = "http://work"), home.copy(activeProfileId = "work")).forEach {
+                    scope = it
+                    viewModel.setGroup("Dev Team")
+                    assertTrue(
+                        viewModel.uiState.value.members
+                            .isEmpty(),
+                    )
+                    advanceUntilIdle()
+                    assertEquals(
+                        listOf("coder"),
+                        viewModel.uiState.value.members
+                            .map { bot -> bot.name },
+                    )
+                }
+            } finally {
+                unmockkObject(AuthManager)
+            }
+        }
+
+    @Test
+    fun testLoadGroup_retryAfterFailureLoadsTheGroup() =
+        runTest(testDispatcher) {
+            val working = Response.success(ProfilesResponse(listOf(botA, botB)))
+            coEvery { mockApi.getProfiles() } returns Response.success(ProfilesResponse(emptyList()))
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.errorMessage != null)
+
+            coEvery { mockApi.getProfiles() } returns working
+            viewModel.loadGroup()
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.errorMessage)
+            assertEquals(2, viewModel.uiState.value.members.size)
         }
 }
