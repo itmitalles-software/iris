@@ -1,6 +1,6 @@
 # Iris (formerly Apollo) — verified state
 
-_Last updated: 2026-12-24 (neutral accent, small corners, kept voice notes; v0.3.0 on hold by the owner, handover #180)_
+_Last updated: 2026-12-25 (full code review: 60 findings fixed in #201-#204; v0.3.0 still on hold by the owner, handover #180)_
 
 Owner decisions are in `DECISIONS.md`; open work is in GitHub Issues
 (#4 real-phone check, #28 credential recovery after a device transfer, and
@@ -253,3 +253,25 @@ adb -s emulator-5580 reverse tcp:19120 tcp:19120   # app URL: http://127.0.0.1:1
   not a bare `LaunchedEffect(dataScope)`, which also runs after rotation.
 - Verified on an API 37 emulator against an isolated Hermes with a stubbed model, not on a
   physical phone. Unit tests only: config YAML error state, kanban drafts, SOUL.md editor.
+
+## Full code review, 2026-12-25
+
+- Reviewed at 80c25e94; all 60 findings fixed in #201 (security, 10), #202 (data loss and
+  unwanted actions, 12), #203 (broken features, 22) and #204 (display and handling, 16).
+  Entries are under `## Unreleased`; follow-ups and unverified parts are in #205.
+- Group chats: edit the shared document only through `GroupChatSyncDocument` (raw JSON, so
+  unknown fields, member objects and other rooms survive). Writes send the expected revision
+  and retry a bounded number of times; never take over another device's lease.
+- Shares and shortcuts reach the UI through `LaunchIntentDelivery`, once per intent and
+  independent of activity recreation.
+- Sent files are opened through the FileProvider; only `chat-send/` is exposed.
+- Events that carry a session id are filtered by the open session before they touch chat state.
+- Auxiliary model slots come from the server's task list, not from a fixed list in the app.
+- Inline math: a dollar after a digit, or an amount followed by sentence words, is a price
+  (`splitInlineMath`, `InlineMathTest`).
+- A full local `gate` needs `-Pkotlin.daemon.jvmargs=-Xmx5g` when the host is busy; the
+  default daemon heap ran out of memory once.
+- Verified on an API 37 emulator against an isolated Hermes with a stubbed model: empty login
+  fields after logout, duplicate shell hooks, code indentation next to a file, auxiliary
+  tasks, prices, image viewer in the light theme, keyboard and newest message, editable
+  server address. Not on a physical phone; billing and group chats with a desktop only in tests.
