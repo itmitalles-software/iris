@@ -596,5 +596,57 @@ class MediaExportStreamingTest {
                 requestUrl = "http://192.168.1.50:9119/api/files/download?path=video.mp4",
             ),
         )
+
+        // 10. reverse-proxy base path with trailing slash -> Bearer added
+        assertEquals(
+            "Bearer valid-token",
+            testAuthInterceptor(
+                baseUrl = "https://host.example/hermes/",
+                token = "valid-token",
+                isGated = false,
+                requestUrl = "https://host.example/hermes/api/files/stream?path=audio.mp3",
+            ),
+        )
+
+        // 11. reverse-proxy base path without trailing slash -> Bearer added
+        assertEquals(
+            "Bearer valid-token",
+            testAuthInterceptor(
+                baseUrl = "https://host.example/hermes",
+                token = "valid-token",
+                isGated = false,
+                requestUrl = "https://host.example/hermes/api/files/stream?path=audio.mp3",
+            ),
+        )
+
+        // 12. same origin, different app path -> no Bearer
+        assertNull(
+            testAuthInterceptor(
+                baseUrl = "https://host.example/hermes/",
+                token = "valid-token",
+                isGated = false,
+                requestUrl = "https://host.example/other/audio.mp3",
+            ),
+        )
+
+        // 13. sibling prefix collision (/hermes-other) -> no Bearer
+        assertNull(
+            testAuthInterceptor(
+                baseUrl = "https://host.example/hermes/",
+                token = "valid-token",
+                isGated = false,
+                requestUrl = "https://host.example/hermes-other/audio.mp3",
+            ),
+        )
+
+        // 14. dot-segment escape (/hermes/../other) -> no Bearer
+        assertNull(
+            testAuthInterceptor(
+                baseUrl = "https://host.example/hermes/",
+                token = "valid-token",
+                isGated = false,
+                requestUrl = "https://host.example/hermes/../other/audio.mp3",
+            ),
+        )
     }
 }

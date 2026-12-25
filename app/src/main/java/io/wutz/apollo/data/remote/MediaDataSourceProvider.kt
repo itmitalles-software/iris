@@ -37,8 +37,16 @@ object MediaDataSourceProvider {
                     url.scheme.equals(base.scheme, ignoreCase = true) &&
                     url.host.equals(base.host, ignoreCase = true) &&
                     url.port == base.port
+            val matchesBasePath =
+                base != null &&
+                    run {
+                        val normalizedBasePath =
+                            if (base.encodedPath.endsWith('/')) base.encodedPath else "${base.encodedPath}/"
+                        val exactBasePath = base.encodedPath.trimEnd('/').ifEmpty { "/" }
+                        url.encodedPath == exactBasePath || url.encodedPath.startsWith(normalizedBasePath)
+                    }
 
-            if (isSameOrigin) {
+            if (isSameOrigin && matchesBasePath) {
                 val token = tokenProvider()
                 if (!token.isNullOrBlank() && request.header("Authorization") == null) {
                     return chain.proceed(
