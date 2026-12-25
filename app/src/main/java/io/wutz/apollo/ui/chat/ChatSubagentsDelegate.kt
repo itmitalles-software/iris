@@ -50,6 +50,10 @@ class ChatSubagentsDelegate(
                 try {
                     val response = subagentRepository.listSubagents(targetSession) ?: return@launch
                     uiState.update { current ->
+                        // The chat may have been switched or reset while the request was in flight.
+                        if ((runtimeSessionId() ?: current.currentSessionId)?.trim() != targetSession) {
+                            return@update current
+                        }
                         val merged = mergeSubagentList(current.subagentIndicators, response.subagents, requestTime)
                         current.copy(subagentIndicators = merged)
                     }

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -134,6 +135,21 @@ class AuthLoginScreenTest {
             .performScrollTo()
             .assertIsDisplayed()
         assertNoCredentials()
+    }
+
+    @Test
+    fun serverAddress_canBeChangedAfterASuccessfulCheck() {
+        show(listOf(BASIC))
+
+        credential(R.string.auth_login_base_url_label)
+            .performScrollTo()
+            .assertIsEnabled()
+            .performTextReplacement("https://other.example")
+
+        composeRule.runOnIdle {
+            assertEquals("https://other.example", viewModel.uiState.value.baseUrl)
+            assertEquals(null, viewModel.uiState.value.authMode)
+        }
     }
 
     private fun show(

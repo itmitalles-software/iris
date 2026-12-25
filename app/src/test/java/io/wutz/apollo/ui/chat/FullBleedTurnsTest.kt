@@ -506,4 +506,13 @@ class FullBleedTurnsTest {
             }.findMatches(messages.take(2), "react").matches,
         )
     }
+
+    @Test
+    fun `hidden rows take no place in the transcript`() {
+        val user = msg("u1", MessageRole.USER)
+        val hidden = msg("h1", MessageRole.USER, content = "for the model").copy(displayKind = "hidden")
+        val answer = msg("a1", MessageRole.ASSISTANT)
+
+        assertEquals(groupIntoTurns(listOf(user, answer)), groupIntoTurns(listOf(user, hidden, answer)))
+    }
 }

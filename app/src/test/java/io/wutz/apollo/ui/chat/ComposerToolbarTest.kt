@@ -72,4 +72,19 @@ class ComposerToolbarTest {
         assertEquals(1f, slideToCancelAlpha(-50f, 100f, isRtl = true), 0f)
         assertEquals(0f, slideToCancelAlpha(200f, 100f, isRtl = true), 0f)
     }
+
+    @Test
+    fun modelPill_isAsWideAsItsContentWhenThereIsRoom() {
+        assertEquals(120 to 90, modelPillWidths(available = 300, model = 120, reasoning = 90, minModel = 48))
+        assertEquals(30 to 90, modelPillWidths(available = 120, model = 30, reasoning = 90, minModel = 48))
+    }
+
+    @Test
+    fun modelPill_modelGivesWayFirstButKeepsItsMinimum() {
+        assertEquals(72 to 90, modelPillWidths(available = 162, model = 120, reasoning = 90, minModel = 48))
+        // German, fast mode and a draft on a 360dp phone.
+        assertEquals(48 to 114, modelPillWidths(available = 162, model = 120, reasoning = 161, minModel = 48))
+        assertEquals(30 to 132, modelPillWidths(available = 162, model = 30, reasoning = 161, minModel = 48))
+        assertEquals(20 to 0, modelPillWidths(available = 20, model = 120, reasoning = 161, minModel = 48))
+    }
 }

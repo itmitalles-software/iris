@@ -27,6 +27,7 @@ import io.wutz.apollo.data.ws.KanbanLiveStatus
 import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
@@ -543,5 +544,32 @@ class KanbanViewModelTest {
         vm.loadOrchestration()
         settle()
         assertNull(vm.uiState.value.editableOrchestration)
+    }
+
+    @Test
+    fun `a slower load of the previous board does not take the events stream back`() {
+        val vm = createViewModel()
+        coEvery { mockApi.getBoard(board = "work", any(), any()) } coAnswers {
+            delay(1_000)
+            Response.success(KanbanBoardResponse(columns = emptyList()))
+        }
+
+        vm.selectBoard(KanbanBoard(id = "work", name = "Work"))
+        vm.selectBoard(KanbanBoard(id = "ops", name = "Ops"))
+        settle()
+
+        verify(exactly = 1) { mockEventsClient.connect(any(), eq("ops"), any(), any(), any()) }
+        verify(exactly = 0) { mockEventsClient.connect(any(), eq("work"), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a filter change during the first load still connects the events stream`() {
+        val vm = createViewModel()
+
+        vm.selectBoard(KanbanBoard(id = "work", name = "Work"))
+        vm.setIncludeArchived(true)
+        settle()
+
+        verify(exactly = 1) { mockEventsClient.connect(any(), eq("work"), any(), any(), any()) }
     }
 }

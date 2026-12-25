@@ -13,9 +13,13 @@ internal object DisplayKind {
     const val PERSONALITY_SWITCH = "personality_switch"
     const val AUTO_CONTINUE = "auto_continue"
     const val ASYNC_DELEGATION_COMPLETE = "async_delegation_complete"
+    const val PROCESS_COMPLETE = "process_complete"
     const val SKILL_INVOCATION = "skill_invocation"
     const val INTERNAL_NOTIFICATION = "internal_notification"
     const val MAX_ITERATIONS_REACHED = "max_iterations_reached"
+
+    /** Text for the model that is never shown. */
+    const val HIDDEN = "hidden"
 
     /** Kinds that tag real user or local rows rather than timeline markers. */
     val nonMarkerKinds = setOf(STEER, CLARIFY_RESPONSE, LOCAL_FEEDBACK)

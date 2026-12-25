@@ -13,6 +13,8 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 
@@ -93,6 +95,22 @@ class ChatScrollController(
                         pendingCount = 0
                     }
                     previouslyAtBottom = atBottom
+                }
+        }
+    }
+
+    /**
+     * A list keeps its first visible row in place when its height changes, so the keyboard (or a growing draft) would
+     * cover the newest rows. Keep them in view while the reader follows the bottom; a paused reader stays put.
+     */
+    fun observeViewportHeight() {
+        scope.launch {
+            snapshotFlow { listState.layoutInfo.run { viewportEndOffset - viewportStartOffset } }
+                .filter { it > 0 }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    if (isFollowingBottom) launchScroll { scrollToBottomAwaitingLayout() }
                 }
         }
     }

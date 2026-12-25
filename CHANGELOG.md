@@ -31,6 +31,20 @@ other change. The entries below keep the names used at the time.
 
 ### Fixed
 
+- The session list keeps its loaded rows when the server reports a change.
+- Dollar prices stay text instead of turning into formulas.
+- The buttons of the image viewer and the GIF and video badges are readable in every
+  theme; zooming out no longer closes the viewer and a short drag springs back.
+- An open search no longer pulls the reader back to the match, the keyboard no longer
+  covers the newest messages, and the typing effect does not start over after scrolling.
+- Finished background processes are labelled in the chat instead of leaving a gap.
+- The model button stays visible on narrow phones, and code reads from the left in
+  right-to-left languages.
+- Read-aloud speaks text between < and >.
+- Subagents of the previous chat no longer appear in a new chat; a Kanban board gets
+  live changes after a quick switch; the restart notice for channels stays until the
+  restart; "All" in Achievements shows everything; the server address can be changed
+  after a successful check.
 - Errors of another session no longer appear in the open chat or wipe its running
   reply, and the task list updates live.
 - Password manager prompts scroll into view, sent files open from the chat, tool cards

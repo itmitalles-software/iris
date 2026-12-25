@@ -32,6 +32,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.MediaKind
 import io.wutz.apollo.data.model.classifyMedia
 import io.wutz.apollo.data.model.mediaNameFromPath
+import io.wutz.apollo.theme.onScrim
 
 /**
  * Shared inline media preview card for audio and video in chat bubbles and markdown blocks.
@@ -172,7 +173,7 @@ private fun InlineVideoPreview(
                 Icon(
                     imageVector = Icons.Filled.PlayArrow,
                     contentDescription = stringResource(R.string.media_player_play_video),
-                    tint = MaterialTheme.colorScheme.inverseOnSurface,
+                    tint = MaterialTheme.colorScheme.onScrim,
                     modifier = Modifier.size(36.dp),
                 )
             }
@@ -195,11 +196,11 @@ private fun InlineVideoPreview(
                     imageVector = Icons.Filled.PlayArrow,
                     contentDescription = stringResource(R.string.media_player_video),
                     modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.inverseOnSurface,
+                    tint = MaterialTheme.colorScheme.onScrim,
                 )
                 Text(
                     text = " " + stringResource(R.string.media_player_video).uppercase(),
-                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    color = MaterialTheme.colorScheme.onScrim,
                     fontSize = 10.sp,
                     style = MaterialTheme.typography.labelSmall,
                 )

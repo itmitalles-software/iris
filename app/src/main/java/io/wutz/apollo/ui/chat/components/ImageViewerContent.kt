@@ -1,5 +1,7 @@
 package io.wutz.apollo.ui.chat.components
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,10 +21,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -36,6 +35,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.mediaNameFromPath
+import io.wutz.apollo.theme.onScrim
 
 /**
  * Image surface of [MediaViewerDialog]: pinch-zoom + pan, downswipe-to-dismiss,
@@ -49,9 +49,7 @@ internal fun ImageViewerContent(
     mimeType: String?,
     allowLocalFiles: Boolean = true,
 ) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offsetX by remember { mutableFloatStateOf(0f) }
-    var offsetY by remember { mutableFloatStateOf(0f) }
+    val transform = remember { ImageViewerTransform() }
     val displayName =
         remember(mediaUri, title) {
             title?.takeIf { it.isNotBlank() } ?: mediaNameFromPath(mediaUri)
@@ -77,25 +75,25 @@ internal fun ImageViewerContent(
                             .fillMaxSize()
                             .testTag("media_image")
                             .graphicsLayer(
-                                scaleX = scale,
-                                scaleY = scale,
-                                translationX = offsetX,
-                                translationY = offsetY,
+                                scaleX = transform.scale,
+                                scaleY = transform.scale,
+                                translationX = transform.offsetX,
+                                translationY = transform.offsetY,
                             ).pointerInput(Unit) {
                                 detectTransformGestures(
                                     onGesture = { _, pan, zoom, _ ->
-                                        val newScale = (scale * zoom).coerceIn(1f, 5f)
-                                        // While zoomed in, allow free panning; at min scale,
-                                        // only vertical drags are permitted (for dismiss).
-                                        scale = newScale
-                                        offsetX = if (newScale > 1f) offsetX + pan.x else 0f
-                                        offsetY += pan.y
-                                        // Downswipe-to-dismiss when at min zoom.
-                                        if (newScale <= 1f && offsetY > 120f) {
-                                            onDismissRequest()
-                                        }
+                                        if (transform.onGesture(pan, zoom)) onDismissRequest()
                                     },
                                 )
+                            }.pointerInput(Unit) {
+                                // detectTransformGestures does not report the end of a gesture.
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    do {
+                                        val event = awaitPointerEvent()
+                                    } while (event.changes.any { it.pressed })
+                                    transform.onGestureEnd()
+                                }
                             },
                     contentScale = ContentScale.Fit,
                 )
@@ -116,7 +114,7 @@ internal fun ImageViewerContent(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.image_viewer_close),
-                            tint = MaterialTheme.colorScheme.onSurface,
+                            tint = MaterialTheme.colorScheme.onScrim,
                         )
                     }
                     Row {
@@ -124,7 +122,7 @@ internal fun ImageViewerContent(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(24.dp).padding(horizontal = 8.dp),
                                 strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = MaterialTheme.colorScheme.onScrim,
                             )
                         } else {
                             IconButton(
@@ -134,7 +132,7 @@ internal fun ImageViewerContent(
                                 Icon(
                                     imageVector = Icons.Filled.Download,
                                     contentDescription = stringResource(R.string.image_viewer_save),
-                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    tint = MaterialTheme.colorScheme.onScrim,
                                 )
                             }
                             IconButton(
@@ -144,7 +142,7 @@ internal fun ImageViewerContent(
                                 Icon(
                                     imageVector = Icons.Filled.Share,
                                     contentDescription = stringResource(R.string.image_viewer_share),
-                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    tint = MaterialTheme.colorScheme.onScrim,
                                 )
                             }
                         }

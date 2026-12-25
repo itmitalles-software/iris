@@ -1329,6 +1329,8 @@ class KanbanViewModel(
      */
     private fun connectEvents(board: KanbanBoard) {
         if (liveUpdatesPaused) return
+        // A slower load of a board that is no longer selected must not take the socket back.
+        if (_uiState.value.selectedBoard?.id != board.id) return
         if (eventsBoard == board.id && _uiState.value.isLive) return
         eventsBoard = board.id
         val client = eventsClient ?: eventsClientProvider().also { eventsClient = it }

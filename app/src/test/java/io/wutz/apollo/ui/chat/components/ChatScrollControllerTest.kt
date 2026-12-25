@@ -279,4 +279,48 @@ class ChatScrollControllerTest {
         assertEquals(3, withPrompt.toSet().size)
         assertFalse(none in withPrompt)
     }
+
+    /** A list whose viewport ends at [height], as when the keyboard opens. */
+    private fun listWithHeight(height: () -> Int): LazyListState =
+        mockLazyListStateAtBottom().also { listState ->
+            val layoutInfo = listState.layoutInfo
+            every { layoutInfo.viewportStartOffset } returns 0
+            every { layoutInfo.viewportEndOffset } answers { height() }
+        }
+
+    @Test
+    fun `opening the keyboard keeps the newest messages in view while following`() =
+        runTest(testDispatcher) {
+            var height by mutableStateOf(1000)
+            val listState = listWithHeight { height }
+            val controller = ChatScrollController(listState, backgroundScope)
+            controller.observeViewportHeight()
+            runCurrent()
+            coVerify(exactly = 0) { listState.scrollToItem(any(), any()) }
+
+            height = 500
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+
+            coVerify(atLeast = 1) { listState.scrollToItem(4, any()) }
+            assertTrue(controller.isFollowingBottom)
+        }
+
+    @Test
+    fun `opening the keyboard does not move a reader who scrolled up`() =
+        runTest(testDispatcher) {
+            var height by mutableStateOf(1000)
+            val listState = listWithHeight { height }
+            every { listState.canScrollBackward } returns true
+            val controller = ChatScrollController(listState, backgroundScope)
+            controller.observeViewportHeight()
+            runCurrent()
+            controller.onUserScrollUp()
+
+            height = 500
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+
+            coVerify(exactly = 0) { listState.scrollToItem(any(), any()) }
+        }
 }
