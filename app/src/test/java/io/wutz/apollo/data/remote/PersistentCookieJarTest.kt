@@ -303,7 +303,7 @@ class PersistentCookieJarTest {
 
     @Test
     fun loadForRequest_awaitsAsyncScopeHydration() =
-        runTest {
+        runBlocking {
             val fakeStore = FakeEncryptedCookieStore()
             fakeStore.save("cold-server", listOf(sessionCookie("dash.local", "cold-cookie-xyz")))
 
@@ -334,7 +334,7 @@ class PersistentCookieJarTest {
 
                 withTimeout(5_000) { loadStarted.await() }
                 releaseLoad.complete(Unit)
-                job.join()
+                withTimeout(5_000) { job.join() }
 
                 val loaded = jar.loadForRequest("http://dash.local/api/status".toHttpUrl())
                 assertEquals(1, loaded.size)
