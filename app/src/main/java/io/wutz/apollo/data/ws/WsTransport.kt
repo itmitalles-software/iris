@@ -147,9 +147,11 @@ internal class WsTransport(
         appInForeground.set(foreground)
         if (!foreground) {
             disconnectIfIdleInBackground()
+            if (isConnected) connectionHealth.onConnectionModeChanged()
             if (pendingReply) checkPendingTurnsLater()
             return
         }
+        if (isConnected) connectionHealth.onConnectionModeChanged()
         connectionHealth.probeLivenessOnWake()
     }
 

@@ -17,6 +17,7 @@ internal class ConnectionHealth(
     private val pingRequest: suspend (Long) -> Unit,
     private val cancelSocket: () -> Unit,
     private val pendingReply: () -> Boolean,
+    private val isAppInForeground: () -> Boolean = { true },
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val log: (String) -> Unit = {},
     private val debugLog: (String) -> Unit = {},
@@ -24,6 +25,8 @@ internal class ConnectionHealth(
     companion object {
         internal const val HEARTBEAT_INTERVAL_MS = 15_000L
         internal const val STALE_THRESHOLD_MS = 30_000L
+        internal const val BACKGROUND_IDLE_HEARTBEAT_INTERVAL_MS = 60_000L
+        internal const val BACKGROUND_IDLE_STALE_THRESHOLD_MS = 120_000L
         internal const val LIVENESS_PROBE_TIMEOUT_MS = 5_000L
     }
 
@@ -35,7 +38,15 @@ internal class ConnectionHealth(
     val lastLatencyMs: StateFlow<Long?> = _lastLatencyMs.asStateFlow()
 
     val isHealthy: Boolean
-        get() = isConnected() && (nowMs() - lastPongTimestamp < STALE_THRESHOLD_MS)
+        get() = isConnected() && (nowMs() - lastPongTimestamp < currentStaleThresholdMs())
+
+    private fun isBackgroundIdle(): Boolean = !isAppInForeground() && !pendingReply()
+
+    private fun currentHeartbeatIntervalMs(): Long =
+        if (isBackgroundIdle()) BACKGROUND_IDLE_HEARTBEAT_INTERVAL_MS else HEARTBEAT_INTERVAL_MS
+
+    private fun currentStaleThresholdMs(): Long =
+        if (isBackgroundIdle()) BACKGROUND_IDLE_STALE_THRESHOLD_MS else STALE_THRESHOLD_MS
 
     private val jobLock = Any()
     private var healthJob: Job? = null
@@ -44,18 +55,33 @@ internal class ConnectionHealth(
 
     fun start() {
         lastPongTimestamp = nowMs()
+        launchHeartbeatLoop()
+    }
+
+    /** Restarts the heartbeat delay without resetting [lastPongTimestamp] when foreground/idle mode changes. */
+    fun onConnectionModeChanged() {
+        if (!isConnected()) return
+        val shouldRestart = synchronized(jobLock) { healthJob?.isActive == true }
+        if (shouldRestart) launchHeartbeatLoop()
+    }
+
+    private fun launchHeartbeatLoop() {
         // LAZY: the job is registered under [jobLock] before it runs, so a racing [stop] always cancels it.
         val job =
             scope.launch(start = CoroutineStart.LAZY) {
                 while (isConnected()) {
-                    delay(HEARTBEAT_INTERVAL_MS)
+                    val interval = currentHeartbeatIntervalMs()
+                    delay(interval)
                     if (isConnected()) {
-                        try {
-                            ping(timeoutMs = LIVENESS_PROBE_TIMEOUT_MS)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            log("Health check ping failed: ${e.message}")
+                        val elapsed = nowMs() - lastPongTimestamp
+                        if (pendingReply() || elapsed >= interval) {
+                            try {
+                                ping(timeoutMs = LIVENESS_PROBE_TIMEOUT_MS)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                log("Health check ping failed: ${e.message}")
+                            }
                         }
                     }
                     if (!runHealthCheckPass()) break
@@ -101,7 +127,7 @@ internal class ConnectionHealth(
     private fun runHealthCheckPass(): Boolean {
         if (!isConnected()) return false
         val staleMs = nowMs() - lastPongTimestamp
-        if (staleMs <= STALE_THRESHOLD_MS) return true
+        if (staleMs <= currentStaleThresholdMs()) return true
         log("WebSocket stale (${staleMs / 1000}s without frames) — cancelling to trigger reconnect")
         cancelSocket()
         return false

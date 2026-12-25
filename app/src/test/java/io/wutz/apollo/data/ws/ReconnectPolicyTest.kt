@@ -43,7 +43,7 @@ class ReconnectPolicyTest {
     }
 
     @Test
-    fun advanceDoublesBackoffUpToCapOf30000() {
+    fun advanceDoublesBackoffUpToCapOf300000() {
         val policy = ReconnectPolicy()
         assertEquals(1000L, policy.currentBackoff)
 
@@ -59,12 +59,24 @@ class ReconnectPolicyTest {
         policy.advance()
         assertEquals(16000L, policy.currentBackoff)
 
-        // Doubles past 30000 should cap exactly at 30000 (not speculative 15000 or 32000)
         policy.advance()
-        assertEquals(30000L, policy.currentBackoff)
+        assertEquals(32000L, policy.currentBackoff)
 
         policy.advance()
-        assertEquals(30000L, policy.currentBackoff)
+        assertEquals(64000L, policy.currentBackoff)
+
+        policy.advance()
+        assertEquals(128000L, policy.currentBackoff)
+
+        policy.advance()
+        assertEquals(256000L, policy.currentBackoff)
+
+        // Doubles past 300000 (5 min) should cap exactly at 300000.
+        policy.advance()
+        assertEquals(300000L, policy.currentBackoff)
+
+        policy.advance()
+        assertEquals(300000L, policy.currentBackoff)
     }
 
     @Test
