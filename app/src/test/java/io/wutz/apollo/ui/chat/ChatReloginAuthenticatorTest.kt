@@ -156,4 +156,51 @@ class ChatReloginAuthenticatorTest {
             WsTicketResult.ConnectionFailed(IOException()).failureText(),
         )
     }
+
+    @Test
+    fun `late ticket is ignored when server or session changed mid-flight`() =
+        runTest {
+            var snapshot: Any? = "scope-a:token-1"
+            val endpoint = ServerEndpoint.parse(server.url("/").toString(), CleartextPolicy.ALLOW_WITH_WARNING)
+            val changing =
+                ChatReloginAuthenticator(
+                    ioDispatcher = Dispatchers.IO,
+                    client = PasswordLoginClient(clientProvider = { OkHttpClient() }, ioDispatcher = Dispatchers.IO),
+                    endpoint = { endpoint },
+                    authSnapshot = {
+                        val current = snapshot
+                        snapshot = "scope-b:token-2"
+                        current
+                    },
+                )
+            server.enqueue(MockResponse().setResponseCode(404))
+            server.enqueue(MockResponse().setResponseCode(200))
+            server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ticket":"stale"}"""))
+
+            assertEquals(UiText.res(R.string.chat_relogin_superseded), changing.relogin("alice", "s3cret"))
+
+            verify(exactly = 0) { AuthManager.setWsAuthParam(any()) }
+            verify(exactly = 0) { AuthManager.setToken(any()) }
+        }
+
+    @Test
+    fun `unchanged non-null auth snapshot installs the fresh ticket`() =
+        runTest {
+            val endpoint = ServerEndpoint.parse(server.url("/").toString(), CleartextPolicy.ALLOW_WITH_WARNING)
+            val stable =
+                ChatReloginAuthenticator(
+                    ioDispatcher = Dispatchers.IO,
+                    client = PasswordLoginClient(clientProvider = { OkHttpClient() }, ioDispatcher = Dispatchers.IO),
+                    endpoint = { endpoint },
+                    authSnapshot = { "scope-a:token-1" },
+                )
+            server.enqueue(MockResponse().setResponseCode(404))
+            server.enqueue(MockResponse().setResponseCode(200))
+            server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ticket":"fresh"}"""))
+
+            assertNull(stable.relogin("alice", "s3cret"))
+
+            verify(exactly = 1) { AuthManager.setWsAuthParam("ticket") }
+            verify(exactly = 1) { AuthManager.setToken("fresh") }
+        }
 }

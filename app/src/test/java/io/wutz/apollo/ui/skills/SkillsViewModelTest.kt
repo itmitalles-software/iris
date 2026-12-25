@@ -8,6 +8,8 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.AuthManager
+import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.model.ActionResponse
 import io.wutz.apollo.data.model.ActionStatusResponse
 import io.wutz.apollo.data.model.HubSkill
@@ -16,6 +18,7 @@ import io.wutz.apollo.data.model.SkillContentResponse
 import io.wutz.apollo.data.model.SkillHubInstallRequest
 import io.wutz.apollo.data.model.SkillHubSource
 import io.wutz.apollo.data.model.SkillHubSourcesResponse
+import io.wutz.apollo.data.model.SkillHubUninstallRequest
 import io.wutz.apollo.data.model.SkillScanFinding
 import io.wutz.apollo.data.model.SkillScanResponse
 import io.wutz.apollo.data.remote.ApiClient
@@ -423,5 +426,92 @@ class SkillsViewModelTest {
         assertEquals("b/tool", hubTool.installId)
         assertEquals("tool", HubSkill(name = "tool", identifier = " ").installId)
         assertEquals("tool", HubSkill(name = "tool").installId)
+    }
+
+    // ── Hub uninstall: wait for background action completion ──
+
+    private fun stubUninstall(vararg states: Response<ActionStatusResponse>) {
+        coEvery { mockApi.uninstallHubSkill(any()) } returns
+            Response.success(ActionResponse(ok = true, name = "skills-uninstall"))
+        coEvery { mockApi.getActionStatus("skills-uninstall") } returnsMany states.toList()
+    }
+
+    @Test
+    fun `uninstall keeps spinner while action is running and reports success only after exit 0`() {
+        stubUninstall(running(), exited(0, "Uninstalled: tool"))
+        val vm = createViewModel()
+
+        vm.uninstallSkill("tool")
+        testDispatcher.scheduler.advanceTimeBy(2_000)
+        testDispatcher.scheduler.runCurrent()
+
+        assertEquals(true, vm.uiState.value.isUninstalling)
+        assertEquals("tool", vm.uiState.value.uninstallingSkillName)
+        assertNull(vm.uiState.value.toastMessage)
+        coVerify(exactly = 0) { mockApi.getSkills() }
+
+        settle()
+
+        coVerify(exactly = 1) { mockApi.uninstallHubSkill(SkillHubUninstallRequest(name = "tool")) }
+        assertEquals(false, vm.uiState.value.isUninstalling)
+        assertNull(vm.uiState.value.uninstallingSkillName)
+        assertEquals(UiText.res(R.string.skills_msg_uninstalled, "tool"), vm.uiState.value.toastMessage)
+        coVerify(exactly = 1) { mockApi.getSkills() }
+    }
+
+    @Test
+    fun `failed uninstall reports the server's last output line and does not reload skills`() {
+        stubUninstall(exited(1, "Removing tool", "Uninstall failed: permission denied", ""))
+        val vm = createViewModel()
+
+        vm.uninstallSkill("tool")
+        settle()
+
+        assertEquals(
+            UiText.failure(
+                R.string.skills_msg_uninstall_failed,
+                "tool",
+                UiText.raw("Uninstall failed: permission denied"),
+            ),
+            vm.uiState.value.toastMessage,
+        )
+        assertEquals(false, vm.uiState.value.isUninstalling)
+        coVerify(exactly = 0) { mockApi.getSkills() }
+    }
+
+    @Test
+    fun `unreadable uninstall action status falls back to uninstall started`() {
+        stubUninstall(Response.error(404, "{}".toResponseBody("application/json".toMediaTypeOrNull())))
+        val vm = createViewModel()
+
+        vm.uninstallSkill("tool")
+        settle()
+
+        assertEquals(UiText.res(R.string.skills_msg_uninstall_started, "tool"), vm.uiState.value.toastMessage)
+        assertEquals(false, vm.uiState.value.isUninstalling)
+    }
+
+    @Test
+    fun `switching scope while uninstall is polling suppresses stale toast and reload`() {
+        val scopeA = DataScope("conn-a", "https://a.example.test", "default", 0L)
+        val scopeB = DataScope("conn-b", "https://b.example.test", "default", 0L)
+        var currentScope = scopeA
+        mockkObject(AuthManager)
+        every { AuthManager.currentDataScope() } answers { currentScope }
+        coEvery { mockApi.uninstallHubSkill(any()) } returns
+            Response.success(ActionResponse(ok = true, name = "skills-uninstall"))
+        coEvery { mockApi.getActionStatus("skills-uninstall") } coAnswers {
+            currentScope = scopeB
+            exited(0, "Uninstalled: tool")
+        }
+        val vm = createViewModel()
+
+        vm.uninstallSkill("tool")
+        settle()
+
+        assertEquals(false, vm.uiState.value.isUninstalling)
+        assertNull(vm.uiState.value.uninstallingSkillName)
+        assertNull(vm.uiState.value.toastMessage)
+        coVerify(exactly = 0) { mockApi.getSkills() }
     }
 }

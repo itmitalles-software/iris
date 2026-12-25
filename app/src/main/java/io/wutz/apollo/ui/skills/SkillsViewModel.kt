@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import io.wutz.apollo.R
 import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.local.SwrCache
+import io.wutz.apollo.data.model.ActionResponse
 import io.wutz.apollo.data.model.HubSkill
 import io.wutz.apollo.data.model.SaveSkillContentRequest
 import io.wutz.apollo.data.model.Skill
@@ -380,7 +381,14 @@ class SkillsViewModel(
                         }
                 ) {
                     is NetworkResult.Success -> {
-                        installOutcome(skill.name, result.data.name, requestScope)
+                        pollSkillActionOutcome(
+                            skillName = skill.name,
+                            actionResponse = result.data,
+                            requestScope = requestScope,
+                            startedRes = R.string.skills_msg_install_started,
+                            succeededRes = R.string.skills_msg_installed,
+                            failedRes = R.string.skills_msg_install_failed,
+                        )
                     }
 
                     is NetworkResult.Failure -> {
@@ -402,15 +410,23 @@ class SkillsViewModel(
         }
     }
 
-    /** Waits for the install action [actionName] to finish and returns the message for its result. */
-    private suspend fun installOutcome(
+    /**
+     * Waits for the background action in [actionResponse] to finish and returns the message for its result.
+     */
+    private suspend fun pollSkillActionOutcome(
         skillName: String,
-        actionName: String?,
+        actionResponse: ActionResponse,
         requestScope: DataScope?,
+        startedRes: Int,
+        succeededRes: Int,
+        failedRes: Int,
     ): UiText {
-        // Without a readable result only the start is certain.
-        val started = UiText.res(R.string.skills_msg_install_started, skillName)
-        if (actionName == null) return started
+        if (actionResponse.ok == false && !actionResponse.error.isNullOrBlank()) {
+            return UiText.failure(failedRes, skillName, UiText.raw(actionResponse.error.trim()))
+        }
+        // Without a readable action name only the start is certain.
+        val started = UiText.res(startedRes, skillName)
+        val actionName = actionResponse.name?.takeIf { it.isNotBlank() } ?: return started
         var failures = 0
         while (failures < MAX_INSTALL_POLL_FAILURES) {
             delay(INSTALL_POLL_INTERVAL_MS)
@@ -423,13 +439,13 @@ class SkillsViewModel(
                     failures = 0
                     if (status.data.running == true) continue
                     val exitCode = status.data.exit_code ?: return started
-                    if (exitCode == 0) return UiText.res(R.string.skills_msg_installed, skillName)
+                    if (exitCode == 0) return UiText.res(succeededRes, skillName)
                     val reason =
                         status.data.lines
                             ?.lastOrNull { it.isNotBlank() }
                             ?.let { UiText.raw(it.trim()) }
                             ?: UiText.res(R.string.tool_msg_error_exit_code, exitCode)
-                    return UiText.failure(R.string.skills_msg_install_failed, skillName, reason)
+                    return UiText.failure(failedRes, skillName, reason)
                 }
 
                 is NetworkResult.Failure -> {
@@ -441,6 +457,7 @@ class SkillsViewModel(
     }
 
     fun uninstallSkill(name: String) {
+        val requestScope = currentDataScopeOrNull()
         _uiState.update {
             it.copy(
                 isUninstalling = true,
@@ -448,37 +465,39 @@ class SkillsViewModel(
             )
         }
         viewModelScope.launch {
-            val result =
-                withContext(ioDispatcher) {
-                    safeApiCall { ApiClient.hermesApi.uninstallHubSkill(SkillHubUninstallRequest(name = name)) }
-                }
-            when (result) {
-                is NetworkResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            isUninstalling = false,
-                            uninstallingSkillName = null,
-                            toastMessage = UiText.res(R.string.skills_msg_uninstalled, name),
+            val message =
+                when (
+                    val result =
+                        withContext(ioDispatcher) {
+                            safeApiCall { ApiClient.hermesApi.uninstallHubSkill(SkillHubUninstallRequest(name = name)) }
+                        }
+                ) {
+                    is NetworkResult.Success -> {
+                        pollSkillActionOutcome(
+                            skillName = name,
+                            actionResponse = result.data,
+                            requestScope = requestScope,
+                            startedRes = R.string.skills_msg_uninstall_started,
+                            succeededRes = R.string.skills_msg_uninstalled,
+                            failedRes = R.string.skills_msg_uninstall_failed,
                         )
                     }
-                    loadSkills(forceRefresh = true)
-                }
 
-                is NetworkResult.Failure -> {
-                    _uiState.update {
-                        it.copy(
-                            isUninstalling = false,
-                            uninstallingSkillName = null,
-                            toastMessage =
-                                UiText.failure(
-                                    R.string.skills_msg_uninstall_failed,
-                                    name,
-                                    result.error.toUiText(),
-                                ),
-                        )
+                    is NetworkResult.Failure -> {
+                        UiText.failure(R.string.skills_msg_uninstall_failed, name, result.error.toUiText())
                     }
                 }
+            // The action name exists only on the server it was started on.
+            val sameServer = currentDataScopeOrNull() == requestScope
+            _uiState.update {
+                val latest = it.uninstallingSkillName == name
+                it.copy(
+                    isUninstalling = it.isUninstalling && !latest,
+                    uninstallingSkillName = it.uninstallingSkillName.takeUnless { latest },
+                    toastMessage = if (sameServer) message else it.toastMessage,
+                )
             }
+            if (sameServer && message !is UiText.Failure) loadSkills(forceRefresh = true)
         }
     }
 
