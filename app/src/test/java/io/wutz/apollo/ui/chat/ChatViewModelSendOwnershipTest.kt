@@ -487,10 +487,15 @@ class ChatViewModelSendOwnershipTest : ChatViewModelTestBase() {
             // Model an active session-A staging job without real threads or blocking I/O.
             // Reset must release ownership before session B becomes ready to drain.
             val obsoleteDrain = Job()
-            ChatViewModel::class.java
+            val sendPipeline =
+                ChatViewModel::class.java
+                    .getDeclaredField("sendPipeline")
+                    .apply { isAccessible = true }
+                    .get(viewModel)
+            ChatSendPipeline::class.java
                 .getDeclaredField("queueDrainJob")
                 .apply { isAccessible = true }
-                .set(viewModel, obsoleteDrain)
+                .set(sendPipeline, obsoleteDrain)
             every { wsClient.sendMessage("runtime-456", "Session B queued", any(), true) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("session-b-submit")
                 "session-b-submit"
