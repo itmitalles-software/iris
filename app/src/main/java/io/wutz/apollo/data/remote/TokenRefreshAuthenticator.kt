@@ -25,6 +25,9 @@ object TokenRefreshAuthenticator : Authenticator {
         // token. First reuse a token another request may already have refreshed;
         // otherwise extract the current token from the dashboard SPA.
         val token = AuthManager.getToken()
+        // A late 401 of the server used before a connection switch must not get the credentials of the
+        // current one. The token is read before this check, so a switch in between is noticed too.
+        if (!CookieManager.isActiveServerUrl(response.request.url)) return null
         val requestAuth = response.request.header("Authorization")
         val currentAuthHeader = "Bearer $token"
         if (!token.isNullOrBlank() && (requestAuth == null || !requestAuth.contains(currentAuthHeader))) {
@@ -35,6 +38,8 @@ object TokenRefreshAuthenticator : Authenticator {
         }
 
         val refreshedToken = DashboardSessionTokenRefresher.refresh() ?: return null
+        // The refresh asks the server that is active when it runs, which can be another one by now.
+        if (!CookieManager.isActiveServerUrl(response.request.url)) return null
         return response.request
             .newBuilder()
             .header("Authorization", "Bearer $refreshedToken")

@@ -53,8 +53,9 @@ fun SkillsStep(
     onUseDefaultSkillsChange: (Boolean) -> Unit,
     selectedSkills: Set<String>,
     onSelectedSkillsChange: (Set<String>) -> Unit,
-    addedHubSkills: List<String>,
-    onAddedHubSkillsChange: (List<String>) -> Unit,
+    /** Install id ([HubSkill.installId]) to display name. */
+    addedHubSkills: Map<String, String>,
+    onAddedHubSkillsChange: (Map<String, String>) -> Unit,
     hubSearchResults: List<HubSkill>,
     isSearchingHub: Boolean,
     onSearchHub: (String) -> Unit,
@@ -188,7 +189,7 @@ fun SkillsStep(
                             .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    items(addedHubSkills) { skillName ->
+                    items(addedHubSkills.toList()) { (installId, skillName) ->
                         Row(
                             modifier =
                                 Modifier
@@ -205,7 +206,7 @@ fun SkillsStep(
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             IconButton(
-                                onClick = { onAddedHubSkillsChange(addedHubSkills - skillName) },
+                                onClick = { onAddedHubSkillsChange(addedHubSkills - installId) },
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
@@ -231,7 +232,7 @@ fun SkillsStep(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(hubSearchResults) { skill ->
-                        val isAdded = addedHubSkills.contains(skill.name)
+                        val isAdded = skill.installId in addedHubSkills
                         Row(
                             modifier =
                                 Modifier
@@ -266,9 +267,9 @@ fun SkillsStep(
                             Button(
                                 onClick = {
                                     if (isAdded) {
-                                        onAddedHubSkillsChange(addedHubSkills - skill.name)
+                                        onAddedHubSkillsChange(addedHubSkills - skill.installId)
                                     } else {
-                                        onAddedHubSkillsChange(addedHubSkills + skill.name)
+                                        onAddedHubSkillsChange(addedHubSkills + (skill.installId to skill.name))
                                     }
                                 },
                                 colors =

@@ -56,18 +56,22 @@ jobs:
           python3 .github/scripts/check_pr_template.py "$RUNNER_TEMP/event.json"
 
   # ─────────────────────────────────────────────────────────────────────
-  # Job 0: Detect changes — skips heavy Android build/tests for doc-only PRs
+  # Job 0: Detect changes — skips heavy Android build/tests for doc-only PRs.
+  # Pushes to main always run them: a push only shows its own changes, so a
+  # doc-only commit after a failed or cancelled code commit would otherwise be
+  # green (and could be released) without that code ever being tested.
   # ─────────────────────────────────────────────────────────────────────
   changes:
     name: Detect Changes
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
-      code: ${{ steps.filter.outputs.code }}
+      code: ${{ github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Paths Filter
+        if: github.event_name == 'pull_request'
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
@@ -395,7 +399,8 @@ jobs:
 
   # ─────────────────────────────────────────────────────────────────────
   # Job 7: CI Summary — pure aggregator over all jobs; the one check to watch
-  # (and the one the release workflow requires on the tagged commit).
+  # (the release workflow requires it and the test and build jobs themselves
+  # on the tagged commit). Skipped code jobs only pass on doc-only PRs.
   # ─────────────────────────────────────────────────────────────────────
   ci-summary:
     name: CI Summary
@@ -408,6 +413,7 @@ jobs:
     steps:
       - name: Check job results
         env:
+          EVENT_NAME: ${{ github.event_name }}
           TEMPLATE_RESULT: ${{ needs.pr-template.result }}
           CHANGES_RESULT: ${{ needs.changes.result }}
           KTLINT_RESULT: ${{ needs.ktlint.result }}
@@ -422,7 +428,10 @@ jobs:
             name="${entry%%:*}"
             result="${entry#*:}"
             echo "::notice::$name = $result"
-            if [[ "$result" != "success" && "$result" != "skipped" ]]; then
+            if [[ "$result" == "skipped" && ( "$EVENT_NAME" == "pull_request" || "$name" == "pr-template" ) ]]; then
+              continue
+            fi
+            if [[ "$result" != "success" ]]; then
               FAILED_JOBS+="$name "
             fi
           done

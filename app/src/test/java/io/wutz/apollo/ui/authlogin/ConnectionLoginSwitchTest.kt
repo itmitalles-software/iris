@@ -109,4 +109,34 @@ class ConnectionLoginSwitchTest {
         assertEquals("typed-user", state.username)
         assertEquals("typed-password", state.password)
     }
+
+    @Test
+    fun `a logout clears the form of the same connection`() {
+        viewModel.refreshForSelectedConnection()
+        viewModel.onUsernameChange("alice")
+        viewModel.onPasswordChange("s3cret")
+        viewModel.onTokenChange("tok")
+
+        // What a logout does (AuthManager.setToken(null)).
+        AuthManager.invalidateAuthGeneration()
+        viewModel.refreshForSelectedConnection()
+
+        val state = viewModel.uiState.value
+        assertEquals("", state.username)
+        assertEquals("", state.password)
+        assertEquals("", state.token)
+    }
+
+    @Test
+    fun `useExistingProfile drops typed secrets`() =
+        runTest {
+            viewModel.onPasswordChange("s3cret")
+            viewModel.onTokenChange("tok")
+
+            viewModel.useExistingProfile("prof-2")
+            advanceUntilIdle()
+
+            assertEquals("", viewModel.uiState.value.password)
+            assertEquals("", viewModel.uiState.value.token)
+        }
 }

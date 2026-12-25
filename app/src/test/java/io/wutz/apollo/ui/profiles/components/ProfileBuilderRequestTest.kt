@@ -58,4 +58,13 @@ class ProfileBuilderRequestTest {
 
         assertEquals(servers, McpServersSaver.restore(saved!!))
     }
+
+    @Test
+    fun `chosen hub skills survive saving with id and name`() {
+        val skills = mapOf("a/tool" to "tool", "b/tool" to "tool")
+
+        val saved = with(HubSkillsSaver) { SaverScope { true }.save(skills) }
+
+        assertEquals(skills, HubSkillsSaver.restore(saved!!))
+    }
 }

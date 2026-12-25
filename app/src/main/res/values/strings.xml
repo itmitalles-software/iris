@@ -2300,6 +2300,7 @@
     <string name="skills_msg_search_failed">Search failed: %1$s</string>
     <string name="skills_msg_hub_sources_failed">Failed to load hub sources: %1$s</string>
     <string name="skills_msg_installed">Installed: %1$s</string>
+    <string name="skills_msg_install_started">Install started: %1$s</string>
     <string name="skills_msg_install_failed">Failed to install %1$s: %2$s</string>
     <string name="skills_msg_uninstalled">Uninstalled: %1$s</string>
     <string name="skills_msg_uninstall_failed">Failed to uninstall %1$s: %2$s</string>

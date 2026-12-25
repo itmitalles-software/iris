@@ -22,6 +22,7 @@ class TokenRefreshAuthenticatorTest {
         mockkObject(DashboardSessionTokenRefresher)
         every { AuthManager.isGatedMode() } returns false
         every { AuthManager.getToken() } returns "current"
+        every { AuthManager.getBaseUrl() } returns "http://127.0.0.1:9119/"
         every { DashboardSessionTokenRefresher.refresh() } returns null
     }
 
@@ -109,5 +110,36 @@ class TokenRefreshAuthenticatorTest {
     fun `a failed refresh gives up`() {
         assertNull(TokenRefreshAuthenticator.authenticate(null, unauthorized("Bearer current")))
         verify(exactly = 1) { DashboardSessionTokenRefresher.refresh() }
+    }
+
+    // ── A late 401 of another server ──
+
+    private fun assertNoCredentialsFor(activeBaseUrl: String) {
+        every { AuthManager.getBaseUrl() } returns activeBaseUrl
+        every { DashboardSessionTokenRefresher.refresh() } returns "fresh"
+
+        assertNull(TokenRefreshAuthenticator.authenticate(null, unauthorized("Bearer old")))
+        assertNull(TokenRefreshAuthenticator.authenticate(null, unauthorized("Bearer current")))
+        verify(exactly = 0) { DashboardSessionTokenRefresher.refresh() }
+    }
+
+    @Test
+    fun `a 401 of the previous server never gets the token of the new one`() {
+        assertNoCredentialsFor("https://other.example:9119/")
+    }
+
+    @Test
+    fun `another server behind the same proxy counts as another server`() {
+        assertNoCredentialsFor("http://127.0.0.1:9119/hermes-b/")
+    }
+
+    @Test
+    fun `a switch during the refresh drops the retry`() {
+        every { DashboardSessionTokenRefresher.refresh() } answers {
+            every { AuthManager.getBaseUrl() } returns "https://other.example:9119/"
+            "token-of-the-other-server"
+        }
+
+        assertNull(TokenRefreshAuthenticator.authenticate(null, unauthorized("Bearer current")))
     }
 }

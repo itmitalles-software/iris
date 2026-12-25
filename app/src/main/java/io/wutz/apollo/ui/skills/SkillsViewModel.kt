@@ -26,6 +26,7 @@ import io.wutz.apollo.ui.common.toUiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -80,7 +81,7 @@ data class SkillsUiState(
     val hubPreviewError: UiText? = null,
     // Hub install
     val isInstalling: Boolean = false,
-    val installingSkillName: String? = null,
+    val installingSkillId: String? = null,
     val isUninstalling: Boolean = false,
     val uninstallingSkillName: String? = null,
     // Preview
@@ -90,6 +91,9 @@ data class SkillsUiState(
     // Source filter for installed tab
     val sourceFilter: String? = null,
 )
+
+private const val INSTALL_POLL_INTERVAL_MS = 1_500L
+private const val MAX_INSTALL_POLL_FAILURES = 5
 
 class SkillsViewModel(
     application: Application,
@@ -105,6 +109,10 @@ class SkillsViewModel(
 
     /** The in-flight skill content load; replaced or cancelled when the editor changes. */
     private var contentLoadJob: Job? = null
+
+    /** The hub requests in flight; each belongs to one skill and is replaced when another one is opened. */
+    private var hubScanJob: Job? = null
+    private var hubPreviewJob: Job? = null
 
     fun clearScopeOwnedState() {
         contentLoadJob?.cancel()
@@ -251,6 +259,7 @@ class SkillsViewModel(
      */
     fun scanHubSkill(identifier: String) {
         if (identifier.isBlank()) return
+        hubScanJob?.cancel()
         _uiState.update {
             it.copy(
                 hubScanIdentifier = identifier,
@@ -259,34 +268,38 @@ class SkillsViewModel(
                 hubScanError = null,
             )
         }
-        viewModelScope.launch {
-            val result =
-                withContext(ioDispatcher) {
-                    safeApiCall { ApiClient.hermesApi.scanHubSkill(identifier = identifier) }
-                }
-            when (result) {
-                is NetworkResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            isHubScanning = false,
-                            hubScanResult = result.data,
-                        )
+        hubScanJob =
+            viewModelScope.launch {
+                val result =
+                    withContext(ioDispatcher) {
+                        safeApiCall { ApiClient.hermesApi.scanHubSkill(identifier = identifier) }
                     }
-                }
+                when (result) {
+                    is NetworkResult.Success -> {
+                        _uiState.update {
+                            if (it.hubScanIdentifier != identifier) return@update it
+                            it.copy(
+                                isHubScanning = false,
+                                hubScanResult = result.data,
+                            )
+                        }
+                    }
 
-                is NetworkResult.Failure -> {
-                    _uiState.update {
-                        it.copy(
-                            isHubScanning = false,
-                            hubScanError = result.error.toUiText(),
-                        )
+                    is NetworkResult.Failure -> {
+                        _uiState.update {
+                            if (it.hubScanIdentifier != identifier) return@update it
+                            it.copy(
+                                isHubScanning = false,
+                                hubScanError = result.error.toUiText(),
+                            )
+                        }
                     }
                 }
             }
-        }
     }
 
     fun clearHubScan() {
+        hubScanJob?.cancel()
         _uiState.update {
             it.copy(
                 hubScanIdentifier = null,
@@ -306,6 +319,7 @@ class SkillsViewModel(
      */
     fun previewHubSkill(identifier: String) {
         if (identifier.isBlank()) return
+        hubPreviewJob?.cancel()
         _uiState.update {
             it.copy(
                 hubPreviewIdentifier = identifier,
@@ -314,76 +328,116 @@ class SkillsViewModel(
                 hubPreviewContent = null,
             )
         }
-        viewModelScope.launch {
-            val result =
-                withContext(ioDispatcher) {
-                    safeApiCall { ApiClient.hermesApi.previewHubSkill(identifier = identifier) }
-                }
-            when (result) {
-                is NetworkResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            isHubPreviewing = false,
-                            hubPreviewContent = result.data.content,
-                        )
+        hubPreviewJob =
+            viewModelScope.launch {
+                val result =
+                    withContext(ioDispatcher) {
+                        safeApiCall { ApiClient.hermesApi.previewHubSkill(identifier = identifier) }
                     }
-                }
+                when (result) {
+                    is NetworkResult.Success -> {
+                        _uiState.update {
+                            if (it.hubPreviewIdentifier != identifier) return@update it
+                            it.copy(
+                                isHubPreviewing = false,
+                                hubPreviewContent = result.data.content,
+                            )
+                        }
+                    }
 
-                is NetworkResult.Failure -> {
-                    _uiState.update {
-                        it.copy(
-                            isHubPreviewing = false,
-                            hubPreviewError = result.error.toUiText(),
-                        )
+                    is NetworkResult.Failure -> {
+                        _uiState.update {
+                            if (it.hubPreviewIdentifier != identifier) return@update it
+                            it.copy(
+                                isHubPreviewing = false,
+                                hubPreviewError = result.error.toUiText(),
+                            )
+                        }
                     }
                 }
             }
-        }
     }
 
     // ── Hub install ─────────────────────────────────────────────────────────
 
-    fun installSkill(identifier: String) {
-        _uiState.update {
-            it.copy(
-                isInstalling = true,
-                installingSkillName = identifier,
-            )
-        }
+    /**
+     * Installs [skill] by its identifier. The endpoint only starts `hermes skills install` in the
+     * background, so the result is the exit code of that action: a blocked, ambiguous or failed
+     * install exits non-zero (hermes_cli/skills_hub.py, `skills_command`).
+     */
+    fun installSkill(skill: HubSkill) {
+        val installId = skill.installId
+        val requestScope = currentDataScopeOrNull()
+        _uiState.update { it.copy(isInstalling = true, installingSkillId = installId) }
         viewModelScope.launch {
-            val result =
-                withContext(ioDispatcher) {
-                    safeApiCall { ApiClient.hermesApi.installHubSkill(SkillHubInstallRequest(identifier = identifier)) }
-                }
-            when (result) {
-                is NetworkResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            isInstalling = false,
-                            installingSkillName = null,
-                            toastMessage = UiText.res(R.string.skills_msg_installed, identifier),
-                        )
+            val message =
+                when (
+                    val result =
+                        withContext(ioDispatcher) {
+                            safeApiCall {
+                                ApiClient.hermesApi.installHubSkill(SkillHubInstallRequest(identifier = installId))
+                            }
+                        }
+                ) {
+                    is NetworkResult.Success -> {
+                        installOutcome(skill.name, result.data.name, requestScope)
                     }
-                    // Refresh installed skills
-                    loadSkills(forceRefresh = true)
+
+                    is NetworkResult.Failure -> {
+                        UiText.failure(R.string.skills_msg_install_failed, skill.name, result.error.toUiText())
+                    }
+                }
+            // The action name exists only on the server it was started on.
+            val sameServer = currentDataScopeOrNull() == requestScope
+            _uiState.update {
+                // Another install may have been started meanwhile; its card keeps the spinner.
+                val latest = it.installingSkillId == installId
+                it.copy(
+                    isInstalling = it.isInstalling && !latest,
+                    installingSkillId = it.installingSkillId.takeUnless { latest },
+                    toastMessage = if (sameServer) message else it.toastMessage,
+                )
+            }
+            if (sameServer && message !is UiText.Failure) loadSkills(forceRefresh = true)
+        }
+    }
+
+    /** Waits for the install action [actionName] to finish and returns the message for its result. */
+    private suspend fun installOutcome(
+        skillName: String,
+        actionName: String?,
+        requestScope: DataScope?,
+    ): UiText {
+        // Without a readable result only the start is certain.
+        val started = UiText.res(R.string.skills_msg_install_started, skillName)
+        if (actionName == null) return started
+        var failures = 0
+        while (failures < MAX_INSTALL_POLL_FAILURES) {
+            delay(INSTALL_POLL_INTERVAL_MS)
+            if (currentDataScopeOrNull() != requestScope) return started
+            when (
+                val status =
+                    withContext(ioDispatcher) { safeApiCall { ApiClient.hermesApi.getActionStatus(actionName) } }
+            ) {
+                is NetworkResult.Success -> {
+                    failures = 0
+                    if (status.data.running == true) continue
+                    val exitCode = status.data.exit_code ?: return started
+                    if (exitCode == 0) return UiText.res(R.string.skills_msg_installed, skillName)
+                    val reason =
+                        status.data.lines
+                            ?.lastOrNull { it.isNotBlank() }
+                            ?.let { UiText.raw(it.trim()) }
+                            ?: UiText.res(R.string.tool_msg_error_exit_code, exitCode)
+                    return UiText.failure(R.string.skills_msg_install_failed, skillName, reason)
                 }
 
                 is NetworkResult.Failure -> {
-                    _uiState.update {
-                        it.copy(
-                            isInstalling = false,
-                            installingSkillName = null,
-                            toastMessage =
-                                UiText.failure(
-                                    R.string.skills_msg_install_failed,
-                                    identifier,
-                                    result.error.toUiText(),
-                                ),
-                        )
-                    }
+                    failures++
                 }
             }
         }
+        return started
     }
 
     fun uninstallSkill(name: String) {

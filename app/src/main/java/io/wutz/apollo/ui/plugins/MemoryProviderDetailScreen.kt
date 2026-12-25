@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.MemoryProviderConfigResponse
 import io.wutz.apollo.data.model.MemoryProviderField
 import io.wutz.apollo.data.model.MemoryProviderSetupResult
@@ -80,7 +81,8 @@ fun MemoryProviderDetailScreen(
 
     // The VM is shared across all provider-detail entries (activity-level
     // ViewModelStoreOwner) — drive it with the CURRENT entry's provider.
-    LaunchedEffect(name) {
+    val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(name, dataScope) {
         viewModel.setProvider(name)
         viewModel.load()
     }

@@ -53,13 +53,13 @@ fun HubBrowseView(
     onHubQueryChange: (String) -> Unit,
     onSearch: (String) -> Unit,
     onClearSearch: () -> Unit,
-    onInstall: (String) -> Unit,
+    onInstall: (HubSkill) -> Unit,
     onPreviewHubSkill: (String) -> Unit,
     onScanHubSkill: (String) -> Unit,
     onClearHubScan: () -> Unit,
     onLoadHubSources: () -> Unit,
     isInstalling: Boolean,
-    installingSkillName: String?,
+    installingSkillId: String?,
 ) {
     var hubShowDetail by remember { mutableStateOf<HubSkill?>(null) }
 
@@ -142,8 +142,8 @@ fun HubBrowseView(
                     ) { _, hubSkill ->
                         HubSkillCard(
                             hubSkill = hubSkill,
-                            onInstall = { onInstall(hubSkill.name) },
-                            isInstalling = isInstalling && installingSkillName == hubSkill.name,
+                            onInstall = { onInstall(hubSkill) },
+                            isInstalling = isInstalling && installingSkillId == hubSkill.installId,
                             onClick = {
                                 hubShowDetail = hubSkill
                                 hubSkill.identifier?.let { onPreviewHubSkill(it) }
@@ -159,7 +159,7 @@ fun HubBrowseView(
                     onLoadHubSources = onLoadHubSources,
                     onInstall = onInstall,
                     isInstalling = isInstalling,
-                    installingSkillName = installingSkillName,
+                    installingSkillId = installingSkillId,
                     onOpenDetail = { skill ->
                         hubShowDetail = skill
                         skill.identifier?.let { onPreviewHubSkill(it) }
@@ -222,9 +222,9 @@ fun HubBrowseView(
 fun HubLandingView(
     state: SkillsUiState,
     onLoadHubSources: () -> Unit,
-    onInstall: (String) -> Unit,
+    onInstall: (HubSkill) -> Unit,
     isInstalling: Boolean,
-    installingSkillName: String?,
+    installingSkillId: String?,
     onOpenDetail: (HubSkill) -> Unit,
 ) {
     when {
@@ -301,9 +301,9 @@ fun HubLandingView(
                     ) { _, hubSkill ->
                         HubSkillCard(
                             hubSkill = hubSkill,
-                            onInstall = { onInstall(hubSkill.name) },
+                            onInstall = { onInstall(hubSkill) },
                             isInstalling =
-                                isInstalling && installingSkillName == hubSkill.name,
+                                isInstalling && installingSkillId == hubSkill.installId,
                             onClick = { onOpenDetail(hubSkill) },
                         )
                     }

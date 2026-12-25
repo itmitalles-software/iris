@@ -218,4 +218,20 @@ class ApiClientTest {
             assertEquals("/", mockWebServer.takeRequest().path)
             assertEquals("Bearer fresh-token", mockWebServer.takeRequest().getHeader("Authorization"))
         }
+
+    @Test
+    fun testAuthInterceptor_keepsTokenFromAnotherServerAfterASwitch() =
+        runTest {
+            every { AuthManager.getToken() } returns "token-of-the-new-server"
+            every { AuthManager.getSessionCookie() } returns null
+            ApiClient.rebuild()
+            val oldService = ApiClient.hermesApi
+
+            // The connection was switched; a call prepared on the old service still goes to the old server.
+            every { AuthManager.getBaseUrl() } returns "https://other.example/"
+            mockWebServer.enqueue(MockResponse().setResponseCode(200).setBody("""{"gateway_running":true}"""))
+            oldService.getStatus()
+
+            assertNull(mockWebServer.takeRequest().getHeader("Authorization"))
+        }
 }
