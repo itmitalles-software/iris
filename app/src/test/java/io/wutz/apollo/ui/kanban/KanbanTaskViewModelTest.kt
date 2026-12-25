@@ -833,7 +833,10 @@ class KanbanTaskViewModelTest {
                 NetworkResult.Success(
                     KanbanTaskDetailResponse(
                         task = KanbanTaskFull(id = "t_1", title = "Task A", status = "todo"),
-                        comments = listOf(KanbanComment(id = 1L, author = "alice", body = "Old comment", createdAt = 1L)),
+                        comments =
+                            listOf(
+                                KanbanComment(id = 1L, author = "alice", body = "Old comment", createdAt = 1L),
+                            ),
                     ),
                 )
             val taskBDeferred = CompletableDeferred<NetworkResult<KanbanTaskDetailResponse>>()
@@ -845,7 +848,12 @@ class KanbanTaskViewModelTest {
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals("dev", vm.uiState.value.loadedBoard)
             assertEquals("t_1", vm.uiState.value.loadedTaskId)
-            assertEquals(1, vm.uiState.value.detail?.comments?.size)
+            assertEquals(
+                1,
+                vm.uiState.value.detail
+                    ?.comments
+                    ?.size,
+            )
 
             vm.loadTask("dev", "t_2")
             assertNull(vm.uiState.value.detail)
@@ -864,7 +872,12 @@ class KanbanTaskViewModelTest {
 
             assertEquals("dev", vm.uiState.value.loadedBoard)
             assertEquals("t_2", vm.uiState.value.loadedTaskId)
-            assertEquals(listOf("New comment"), vm.uiState.value.detail?.comments?.map { it.body })
+            assertEquals(
+                listOf("New comment"),
+                vm.uiState.value.detail
+                    ?.comments
+                    ?.map { it.body },
+            )
         }
 
     @Test
@@ -920,6 +933,10 @@ class KanbanTaskViewModelTest {
             )
             testDispatcher.scheduler.advanceUntilIdle()
             assertEquals("t_2", vm.uiState.value.loadedTaskId)
-            assertTrue(vm.uiState.value.detail?.comments.isNullOrEmpty())
+            assertTrue(
+                vm.uiState.value.detail
+                    ?.comments
+                    .isNullOrEmpty(),
+            )
         }
 }
