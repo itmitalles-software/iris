@@ -287,7 +287,7 @@ fun ChatScreen(
     val listState = rememberLazyListState(prefetchStrategy = ChatTimelineNoPrefetchStrategy)
     val scrollScope = rememberCoroutineScope()
     val scrollController = rememberChatScrollController(listState, scrollScope)
-    var showContextSheet by remember { mutableStateOf(false) }
+    var showContextSheet by rememberSaveable { mutableStateOf(false) }
     var pendingSavePath by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingSaveName by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingSaveMimeType by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1210,6 +1210,7 @@ fun ChatScreen(
                     title = image.name.ifBlank { null },
                     mimeType = image.mimeType,
                     allowLocalFiles = image.allowLocalFiles,
+                    cacheScope = image.cacheScope,
                 )
             }
 

@@ -143,6 +143,7 @@ fun MarkdownText(
     isCurrentMatch: Boolean = false,
     modifier: Modifier = Modifier,
     onImageClick: (ImageViewerModel) -> Unit = {},
+    imageCacheScope: String? = null,
 ) {
     val statusColors = LocalHermesStatusColors.current
     val highlights = searchHighlightColors(statusColors)
@@ -152,7 +153,7 @@ fun MarkdownText(
     val latexMeasurer = rememberLatexMeasurer()
 
     Column(modifier = modifier.fillMaxWidth()) {
-        for (block in blocks) {
+        blocks.forEachIndexed { blockIndex, block ->
             when (block) {
                 is MdBlock.Code -> {
                     io.wutz.apollo.ui.chat.components.CodeBlockCard(
@@ -305,6 +306,7 @@ fun MarkdownText(
                                         searchQuery = searchQuery,
                                         isCurrentMatch = isCurrentMatch,
                                         onImageClick = onImageClick,
+                                        imageCacheScope = imageCacheScope,
                                     )
                                 }
                             }
@@ -366,6 +368,7 @@ fun MarkdownText(
                                         searchQuery = searchQuery,
                                         isCurrentMatch = isCurrentMatch,
                                         onImageClick = onImageClick,
+                                        imageCacheScope = imageCacheScope,
                                     )
                                 }
                             }
@@ -415,6 +418,7 @@ fun MarkdownText(
                                         searchQuery = searchQuery,
                                         isCurrentMatch = isCurrentMatch,
                                         onImageClick = onImageClick,
+                                        imageCacheScope = imageCacheScope,
                                     )
                                 }
                             }
@@ -466,6 +470,7 @@ fun MarkdownText(
                                     isCurrentMatch = isCurrentMatch,
                                     modifier = Modifier.weight(1f),
                                     onImageClick = onImageClick,
+                                    imageCacheScope = imageCacheScope,
                                 )
                             }
                         }
@@ -534,6 +539,8 @@ fun MarkdownText(
                                     model = model,
                                     contentDescription = block.alt.ifBlank { null },
                                     isGif = isGif,
+                                    frameKey = imageCacheScope?.let { "$it:md-$blockIndex" },
+                                    cacheScope = imageCacheScope,
                                     onClick = {
                                         onImageClick(
                                             ImageViewerModel(
@@ -541,6 +548,7 @@ fun MarkdownText(
                                                 name = block.alt,
                                                 mimeType = if (isGif) "image/gif" else "image/*",
                                                 allowLocalFiles = false,
+                                                cacheScope = imageCacheScope,
                                             ),
                                         )
                                     },

@@ -217,6 +217,7 @@ fun UserBubble(
                                 attachments = message.attachments,
                                 diagnosticId = ChatImageDiagnostics.rowKey(message.id),
                                 frameKeyPrefix = message.id,
+                                cacheScope = message.id,
                                 textColor = userBubbleTextColor,
                                 onOpen = onOpenAttachment,
                                 onSave = onSaveAttachment,

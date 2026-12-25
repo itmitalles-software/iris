@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
@@ -71,7 +72,8 @@ fun McpServersScreen(
     val clipboard = LocalClipboard.current
     var query by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf(StatusFilter.ALL) }
-    var showDetail by remember { mutableStateOf<McpServer?>(null) }
+    var detailServerName by rememberSaveable { mutableStateOf<String?>(null) }
+    val showDetail = detailServerName?.let { name -> state.servers.firstOrNull { it.name == name } }
 
     val filteredServers =
         remember(query, statusFilter, state.servers) {
@@ -230,7 +232,7 @@ fun McpServersScreen(
                                         state = state,
                                         viewModel = viewModel,
                                         spacing = spacing,
-                                        onClick = { showDetail = server },
+                                        onClick = { detailServerName = server.name },
                                         onOpenBrowser = { url ->
                                             if (io.wutz.apollo.util.ConnectorUrlValidator
                                                     .isValidExternalUrl(url)
@@ -278,7 +280,7 @@ fun McpServersScreen(
         viewModel = viewModel,
         spacing = spacing,
         selectedServerDetail = showDetail,
-        onDismissDetail = { showDetail = null },
+        onDismissDetail = { detailServerName = null },
         context = context,
         clipboard = clipboard,
     )

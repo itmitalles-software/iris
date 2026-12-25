@@ -90,11 +90,12 @@ fun MediaViewerDialog(
     title: String? = null,
     mimeType: String? = null,
     allowLocalFiles: Boolean = true,
+    cacheScope: String? = null,
 ) {
-    key(mediaUri, mimeType) {
+    key(mediaUri, mimeType, cacheScope) {
         val kind = remember { classifyMedia(mimeType = mimeType, name = title, uri = mediaUri) }
         if (kind == MediaKind.IMAGE) {
-            ImageViewerContent(mediaUri, onDismissRequest, title, mimeType, allowLocalFiles)
+            ImageViewerContent(mediaUri, onDismissRequest, title, mimeType, allowLocalFiles, cacheScope)
         } else {
             MediaViewerContent(mediaUri, onDismissRequest, title, mimeType, allowLocalFiles)
         }

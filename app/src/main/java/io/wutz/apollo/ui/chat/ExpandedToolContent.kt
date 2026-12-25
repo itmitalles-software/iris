@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import io.wutz.apollo.R
+import io.wutz.apollo.data.remote.buildScopedImageRequest
 import io.wutz.apollo.theme.HermesStatusColors
 import io.wutz.apollo.ui.chat.components.DiffViewCard
 import io.wutz.apollo.ui.chat.components.FileViewCard
@@ -38,6 +40,7 @@ internal fun ExpandedToolContent(
     view: ToolView,
     contentColor: Color,
     statusColors: HermesStatusColors,
+    imageCacheScope: String? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val isTerminal =
@@ -121,7 +124,7 @@ internal fun ExpandedToolContent(
             // ── Generated/resolved image preview ──
             view.imageUrl?.let { url ->
                 AsyncImage(
-                    model = url,
+                    model = buildScopedImageRequest(LocalContext.current, url, imageCacheScope),
                     contentDescription = view.title,
                     contentScale = ContentScale.Crop,
                     modifier =

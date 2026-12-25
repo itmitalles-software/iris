@@ -135,7 +135,7 @@ fun GroupChatScreen(
         mutableStateOf(TextFieldValue(""))
     }
     var isFocused by remember { mutableStateOf(false) }
-    var showSettingsDialog by remember { mutableStateOf(false) }
+    var showSettingsDialog by rememberSaveable { mutableStateOf(false) }
 
     val handleSend = {
         val text = inputFieldValue.text

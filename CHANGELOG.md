@@ -31,6 +31,17 @@ other change. The entries below keep the names used at the time.
 
 ### Fixed
 
+- Open dialogs, sheets and form inputs across Kanban, Bots, Profiles, Plugins, MCP,
+  Skills, System, Webhooks, Toolsets, Memory, Models, Pairing, Cron, Channels,
+  Achievements, Settings and Chat survive screen rotation.
+- Switching between Kanban tasks no longer flashes the previous task's comments.
+- Updating, overwriting or deleting a revealed API key keeps its visible value in sync
+  and blocks stale reveal responses from restoring old text.
+- The webhook delete button uses the full 48 dp touch target.
+- Resuming a chat whose turn is still running keeps its tool rows below the user's
+  message instead of moving them above history.
+- Images regenerated at the same path load fresh per chat message instead of reusing
+  an older message's cached copy.
 - The session list keeps its loaded rows when the server reports a change.
 - Dollar prices stay text instead of turning into formulas.
 - The buttons of the image viewer and the GIF and video badges are readable in every

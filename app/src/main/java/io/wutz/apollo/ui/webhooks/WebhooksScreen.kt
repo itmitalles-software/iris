@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,7 +89,8 @@ fun WebhooksScreen(
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
 
     var query by remember { mutableStateOf("") }
-    var showDetail by remember { mutableStateOf<WebhookSubscription?>(null) }
+    var detailSubName by rememberSaveable { mutableStateOf<String?>(null) }
+    val showDetail = detailSubName?.let { name -> state.subscriptions.firstOrNull { it.name == name } }
 
     val filteredSubscriptions =
         remember(query, state.subscriptions) {
@@ -397,7 +399,7 @@ fun WebhooksScreen(
                                 isToggling = state.togglingName == sub.name,
                                 onToggle = { enabled -> viewModel.toggleSubscription(sub.name, enabled) },
                                 onDelete = { viewModel.promptDeleteSubscription(sub) },
-                                onClick = { showDetail = sub },
+                                onClick = { detailSubName = sub.name },
                             )
                         }
                     }
@@ -410,7 +412,7 @@ fun WebhooksScreen(
         DetailDialog(
             title = sub.name,
             rows = sub.toDetailRows(),
-            onDismiss = { showDetail = null },
+            onDismiss = { detailSubName = null },
         )
     }
 }
@@ -549,7 +551,6 @@ private fun SubscriptionCard(
                     Spacer(modifier = Modifier.width(4.dp))
                     IconButton(
                         onClick = onDelete,
-                        modifier = Modifier.size(32.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Delete,

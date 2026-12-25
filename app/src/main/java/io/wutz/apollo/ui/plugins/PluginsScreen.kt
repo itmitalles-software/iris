@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,8 +94,12 @@ fun PluginsScreen(
     var query by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf(StatusFilter.ALL) }
     var showDetail by remember { mutableStateOf<PluginInfo?>(null) }
-    var showCatalogDetail by remember { mutableStateOf<PluginCatalogEntry?>(null) }
-    var showInstallSheet by remember { mutableStateOf(false) }
+    var catalogDetailKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val showCatalogDetail =
+        catalogDetailKey?.let { key ->
+            state.catalogEntries.firstOrNull { (it.catalogName ?: it.name) == key }
+        }
+    var showInstallSheet by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(dataScope) {
         viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
@@ -330,7 +335,7 @@ fun PluginsScreen(
                         onTierFilterChange = viewModel::setCatalogTierFilter,
                         onInstall = { viewModel.installCatalogPlugin(it) },
                         onUpdate = { viewModel.installCatalogPlugin(it, force = true) },
-                        onShowDetail = { showCatalogDetail = it },
+                        onShowDetail = { catalogDetailKey = it.catalogName ?: it.name },
                         onRetry = { viewModel.loadCatalog(isRefresh = true) },
                     )
                 }
@@ -369,7 +374,7 @@ fun PluginsScreen(
         DetailDialog(
             title = entry.displayName,
             rows = entry.toDetailRows(),
-            onDismiss = { showCatalogDetail = null },
+            onDismiss = { catalogDetailKey = null },
         )
     }
 }

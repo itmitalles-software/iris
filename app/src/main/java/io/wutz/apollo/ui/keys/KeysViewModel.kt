@@ -76,9 +76,15 @@ class KeysViewModel :
      * restart the wrong gateway) or show the old server's values.
      */
     private var scopeGeneration = 0
+    private val keyMutationVersion = mutableMapOf<String, Int>()
+
+    private fun bumpKeyVersion(key: String) {
+        keyMutationVersion[key] = (keyMutationVersion[key] ?: 0) + 1
+    }
 
     fun clearScopeOwnedState() {
         scopeGeneration++
+        keyMutationVersion.clear()
         _uiState.update {
             it.copy(
                 isLoading = false,
@@ -214,6 +220,7 @@ class KeysViewModel :
             return
         }
 
+        bumpKeyVersion(key)
         _uiState.update { it.copy(isAddingKey = true) }
         val generation = scopeGeneration
         viewModelScope.launch {
@@ -230,6 +237,8 @@ class KeysViewModel :
                             showAddDialog = false,
                             newKeyName = "",
                             newKeyValue = "",
+                            revealedValues =
+                                if (key in it.revealedValues) it.revealedValues + (key to value) else it.revealedValues,
                             keysChanged = true,
                             toastMessage = UiText.res(R.string.keys_msg_added),
                         )
@@ -264,6 +273,7 @@ class KeysViewModel :
     }
 
     private fun deleteKey(key: String) {
+        bumpKeyVersion(key)
         _uiState.update { it.copy(deletingKeys = it.deletingKeys + key) }
         val generation = scopeGeneration
         viewModelScope.launch {
@@ -277,6 +287,7 @@ class KeysViewModel :
                     _uiState.update {
                         it.copy(
                             deletingKeys = it.deletingKeys - key,
+                            revealedValues = it.revealedValues - key,
                             keysChanged = true,
                             toastMessage = UiText.res(R.string.keys_msg_deleted),
                         )
@@ -298,12 +309,13 @@ class KeysViewModel :
 
     fun revealKey(key: String) {
         val generation = scopeGeneration
+        val version = keyMutationVersion[key] ?: 0
         viewModelScope.launch {
             val result =
                 withContext(ioDispatcher) {
                     safeApiCall { ApiClient.hermesApi.revealEnvVar(EnvVarRevealRequest(key)) }
                 }
-            if (generation != scopeGeneration) return@launch
+            if (generation != scopeGeneration || (keyMutationVersion[key] ?: 0) != version) return@launch
             when (result) {
                 is NetworkResult.Success -> {
                     val body = result.data
@@ -351,6 +363,7 @@ class KeysViewModel :
             return
         }
         if (key in _uiState.value.savingKeys) return
+        bumpKeyVersion(key)
         _uiState.update { it.copy(savingKeys = it.savingKeys + key) }
         val generation = scopeGeneration
         viewModelScope.launch {
@@ -365,6 +378,8 @@ class KeysViewModel :
                         it.copy(
                             editingKeys = it.editingKeys - key,
                             savingKeys = it.savingKeys - key,
+                            revealedValues =
+                                if (key in it.revealedValues) it.revealedValues + (key to value) else it.revealedValues,
                             keysChanged = true,
                             toastMessage = UiText.res(R.string.keys_msg_updated),
                         )

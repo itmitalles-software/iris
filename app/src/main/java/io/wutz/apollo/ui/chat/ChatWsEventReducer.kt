@@ -529,14 +529,15 @@ object ChatWsEventReducer {
         val nextStreaming: ChatMessage?
         if (streaming != null && (streamed.isEmpty() || text.startsWith(streamed) || streamed.startsWith(text))) {
             sealed =
-                streaming.copy(
-                    content = if (streamed.startsWith(text)) streaming.content else text,
-                    isStreaming = false,
-                    reasoningText = streamingState.reasoningText.ifBlank { streaming.reasoningText },
-                    finishTimestamp = now,
-                    tokenCount = null,
-                    tps = null,
-                )
+                streaming
+                    .copy(
+                        content = if (streamed.startsWith(text)) streaming.content else text,
+                        isStreaming = false,
+                        reasoningText = streamingState.reasoningText.ifBlank { streaming.reasoningText },
+                        finishTimestamp = now,
+                        tokenCount = null,
+                        tps = null,
+                    ).withLiveTranscriptAnchor(state.messages)
             nextStreaming = null
         } else {
             // A replayed or repeated frame must not add the same commentary twice in one turn.
@@ -553,7 +554,7 @@ object ChatWsEventReducer {
                     role = MessageRole.ASSISTANT,
                     content = text,
                     finishTimestamp = now,
-                )
+                ).withLiveTranscriptAnchor(state.messages)
             nextStreaming = streaming
         }
         val effects = mutableListOf<ReducerEffect>()
@@ -651,25 +652,27 @@ object ChatWsEventReducer {
                 TokenEstimator.estimate(text).takeIf { it > 0 }
             }
         val msg =
-            streaming?.copy(
-                content = text,
-                isStreaming = false,
-                reasoningText = reasoning,
-                finishTimestamp = System.currentTimeMillis(),
-                tokenCount = tokenCount,
-                tps = tps,
-                completionId = event.completionId,
-                serverRowId = finalRowId ?: streaming.serverRowId,
-            ) ?: ChatMessage(
-                role = MessageRole.ASSISTANT,
-                content = text,
-                reasoningText = reasoning,
-                finishTimestamp = System.currentTimeMillis(),
-                tokenCount = tokenCount,
-                tps = tps,
-                completionId = event.completionId,
-                serverRowId = finalRowId,
-            )
+            (
+                streaming?.copy(
+                    content = text,
+                    isStreaming = false,
+                    reasoningText = reasoning,
+                    finishTimestamp = System.currentTimeMillis(),
+                    tokenCount = tokenCount,
+                    tps = tps,
+                    completionId = event.completionId,
+                    serverRowId = finalRowId ?: streaming.serverRowId,
+                ) ?: ChatMessage(
+                    role = MessageRole.ASSISTANT,
+                    content = text,
+                    reasoningText = reasoning,
+                    finishTimestamp = System.currentTimeMillis(),
+                    tokenCount = tokenCount,
+                    tps = tps,
+                    completionId = event.completionId,
+                    serverRowId = finalRowId,
+                )
+            ).withLiveTranscriptAnchor(usageState.messages)
         val effects = mutableListOf<ReducerEffect>()
         val sid = state.currentSessionId
         if (sid != null) {
@@ -798,13 +801,14 @@ object ChatWsEventReducer {
             }
         val tokenCount = TokenEstimator.estimate(streaming.content).takeIf { it > 0 }
         val msg =
-            streaming.copy(
-                isStreaming = false,
-                reasoningText = reasoning,
-                finishTimestamp = System.currentTimeMillis(),
-                tokenCount = streaming.tokenCount ?: tokenCount,
-                tps = streaming.tps ?: state.latestTps?.takeIf { it > 0.0 },
-            )
+            streaming
+                .copy(
+                    isStreaming = false,
+                    reasoningText = reasoning,
+                    finishTimestamp = System.currentTimeMillis(),
+                    tokenCount = streaming.tokenCount ?: tokenCount,
+                    tps = streaming.tps ?: state.latestTps?.takeIf { it > 0.0 },
+                ).withLiveTranscriptAnchor(state.messages)
         val effects = mutableListOf<ReducerEffect>()
         val sid = state.currentSessionId
         if (sid != null) {
@@ -838,17 +842,6 @@ object ChatWsEventReducer {
             event.data?.let {
                 OkHttpProvider.json.encodeToString(it.toJsonElement())
             } ?: ""
-        val toolMessage =
-            ChatMessage(
-                role = MessageRole.TOOL,
-                content = contentJson,
-                toolName = event.name,
-                toolStatus = ToolStatus.RUNNING,
-                // Issue #842: keep the gateway's call id so REST transcript
-                // rows (which carry the same `tool_call_id`) can be matched
-                // 1:1 against this live bubble during merges.
-                toolCallId = event.data?.get("tool_id") as? String ?: "",
-            )
 
         // Finalize any orphan streaming message (issue #771 + #842): interim
         // text streamed BEFORE the tool is sealed as its own bubble (desktop
@@ -865,13 +858,14 @@ object ChatWsEventReducer {
                         streamingState.streamingMessage.reasoningText
                     }
                 val finalized =
-                    streamingState.streamingMessage.copy(
-                        isStreaming = false,
-                        reasoningText = reasoning,
-                        finishTimestamp = System.currentTimeMillis(),
-                        tokenCount = null,
-                        tps = null,
-                    )
+                    streamingState.streamingMessage
+                        .copy(
+                            isStreaming = false,
+                            reasoningText = reasoning,
+                            finishTimestamp = System.currentTimeMillis(),
+                            tokenCount = null,
+                            tps = null,
+                        ).withLiveTranscriptAnchor(state.messages)
                 orphanToPersist = finalized
                 state.copy(
                     messages = state.messages.upsertById(finalized),
@@ -879,6 +873,17 @@ object ChatWsEventReducer {
             } else {
                 state
             }
+        val toolMessage =
+            ChatMessage(
+                role = MessageRole.TOOL,
+                content = contentJson,
+                toolName = event.name,
+                toolStatus = ToolStatus.RUNNING,
+                // Issue #842: keep the gateway's call id so REST transcript
+                // rows (which carry the same `tool_call_id`) can be matched
+                // 1:1 against this live bubble during merges.
+                toolCallId = event.data?.get("tool_id") as? String ?: "",
+            ).withLiveTranscriptAnchor(newState.messages)
         val sid = newState.currentSessionId
         val effects = mutableListOf<ReducerEffect>()
         if (sid != null) {

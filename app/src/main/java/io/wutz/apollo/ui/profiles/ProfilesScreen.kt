@@ -90,20 +90,20 @@ fun ProfilesScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
 
-    var modelEditProfileName by remember { mutableStateOf<String?>(null) }
+    var modelEditProfileName by rememberSaveable { mutableStateOf<String?>(null) }
 
-    var cloneProfileName by remember { mutableStateOf<String?>(null) }
-    var newCloneName by remember { mutableStateOf("") }
+    var cloneProfileName by rememberSaveable { mutableStateOf<String?>(null) }
+    var newCloneName by rememberSaveable { mutableStateOf("") }
 
-    var descEditProfileName by remember { mutableStateOf<String?>(null) }
-    var tempDescription by remember { mutableStateOf("") }
+    var descEditProfileName by rememberSaveable { mutableStateOf<String?>(null) }
+    var tempDescription by rememberSaveable { mutableStateOf("") }
 
-    var renameProfileName by remember { mutableStateOf<String?>(null) }
-    var newRenameName by remember { mutableStateOf("") }
+    var renameProfileName by rememberSaveable { mutableStateOf<String?>(null) }
+    var newRenameName by rememberSaveable { mutableStateOf("") }
 
-    var deleteProfileName by remember { mutableStateOf<String?>(null) }
+    var deleteProfileName by rememberSaveable { mutableStateOf<String?>(null) }
 
-    var setupCmdProfileName by remember { mutableStateOf<String?>(null) }
+    var setupCmdProfileName by rememberSaveable { mutableStateOf<String?>(null) }
     var copiedSetupCmd by remember { mutableStateOf(false) }
 
     val clipboard = LocalClipboard.current

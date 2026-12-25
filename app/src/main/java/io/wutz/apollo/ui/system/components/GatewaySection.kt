@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -214,7 +215,10 @@ private fun GatewayMigrationCard(
     plan: GatewayMigrationPlan,
     onStartMigration: () -> Unit,
 ) {
-    var showConfirmation by remember(plan) { mutableStateOf(false) }
+    val migrationPlanKey =
+        plan.profiles.mapNotNull { it.profile }.joinToString(",") +
+            "|" + plan.liveServed.orEmpty().joinToString(",")
+    var showConfirmation by rememberSaveable(migrationPlanKey) { mutableStateOf(false) }
     val profileNames =
         plan.profiles
             .mapNotNull { it.profile?.takeIf(String::isNotBlank) }

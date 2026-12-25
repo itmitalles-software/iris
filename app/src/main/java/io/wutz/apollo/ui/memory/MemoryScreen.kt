@@ -84,7 +84,7 @@ fun MemoryScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    var resetTarget by remember { mutableStateOf<String?>(null) }
+    var resetTarget by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.load()

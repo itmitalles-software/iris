@@ -2421,4 +2421,64 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
         coVerify(exactly = 1) { api.getSessionMessages("session-456", 150, 150, "latest", any()) }
         coVerify(exactly = 1) { api.getSessionMessages("session-456", 150, 300, "latest", any()) }
     }
+
+    @Test
+    fun paging_resumedRunningTurnKeepsToolRowBelowUserMessage() =
+        runTest {
+            val api = ApiClient.hermesApi
+            val pendingUser =
+                ChatMessage(
+                    id = "user-pending-1",
+                    role = MessageRole.USER,
+                    content = "Run diagnostics",
+                    timestamp = 100L,
+                    messageProvenance = MessageProvenance.LOCAL_PENDING,
+                )
+            val runningTool =
+                ChatMessage(
+                    id = "tool-running-1",
+                    role = MessageRole.TOOL,
+                    content = """{"name":"terminal","args":{"command":"uname -a"}}""",
+                    toolName = "terminal",
+                    toolCallId = "call-1",
+                    toolStatus = ToolStatus.RUNNING,
+                    timestamp = 101L,
+                ).withLiveTranscriptAnchor(listOf(pendingUser))
+            fakeRepo.persistMessage(pendingUser, "session-456")
+            fakeRepo.persistMessage(runningTool, "session-456")
+
+            coEvery { api.getSessionMessages("session-456", any(), any(), any(), any()) } returns
+                retrofit2.Response.success(
+                    io.wutz.apollo.data.model.SessionMessagesResponse(
+                        messages =
+                            listOf(
+                                io.wutz.apollo.data.model.SessionMessage(
+                                    id = 100,
+                                    role = "user",
+                                    content = JsonPrimitive("Run diagnostics"),
+                                    timestamp = JsonPrimitive(0.1),
+                                ),
+                            ),
+                        total = 1,
+                        offset = 0,
+                        pagination =
+                            io.wutz.apollo.data.model.PaginationInfo(
+                                limit = 150,
+                                offset = 0,
+                                order = "latest",
+                                returned = 1,
+                            ),
+                    ),
+                )
+            val (viewModel, _) = createViewModelWithSession()
+
+            viewModel.switchSession("session-456")
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf("user-pending-1", "tool-running-1"),
+                viewModel.uiState.value.messages
+                    .map { it.id },
+            )
+        }
 }

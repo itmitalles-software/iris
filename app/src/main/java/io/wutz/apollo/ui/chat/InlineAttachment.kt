@@ -51,6 +51,7 @@ internal fun InlineAttachmentList(
     onImageClick: (ImageViewerModel) -> Unit,
     diagnosticId: String? = null,
     frameKeyPrefix: String? = null,
+    cacheScope: String? = frameKeyPrefix,
 ) {
     if (attachments.isNullOrEmpty()) return
     Spacer(modifier = Modifier.height(6.dp))
@@ -59,6 +60,7 @@ internal fun InlineAttachmentList(
             attachment = attachment,
             diagnosticId = diagnosticId?.let { "$it:$index" },
             frameKey = frameKeyPrefix?.let { "$it:$index" },
+            cacheScope = cacheScope,
             textColor = textColor,
             onOpen = onOpen,
             onSave = onSave,
@@ -87,6 +89,7 @@ internal fun InlineAttachment(
     onImageClick: (ImageViewerModel) -> Unit,
     diagnosticId: String? = null,
     frameKey: String? = null,
+    cacheScope: String? = null,
 ) {
     val attachmentPath = attachment.gatewayUrl?.let(::gatewayPathFromUrl) ?: attachment.name
     val isSaving = savingPath != null && savingPath == attachmentPath
@@ -114,6 +117,7 @@ internal fun InlineAttachment(
             model = attachment.uri,
             diagnosticId = diagnosticId,
             frameKey = frameKey,
+            cacheScope = cacheScope,
             contentDescription = attachment.name,
             isGif = attachment.isGif,
             onClick = {
@@ -122,6 +126,7 @@ internal fun InlineAttachment(
                         model = attachment.uri,
                         name = attachment.name,
                         mimeType = if (attachment.isGif) "image/gif" else attachment.mimeType,
+                        cacheScope = cacheScope,
                     ),
                 )
             },

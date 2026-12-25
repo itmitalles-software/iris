@@ -19,4 +19,5 @@ data class ImageViewerModel(
     val name: String = "",
     val mimeType: String = "image/*",
     val allowLocalFiles: Boolean = true,
+    val cacheScope: String? = null,
 )

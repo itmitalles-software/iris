@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -154,7 +155,16 @@ fun SystemScreen(
     }
 
     // Shell hook delete confirmation
-    var hookToDelete by remember { mutableStateOf<HookEntry?>(null) }
+    var hookToDeleteEvent by rememberSaveable { mutableStateOf<String?>(null) }
+    var hookToDeleteCommand by rememberSaveable { mutableStateOf<String?>(null) }
+    val hookToDelete =
+        if (hookToDeleteEvent != null || hookToDeleteCommand != null) {
+            state.hooks?.hooks?.firstOrNull {
+                it.event == hookToDeleteEvent && it.command == hookToDeleteCommand
+            }
+        } else {
+            null
+        }
     hookToDelete?.let { hook ->
         val removed =
             state.hooks
@@ -174,9 +184,13 @@ fun SystemScreen(
                 ),
             onConfirm = {
                 resolvedViewModel.deleteHook(hook.event.orEmpty(), hook.command.orEmpty())
-                hookToDelete = null
+                hookToDeleteEvent = null
+                hookToDeleteCommand = null
             },
-            onDismiss = { hookToDelete = null },
+            onDismiss = {
+                hookToDeleteEvent = null
+                hookToDeleteCommand = null
+            },
             confirmText = stringResource(R.string.action_delete),
             isDestructive = true,
             icon = Icons.Filled.Delete,
@@ -184,7 +198,7 @@ fun SystemScreen(
     }
 
     // Prune checkpoints confirmation
-    var pruneConfirm by remember { mutableStateOf(false) }
+    var pruneConfirm by rememberSaveable { mutableStateOf(false) }
     if (pruneConfirm) {
         ConfirmDialog(
             title = stringResource(R.string.system_checkpoints_prune_confirm_title),
@@ -200,7 +214,7 @@ fun SystemScreen(
     }
 
     // Restore confirmation
-    var importConfirm by remember { mutableStateOf(false) }
+    var importConfirm by rememberSaveable { mutableStateOf(false) }
     if (importConfirm) {
         ConfirmDialog(
             title = stringResource(R.string.system_op_import_confirm_title),
@@ -334,7 +348,15 @@ fun SystemScreen(
                     checkpointsSection(state, spacing) { pruneConfirm = it }
 
                     // ── 9. Shell Hooks ──
-                    shellHooksSection(state, spacing, resolvedViewModel, onDeleteHook = { hookToDelete = it })
+                    shellHooksSection(
+                        state,
+                        spacing,
+                        resolvedViewModel,
+                        onDeleteHook = {
+                            hookToDeleteEvent = it.event
+                            hookToDeleteCommand = it.command
+                        },
+                    )
 
                     // ── 10. Action Log ──
                     if (state.activeAction != null) {

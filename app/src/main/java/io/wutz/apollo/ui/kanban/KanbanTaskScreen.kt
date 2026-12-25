@@ -128,7 +128,18 @@ fun KanbanTaskScreen(
     viewModel: KanbanTaskViewModel = viewModel { KanbanTaskViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
+    val matchingDetail =
+        state.detail?.takeIf { detail ->
+            detail.task.id == taskId &&
+                (state.loadedBoard == null || state.loadedBoard == boardSlug) &&
+                (state.loadedTaskId == null || state.loadedTaskId == taskId)
+        }
+    val matchingError =
+        state.errorMessage?.takeIf {
+            (state.requestedBoard == null || state.requestedBoard == boardSlug) &&
+                (state.requestedTaskId == null || state.requestedTaskId == taskId)
+        }
+    var selectedTabIndex by rememberSaveable(boardSlug, taskId) { mutableIntStateOf(0) }
     val tabs =
         listOf(
             stringResource(R.string.kanban_tab_overview),
@@ -137,8 +148,8 @@ fun KanbanTaskScreen(
             stringResource(R.string.kanban_tab_activity),
             stringResource(R.string.kanban_tab_files),
         )
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var runToTerminate by remember { mutableStateOf<Long?>(null) }
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var runToTerminate by rememberSaveable { mutableStateOf<Long?>(null) }
 
     // The ViewModel is Activity-scoped: stop its polling and events socket once this screen is gone.
     DisposableEffect(viewModel) {
@@ -156,7 +167,7 @@ fun KanbanTaskScreen(
         title = {
             Column {
                 Text(
-                    text = state.detail?.task?.title ?: stringResource(R.string.kanban_task_details),
+                    text = matchingDetail?.task?.title ?: stringResource(R.string.kanban_task_details),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -183,20 +194,16 @@ fun KanbanTaskScreen(
         onRefresh = { viewModel.loadTask(boardSlug, taskId) },
     ) { paddingValues ->
         when {
-            state.isLoading && state.detail == null -> {
-                SkeletonListState(modifier = Modifier.padding(paddingValues))
-            }
-
-            state.errorMessage != null && state.detail == null -> {
+            matchingDetail == null && matchingError != null -> {
                 ErrorState(
-                    message = state.errorMessage?.asString() ?: "",
+                    message = matchingError.asString(),
                     onRetry = { viewModel.loadTask(boardSlug, taskId) },
                     modifier = Modifier.padding(paddingValues),
                 )
             }
 
-            state.detail != null -> {
-                val detail = state.detail!!
+            matchingDetail != null -> {
+                val detail = matchingDetail
                 val task = detail.task
 
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -303,6 +310,10 @@ fun KanbanTaskScreen(
                     }
                 }
             }
+
+            else -> {
+                SkeletonListState(modifier = Modifier.padding(paddingValues))
+            }
         }
     }
 
@@ -364,7 +375,7 @@ fun KanbanTaskScreen(
             },
             confirmButton = {
                 if (selectedRun.endedAt == null && selectedRun.status == "running" &&
-                    state.detail?.task?.status == "running"
+                    matchingDetail?.task?.status == "running"
                 ) {
                     TextButton(onClick = { runToTerminate = selectedRun.id }, enabled = !state.isTerminatingRun) {
                         Text(stringResource(R.string.kanban_terminate_run))
@@ -934,8 +945,8 @@ private fun TaskDescriptionCard(
     body: String?,
     onSaveDescription: (String) -> Unit,
 ) {
-    var isEditingDescription by remember { mutableStateOf(false) }
-    var descriptionDraft by remember(body) { mutableStateOf(body ?: "") }
+    var isEditingDescription by rememberSaveable { mutableStateOf(false) }
+    var descriptionDraft by rememberSaveable(body) { mutableStateOf(body ?: "") }
     Card(
         shape = MaterialTheme.shapes.small,
         modifier =
@@ -1482,7 +1493,8 @@ private fun TaskFilesTab(
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    var attachmentToDelete by remember { mutableStateOf<KanbanAttachment?>(null) }
+    var attachmentToDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val attachmentToDelete = attachmentToDeleteId?.let { id -> attachments.firstOrNull { it.id == id } }
     var attachmentToDownload by remember { mutableStateOf<KanbanAttachment?>(null) }
     val downloadLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -1652,7 +1664,7 @@ private fun TaskFilesTab(
                                     contentDescription = stringResource(R.string.kanban_download_attachment),
                                 )
                             }
-                            IconButton(onClick = { attachmentToDelete = att }, enabled = !isDeleting) {
+                            IconButton(onClick = { attachmentToDeleteId = att.id }, enabled = !isDeleting) {
                                 Icon(
                                     Icons.Filled.Delete,
                                     contentDescription = stringResource(R.string.kanban_delete_attachment),
@@ -1671,10 +1683,10 @@ private fun TaskFilesTab(
             confirmText = stringResource(R.string.kanban_delete_attachment),
             isDestructive = true,
             onConfirm = {
-                attachmentToDelete = null
+                attachmentToDeleteId = null
                 viewModel.deleteAttachment(board, taskId, attachment.id)
             },
-            onDismiss = { attachmentToDelete = null },
+            onDismiss = { attachmentToDeleteId = null },
         )
     }
 }

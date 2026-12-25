@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -231,7 +232,7 @@ internal fun TestResultCard(testResult: UiText?) {
 @Composable
 internal fun LogoutButton(onLogout: () -> Unit) {
     // #62: signing out discards local drafts for every profile, even on other servers.
-    var showConfirmation by remember { mutableStateOf(false) }
+    var showConfirmation by rememberSaveable { mutableStateOf(false) }
     val label = stringResource(R.string.settings_logout)
     Button(
         onClick = { showConfirmation = true },

@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -138,8 +139,8 @@ internal fun PlatformCard(
     onRemove: () -> Unit,
     onStartOnboarding: () -> Unit,
 ) {
-    var showConfigureForm by remember { mutableStateOf(false) }
-    var showRemoveConfirm by remember { mutableStateOf(false) }
+    var showConfigureForm by rememberSaveable { mutableStateOf(false) }
+    var showRemoveConfirm by rememberSaveable { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val stateInfo = platformStateInfo(platform.state)

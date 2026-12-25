@@ -19,7 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +31,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.ProfileInfo
 import io.wutz.apollo.ui.common.BotAvatar
 import io.wutz.apollo.ui.common.Button
+import io.wutz.apollo.ui.common.StringSetSaver
 import io.wutz.apollo.ui.common.TextButton
 
 @Composable
@@ -39,8 +40,8 @@ fun CreateGroupChatDialog(
     onDismiss: () -> Unit,
     onCreateGroup: (groupName: String, selectedBotNames: List<String>) -> Unit,
 ) {
-    var groupName by remember { mutableStateOf("") }
-    var selectedBots by remember { mutableStateOf(setOf<String>()) }
+    var groupName by rememberSaveable { mutableStateOf("") }
+    var selectedBots by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(setOf<String>()) }
 
     val defaultPlaceholder =
         if (selectedBots.isNotEmpty()) {

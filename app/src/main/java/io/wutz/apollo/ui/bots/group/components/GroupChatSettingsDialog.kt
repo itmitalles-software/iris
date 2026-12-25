@@ -32,7 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,10 +59,10 @@ fun GroupChatSettingsDialog(
     onDismiss: () -> Unit,
     onSave: (Int, Int, String?) -> Unit,
 ) {
-    var maxMessages by remember(currentMaxMessages) { mutableStateOf(currentMaxMessages.toFloat()) }
-    var maxPasses by remember(currentMaxPasses) { mutableStateOf(currentMaxPasses.toFloat()) }
+    var maxMessages by rememberSaveable(currentMaxMessages) { mutableStateOf(currentMaxMessages.toFloat()) }
+    var maxPasses by rememberSaveable(currentMaxPasses) { mutableStateOf(currentMaxPasses.toFloat()) }
     val systemPromptTextFieldState = rememberTextFieldState(currentSystemPrompt.orEmpty())
-    var showHighLimitsConfirmation by remember { mutableStateOf(false) }
+    var showHighLimitsConfirmation by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(currentSystemPrompt) {
         val loaded = currentSystemPrompt.orEmpty()

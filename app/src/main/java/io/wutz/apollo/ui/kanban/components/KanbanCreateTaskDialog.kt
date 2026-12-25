@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +62,7 @@ import io.wutz.apollo.ui.common.expandToggleLabels
 import io.wutz.apollo.ui.common.expandToggleSemantics
 import io.wutz.apollo.ui.common.rememberSyncedTextFieldState
 import io.wutz.apollo.ui.kanban.KanbanModelOverride
+import io.wutz.apollo.ui.kanban.KanbanModelOverrideSaver
 import io.wutz.apollo.ui.kanban.KanbanStatusConstraints
 import kotlinx.coroutines.launch
 
@@ -84,15 +86,15 @@ fun KanbanCreateTaskDialog(
     pinnedModels: List<PinnedModel> = emptyList(),
     onEstimate: (suspend (title: String, body: String?) -> TaskEstimate?)? = null,
 ) {
-    var title by remember { mutableStateOf("") }
-    var desc by remember { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf("") }
+    var desc by rememberSaveable { mutableStateOf("") }
     val descTextFieldState = rememberSyncedTextFieldState(desc) { desc = it }
-    var selectedColumn by remember(defaultColumn) { mutableStateOf(defaultColumn) }
-    var selectedAssignee by remember(defaultAssignee) {
+    var selectedColumn by rememberSaveable(defaultColumn) { mutableStateOf(defaultColumn) }
+    var selectedAssignee by rememberSaveable(defaultAssignee) {
         mutableStateOf(defaultAssignee.orEmpty())
     }
-    var priority by remember { mutableIntStateOf(0) }
-    var goalMode by remember { mutableStateOf(false) }
+    var priority by rememberSaveable { mutableIntStateOf(0) }
+    var goalMode by rememberSaveable { mutableStateOf(false) }
 
     // Estimation state
     var estimate by remember { mutableStateOf<TaskEstimate?>(null) }
@@ -100,14 +102,16 @@ fun KanbanCreateTaskDialog(
     val coroutineScope = rememberCoroutineScope()
 
     // Advanced options
-    var showAdvanced by remember { mutableStateOf(false) }
-    var parentTaskId by remember { mutableStateOf<String?>(null) }
-    var modelOverride by remember { mutableStateOf(KanbanModelOverride.EMPTY) }
-    var workspaceKind by remember(boardDefaultWorkspaceKind) {
+    var showAdvanced by rememberSaveable { mutableStateOf(false) }
+    var parentTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var modelOverride by rememberSaveable(stateSaver = KanbanModelOverrideSaver) {
+        mutableStateOf(KanbanModelOverride.EMPTY)
+    }
+    var workspaceKind by rememberSaveable(boardDefaultWorkspaceKind) {
         mutableStateOf(boardDefaultWorkspaceKind ?: "scratch")
     }
-    var workspacePath by remember { mutableStateOf("") }
-    var skillsText by remember { mutableStateOf("") }
+    var workspacePath by rememberSaveable { mutableStateOf("") }
+    var skillsText by rememberSaveable { mutableStateOf("") }
 
     var assigneeExpanded by remember { mutableStateOf(false) }
     var columnExpanded by remember { mutableStateOf(false) }

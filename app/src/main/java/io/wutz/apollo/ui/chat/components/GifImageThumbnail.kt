@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import coil3.asDrawable
 import coil3.compose.AsyncImage
 import io.wutz.apollo.R
+import io.wutz.apollo.data.remote.buildScopedImageRequest
 import io.wutz.apollo.theme.onScrim
 import io.wutz.apollo.ui.chat.ChatImageDiagnostics
 import io.wutz.apollo.ui.common.TextButton
@@ -100,6 +101,7 @@ fun GifImageThumbnail(
     modifier: Modifier = Modifier,
     diagnosticId: String? = null,
     frameKey: String? = null,
+    cacheScope: String? = null,
 ) {
     // #1459: an attachment is not proof that its image loaded. Keep failures visible and retryable.
     var retry by remember(model) { mutableIntStateOf(0) }
@@ -147,9 +149,13 @@ fun GifImageThumbnail(
                 .clickable(enabled = state == ThumbnailState.SUCCESS, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        key(model, retry) {
+        val imageModel =
+            remember(context, model, cacheScope, retry) {
+                buildScopedImageRequest(context, model, cacheScope, bypassCacheRead = retry > 0)
+            }
+        key(model, cacheScope, retry) {
             AsyncImage(
-                model = model,
+                model = imageModel,
                 contentDescription = contentDescription.takeIf { state == ThumbnailState.SUCCESS },
                 onLoading = {
                     state = ThumbnailState.LOADING
