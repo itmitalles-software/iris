@@ -13,6 +13,7 @@ import io.wutz.apollo.applock.AppLock
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.data.ws.contract.DESKTOP_SESSION_SOURCE
 import io.wutz.apollo.data.ws.contract.PromptSubmitParams
 import io.wutz.apollo.data.ws.contract.RpcMethods
@@ -27,6 +28,8 @@ import java.util.concurrent.TimeUnit
 
 open class NotificationReplyReceiver : BroadcastReceiver() {
     companion object {
+        internal var wsClient: HermesWsConnection = HermesWsClient
+
         const val KEY_TEXT_REPLY = "key_text_reply"
         const val EXTRA_SESSION_ID = "extra_session_id"
         private const val REPLY_TIMEOUT_MS = 5_000L
@@ -361,7 +364,7 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
         timeoutMs: Long,
     ) {
         try {
-            HermesWsClient.call(
+            wsClient.call(
                 method = RpcMethods.PROMPT_SUBMIT,
                 params = PromptSubmitParams(sessionId = runtimeSessionId, text = replyText),
                 timeoutMs = timeoutMs,
@@ -417,7 +420,7 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
                 profile = profile,
             )
         val result =
-            HermesWsClient.call(
+            wsClient.call(
                 method = RpcMethods.SESSION_RESUME,
                 params = params,
                 timeoutMs = REPLY_TIMEOUT_MS,

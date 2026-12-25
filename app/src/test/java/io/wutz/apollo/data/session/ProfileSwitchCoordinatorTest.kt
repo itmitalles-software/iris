@@ -14,6 +14,7 @@ import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.testutil.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -43,6 +44,7 @@ class ProfileSwitchCoordinatorTest {
     val mainDispatcherRule = MainDispatcherRule()
     private val testDispatcher = mainDispatcherRule.dispatcher
     private lateinit var mockApi: HermesApiService
+    private lateinit var mockWs: HermesWsConnection
 
     @Before
     fun setUp() {
@@ -71,14 +73,16 @@ class ProfileSwitchCoordinatorTest {
         mockkObject(AuthManager)
         every { AuthManager.setActiveProfileId(any()) } returns Unit
 
-        mockkObject(HermesWsClient)
-        every { HermesWsClient.disconnect(any()) } returns Unit
-        every { HermesWsClient.connect() } returns Unit
+        mockWs = mockk(relaxed = true)
+        every { mockWs.disconnect(any()) } returns Unit
+        every { mockWs.connect() } returns Unit
+        ProfileSwitchCoordinator.wsClient = mockWs
     }
 
     @After
     fun tearDown() {
         ProfileSwitchCoordinator.ioDispatcher = Dispatchers.IO
+        ProfileSwitchCoordinator.wsClient = HermesWsClient
         unmockkAll()
     }
 
@@ -104,8 +108,8 @@ class ProfileSwitchCoordinatorTest {
             // foreign traffic.
             verify(ordering = Ordering.ORDERED) {
                 AuthManager.setActiveProfileId("meow")
-                HermesWsClient.disconnect(clearPendingMessages = true)
-                HermesWsClient.connect()
+                mockWs.disconnect(clearPendingMessages = true)
+                mockWs.connect()
             }
         }
 
@@ -139,8 +143,8 @@ class ProfileSwitchCoordinatorTest {
             assertTrue(result is NetworkResult.Failure)
             verify(exactly = 0) { AuthManager.setSelectedProfileId(any()) }
             verify(exactly = 0) { AuthManager.setActiveProfileId(any()) }
-            verify(exactly = 0) { HermesWsClient.disconnect(any()) }
-            verify(exactly = 0) { HermesWsClient.connect() }
+            verify(exactly = 0) { mockWs.disconnect(any()) }
+            verify(exactly = 0) { mockWs.connect() }
         }
 
     @Test
@@ -156,12 +160,12 @@ class ProfileSwitchCoordinatorTest {
             // switched REST/cookie configuration. Selection and cookie sync must
             // complete before Retrofit is rebuilt and the switch is broadcast.
             coVerify(ordering = Ordering.ORDERED) {
-                HermesWsClient.disconnect(clearPendingMessages = true)
+                mockWs.disconnect(clearPendingMessages = true)
                 AuthManager.setSelectedProfileId("prof-2")
                 AuthManager.syncCookieStoreForProfile("prof-2")
                 ApiClient.rebuild()
             }
-            coVerify(exactly = 1) { HermesWsClient.connect() }
+            coVerify(exactly = 1) { mockWs.connect() }
         }
 
     @Test
@@ -174,12 +178,12 @@ class ProfileSwitchCoordinatorTest {
             ProfileSwitchCoordinator.prepareConnectionProfile("prof-2")
 
             coVerify(ordering = Ordering.ORDERED) {
-                HermesWsClient.disconnect(clearPendingMessages = true)
+                mockWs.disconnect(clearPendingMessages = true)
                 AuthManager.setSelectedProfileId("prof-2")
                 AuthManager.syncCookieStoreForProfile("prof-2")
                 ApiClient.rebuild()
             }
-            verify(exactly = 0) { HermesWsClient.connect() }
+            verify(exactly = 0) { mockWs.connect() }
         }
 
     @Test
@@ -214,8 +218,8 @@ class ProfileSwitchCoordinatorTest {
             coVerify(exactly = 1) { mockApi.setActiveProfile(SetActiveProfileRequest("office")) }
             verify(ordering = Ordering.ORDERED) {
                 AuthManager.setActiveProfileId("office")
-                HermesWsClient.disconnect(clearPendingMessages = true)
-                HermesWsClient.connect()
+                mockWs.disconnect(clearPendingMessages = true)
+                mockWs.connect()
             }
         }
 
@@ -228,7 +232,7 @@ class ProfileSwitchCoordinatorTest {
             ProfileSwitchCoordinator.followProfileChange("work")
 
             verify(exactly = 1) { AuthManager.setActiveProfileId("default") }
-            verify(exactly = 1) { HermesWsClient.connect() }
+            verify(exactly = 1) { mockWs.connect() }
         }
 
     @Test
@@ -243,6 +247,6 @@ class ProfileSwitchCoordinatorTest {
 
             coVerify(exactly = 0) { mockApi.setActiveProfile(any()) }
             verify(exactly = 0) { AuthManager.setActiveProfileId(any()) }
-            verify(exactly = 0) { HermesWsClient.disconnect(any()) }
+            verify(exactly = 0) { mockWs.disconnect(any()) }
         }
 }
