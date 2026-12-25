@@ -14,8 +14,11 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
+import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.ChatMessageDao
 import io.wutz.apollo.data.local.HermesDatabase
+import io.wutz.apollo.data.remote.ApiClient
+import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.remote.WsTicketResult
 import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.ws.HermesWsClient
@@ -101,6 +104,17 @@ class NotificationReplyDropAuditTest {
         every { RemoteInput.getResultsFromIntent(mockIntent) } returns inputBundle
         every { mockIntent.getStringExtra(NotificationReplyReceiver.EXTRA_SESSION_ID) } returns "session-1"
 
+        mockkObject(AuthManager)
+        every { AuthManager.currentDataScope() } returns null
+        every { AuthManager.activeProfileId } returns kotlinx.coroutines.flow.MutableStateFlow(null)
+        every { AuthManager.isKeepConnectedInBackground() } returns false
+        every { AuthManager.isNotifySessionCompletions() } returns false
+        mockkObject(ApiClient)
+        val mockApi = mockk<HermesApiService>(relaxed = true)
+        every { ApiClient.hermesApi } returns mockApi
+        coEvery { mockApi.getSessionMessages(any(), any(), any(), any(), any()) } returns
+            retrofit2.Response.error(404, okhttp3.ResponseBody.Companion.create(null, ""))
+
         mockDao = mockk(relaxed = true)
         coEvery { mockDao.sessionExists("session-1") } returns true
         val db = mockk<HermesDatabase>(relaxed = true)
@@ -131,8 +145,6 @@ class NotificationReplyDropAuditTest {
                 override fun isDeviceLocked(context: Context): Boolean = false
 
                 override fun isAppLockEnforced(): Boolean = false
-
-                override val persistenceTimeoutMs: Long = 200L
 
                 override fun buildReplyNotification(context: Context): Notification = fakeNotification
 
@@ -177,10 +189,14 @@ class NotificationReplyDropAuditTest {
                     true
                 }
             }
-        ws.client.transport.intentionalCloseForTest.set(false)
+        ws.client.transport.intentionalCloseForTest
+            .set(false)
         ws.client.transport.webSocketForTest = fakeSocket
-        ws.client.transport.connectedForTest.set(true)
-        val generation = ws.client.transport.connectionGenerationForTest.get()
+        ws.client.transport.connectedForTest
+            .set(true)
+        val generation =
+            ws.client.transport.connectionGenerationForTest
+                .get()
         val listener = ws.client.transport.createListenerForTest(generation)
 
         receiver.onReceive(mockContext, mockIntent)
@@ -191,7 +207,11 @@ class NotificationReplyDropAuditTest {
 
         assertTrue("receiver should finish", finished.tryAcquire(5, TimeUnit.SECONDS))
         assertEquals(1, sentFrames.count { it.contains(WsMethods.PROMPT_SUBMIT) })
-        assertTrue("dropped sent frame must not remain queued", ws.client.transport.messageQueueForTest.isEmpty())
+        assertTrue(
+            "dropped sent frame must not remain queued",
+            ws.client.transport.messageQueueForTest
+                .isEmpty(),
+        )
         assertEquals(listOf("Hello once" to "session-1"), uncertainReplies)
         assertTrue("must not offer retry after unknown delivery", failedReplies.isEmpty())
 
@@ -204,7 +224,9 @@ class NotificationReplyDropAuditTest {
                     true
                 }
             }
-        val nextGen = ws.client.transport.connectionGenerationForTest.incrementAndGet()
+        val nextGen =
+            ws.client.transport.connectionGenerationForTest
+                .incrementAndGet()
         val nextListener = ws.client.transport.createListenerForTest(nextGen)
         val okResponse =
             Response
@@ -224,10 +246,13 @@ class NotificationReplyDropAuditTest {
             mockk<WebSocket>(relaxed = true) {
                 every { send(any<String>()) } returns false
             }
-        ws.client.transport.intentionalCloseForTest.set(false)
+        ws.client.transport.intentionalCloseForTest
+            .set(false)
         ws.client.transport.webSocketForTest = rejectingSocket
-        ws.client.transport.connectedForTest.set(true)
-        ws.client.transport.acceptQueuedMessagesForTest.set(true)
+        ws.client.transport.connectedForTest
+            .set(true)
+        ws.client.transport.acceptQueuedMessagesForTest
+            .set(true)
 
         val deferred =
             ws.client.request(
@@ -244,7 +269,8 @@ class NotificationReplyDropAuditTest {
         assertTrue("never-sent timed-out frame must have deliveryUnknown = false", error?.deliveryUnknown == false)
         assertTrue(
             "timed-out queued frame must be removed from queue before reconnect",
-            ws.client.transport.messageQueueForTest.isEmpty(),
+            ws.client.transport.messageQueueForTest
+                .isEmpty(),
         )
 
         val reconnectedFrames = CopyOnWriteArrayList<String>()
@@ -255,7 +281,9 @@ class NotificationReplyDropAuditTest {
                     true
                 }
             }
-        val nextGen = ws.client.transport.connectionGenerationForTest.incrementAndGet()
+        val nextGen =
+            ws.client.transport.connectionGenerationForTest
+                .incrementAndGet()
         val nextListener = ws.client.transport.createListenerForTest(nextGen)
         val okResponse =
             Response

@@ -1188,7 +1188,9 @@ class ChatViewModel(
         if (!isAppInForeground()) {
             deferredForegroundRefresh = true
             val currentId = _uiState.value.currentSessionId
-            if (wsClient.pendingReply && currentId != null && (sessionHasServerPresence || mayHaveReachedGateway(currentId))) {
+            if (wsClient.pendingReply && currentId != null &&
+                (sessionHasServerPresence || mayHaveReachedGateway(currentId))
+            ) {
                 resumeSession(currentId, sessionGeneration)
             }
             return

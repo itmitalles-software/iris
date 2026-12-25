@@ -26,6 +26,8 @@ class ChatViewModelBackgroundRefreshTest {
             every { HermesWsClient.isAppInForeground } answers { foreground }
             val (vm, sessionId) = harness.createViewModelWithSession(this)
             harness.sentRequestMethods.clear()
+            // ViewModel init calls connect() once before the app moves to the background.
+            verify(exactly = 1) { HermesWsClient.connect() }
 
             foreground = false
             harness.mockEventsFlow.emit(WsEvent.SessionUpdated(null))
@@ -41,7 +43,7 @@ class ChatViewModelBackgroundRefreshTest {
             assertFalse(harness.sentRequestMethods.any { it.first == WsMethods.SESSION_LIST })
             assertFalse(harness.sentRequestMethods.any { it.first == WsMethods.SESSION_CONTEXT_BREAKDOWN })
             assertFalse(harness.sentRequestMethods.any { it.first == WsMethods.SESSION_USAGE })
-            verify(exactly = 0) { HermesWsClient.connect() }
+            verify(exactly = 1) { HermesWsClient.connect() }
 
             foreground = true
             vm.onForegroundResume()
