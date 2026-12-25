@@ -18,6 +18,7 @@ import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.ActiveSessionsResponse
 import io.wutz.apollo.data.remote.NetworkMonitor
 import io.wutz.apollo.data.session.ActiveSessionHolder
+import io.wutz.apollo.data.ws.DroppedPendingTurn
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.contract.RpcMethods
@@ -207,6 +208,48 @@ internal fun messageCompleteNotificationPlan(
         correlationText = event.text,
         allowInlineReply = true,
     )
+}
+
+/**
+ * Attempts to notify about replies whose `message.complete` event was lost
+ * during a long disconnect gap by confirming a persisted REST reply strictly
+ * above the turn's armed boundary. Fails closed when recovery returns null or
+ * throws, or when the app has returned to the foreground.
+ */
+internal suspend fun recoverDroppedTurnNotifications(
+    dropped: List<DroppedPendingTurn>,
+    isAppInForeground: () -> Boolean,
+    recover: suspend (String) -> RecoveredTurnReply?,
+    isAlreadyPosted: (sessionId: String, serverMessageId: Int) -> Boolean,
+    newMessageText: String,
+    postReply: (sessionId: String, preview: String, completionId: String, serverMessageId: Int) -> Unit,
+) {
+    if (isAppInForeground() || dropped.isEmpty()) return
+    for (turn in dropped) {
+        if (isAppInForeground()) return
+        val storedSessionId = turn.storedSessionId?.takeIf { it.isNotBlank() } ?: continue
+        val recovered =
+            try {
+                recover(storedSessionId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: continue
+        if (isAppInForeground()) return
+        if (isAlreadyPosted(storedSessionId, recovered.serverMessageId)) continue
+        val preview =
+            recovered.text
+                .take(100)
+                .replace("\n", " ")
+                .ifBlank { newMessageText }
+        postReply(
+            storedSessionId,
+            preview,
+            "rest-recovery:$storedSessionId:${recovered.serverMessageId}",
+            recovered.serverMessageId,
+        )
+    }
 }
 
 /**
@@ -962,8 +1005,46 @@ class ChatNotificationService : Service() {
                     NetworkMonitor.networkChanges.collect { reconcileAfterAnnouncements() }
                 }
                 launch {
-                    // No completion will arrive for these turns, so nothing else retires the service.
-                    HermesWsClient.pendingTurnsDropped.collect { reconcileAfterAnnouncements() }
+                    // No completion arrived for these turns. Try to confirm a persisted reply via
+                    // the armed REST boundary before retiring the service; fail closed when unconfirmable (#193).
+                    HermesWsClient.pendingTurnsDropped.collect { dropped ->
+                        if (!isAppInForeground.get() && dropped.isNotEmpty()) {
+                            announcements.begin()
+                            try {
+                                val scopeId = correlationScopeId()
+                                recoverDroppedTurnNotifications(
+                                    dropped = dropped,
+                                    isAppInForeground = { isAppInForeground.get() },
+                                    recover = { sessionId ->
+                                        recoverDroppedTurnReply(
+                                            scopeId = scopeId,
+                                            sessionId = sessionId,
+                                            resolver = turnRowResolver,
+                                        )
+                                    },
+                                    isAlreadyPosted = { sessionId, serverMessageId ->
+                                        ReplyNotificationTracker
+                                            .getActiveTarget(this@ChatNotificationService, sessionId)
+                                            ?.serverMessageId == serverMessageId
+                                    },
+                                    newMessageText = getString(R.string.notif_new_message),
+                                    postReply = { sessionId, preview, completionId, serverMessageId ->
+                                        showReplyNotification(
+                                            text = preview,
+                                            sessionId = sessionId,
+                                            isReplyMessage = true,
+                                            completionId = completionId,
+                                            serverMessageId = serverMessageId,
+                                            allowInlineReply = true,
+                                        )
+                                    },
+                                )
+                            } finally {
+                                announcements.end()
+                            }
+                        }
+                        reconcileAfterAnnouncements()
+                    }
                 }
                 launch {
                     HermesWsClient.connectionStatus.collect { reconcileAfterAnnouncements() }

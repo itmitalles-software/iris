@@ -145,7 +145,7 @@ open class HermesWsConnection internal constructor(
     val pendingReply: Boolean get() = transport.pendingReply
 
     /** See [WsTransport.pendingTurnsDropped]. */
-    val pendingTurnsDropped: SharedFlow<Unit> = transport.pendingTurnsDropped
+    internal val pendingTurnsDropped: SharedFlow<List<DroppedPendingTurn>> = transport.pendingTurnsDropped
 
     var lastPongTimestamp: Long by connectionHealth::lastPongTimestamp
         private set

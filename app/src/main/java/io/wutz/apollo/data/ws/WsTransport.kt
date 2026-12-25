@@ -48,6 +48,12 @@ internal data class WsCredentialResult(
     val retryable: Boolean,
 )
 
+/** A pending turn dropped because it ended without delivering `message.complete`. */
+internal data class DroppedPendingTurn(
+    val runtimeSessionId: String,
+    val storedSessionId: String?,
+)
+
 /**
  * Socket lifecycle, authentication, outbound queueing, and network transport management.
  *
@@ -129,10 +135,10 @@ internal class WsTransport(
     /** True while any session still owes a reply. */
     val pendingReply: Boolean get() = pendingTurns.isNotEmpty()
 
-    private val _pendingTurnsDropped = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val _pendingTurnsDropped = MutableSharedFlow<List<DroppedPendingTurn>>(extraBufferCapacity = 8)
 
-    /** Fires when a pending turn turned out to be over although its completion never arrived. */
-    val pendingTurnsDropped: SharedFlow<Unit> = _pendingTurnsDropped.asSharedFlow()
+    /** Fires when pending turns turned out to be over although their completion never arrived. */
+    val pendingTurnsDropped: SharedFlow<List<DroppedPendingTurn>> = _pendingTurnsDropped.asSharedFlow()
 
     val isConnected: Boolean get() = connected.get()
 
@@ -628,15 +634,34 @@ internal class WsTransport(
                 return
             }
         val busy = sessions.filter { it.status?.trim()?.lowercase() in BUSY_SESSION_STATES }.map { it.id?.trim() }
+        val storedByRuntime =
+            sessions
+                .mapNotNull { session ->
+                    val id = session.id?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    val stored = session.sessionKey?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    id to stored
+                }.toMap()
+        val dropped: List<DroppedPendingTurn>
         synchronized(outboundLock) {
             val ended =
                 candidates.filter { (key, turn) ->
                     key !in busy && !pendingPromptSubmits.containsValue(key) && pendingTurns.remove(key, turn)
                 }
             if (ended.isEmpty()) return
+            dropped =
+                ended.keys.map { key ->
+                    val nonBlankKey = key.takeIf { it.isNotBlank() }
+                    DroppedPendingTurn(
+                        runtimeSessionId = key,
+                        storedSessionId =
+                            storedByRuntime[key]
+                                ?: nonBlankKey?.let(ActiveSessionHolder::knownStoredSessionId)
+                                ?: ActiveSessionHolder.resolveStoredSessionId(nonBlankKey),
+                    )
+                }
             disconnectIfIdleInBackground()
         }
-        _pendingTurnsDropped.tryEmit(Unit)
+        _pendingTurnsDropped.tryEmit(dropped)
     }
 
     private fun isRetryableMessage(json: String): Boolean {

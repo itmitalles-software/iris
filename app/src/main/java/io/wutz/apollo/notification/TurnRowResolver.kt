@@ -5,6 +5,11 @@ import io.wutz.apollo.ui.chat.HostMediaExtractor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
+internal data class RecoveredTurnReply(
+    val serverMessageId: Int,
+    val text: String,
+)
+
 /**
  * Resolves the one persisted REST assistant row produced by a completed
  * mobile-originated turn.
@@ -49,6 +54,43 @@ internal class TurnRowResolver(
             // row cannot be told apart from the other. Leave the notification
             // active rather than bind it to a coin flip.
             if (candidates.size > 1) return null
+        }
+        return null
+    }
+
+    /**
+     * Recovers a substantive assistant reply persisted strictly above [boundary]
+     * when the live `message.complete` event was missed during a disconnect gap.
+     * Fails closed (`null`) if more than one real user turn appears above the
+     * boundary, or if no substantive assistant reply follows the user turn.
+     */
+    suspend fun recoverReply(
+        sessionId: String,
+        boundary: TurnBoundary,
+    ): RecoveredTurnReply? {
+        if (sessionId.isBlank()) return null
+
+        for ((attempt, delayMs) in retryDelaysMs.withIndex()) {
+            if (attempt > 0) delay(delayMs)
+            val rows = fetchRows(sessionId) ?: continue
+            val aboveBoundary = rows.filter { (it.id ?: Int.MIN_VALUE) > boundary.beforeMessageId }
+            if (aboveBoundary.isEmpty()) continue
+            val realUserRows =
+                aboveBoundary.filter {
+                    it.role.equals("user", ignoreCase = true) && it.display_kind == null
+                }
+            if (realUserRows.size > 1) return null
+            val maxUserRowId = realUserRows.mapNotNull { it.id }.maxOrNull() ?: Int.MIN_VALUE
+            val assistants =
+                aboveBoundary.mapNotNull { row ->
+                    val id = row.id ?: return@mapNotNull null
+                    if (id <= maxUserRowId) return@mapNotNull null
+                    if (!row.role.equals("assistant", ignoreCase = true)) return@mapNotNull null
+                    val text = (row.displayContentText ?: row.contentText).trim()
+                    if (assistantTextKey(text).isEmpty) return@mapNotNull null
+                    RecoveredTurnReply(serverMessageId = id, text = text)
+                }
+            if (assistants.isNotEmpty()) return assistants.maxBy { it.serverMessageId }
         }
         return null
     }
