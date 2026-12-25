@@ -18,14 +18,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
@@ -66,6 +64,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -83,6 +82,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
@@ -274,19 +274,16 @@ fun ComposerToolbar(
             modelScrollState.scrollTo(0)
         }
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            Row(
+            ModelPillLayout(
                 modifier =
                     Modifier
-                        .width(IntrinsicSize.Max)
                         .height(ControlSize)
                         .clip(MaterialTheme.shapes.small)
                         .background(palette.control),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier =
                         Modifier
-                            .weight(1f)
                             .fillMaxHeight()
                             .clipToBounds()
                             .horizontalScroll(modelScrollState)
@@ -376,6 +373,8 @@ fun ComposerToolbar(
                             color = levelColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            // A shortened label leaves the chevron its place.
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         // Chevron marks the level half of the pill as a menu trigger
                         Icon(
@@ -741,6 +740,47 @@ private val TouchTargetSize = 48.dp
 
 /** Transparent margin between a 48dp touch box and its drawn 36dp control. */
 private val TouchInset = (TouchTargetSize - ControlSize) / 2
+
+/**
+ * The model half (first child) and the reasoning half (second child) side by side, as wide as their content. When
+ * space runs out, see [modelPillWidths].
+ */
+@Composable
+private fun ModelPillLayout(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Layout(content = content, modifier = modifier) { (model, reasoning), constraints ->
+        val height = constraints.maxHeight
+        val (modelWidth, reasoningWidth) =
+            modelPillWidths(
+                available = constraints.maxWidth,
+                model = model.maxIntrinsicWidth(height),
+                reasoning = reasoning.maxIntrinsicWidth(height),
+                minModel = TouchTargetSize.roundToPx(),
+            )
+        val modelPlaceable = model.measure(Constraints.fixed(modelWidth, height))
+        val reasoningPlaceable = reasoning.measure(Constraints.fixed(reasoningWidth, height))
+        layout(modelWidth + reasoningWidth, height) {
+            modelPlaceable.placeRelative(0, 0)
+            reasoningPlaceable.placeRelative(modelWidth, 0)
+        }
+    }
+}
+
+/**
+ * Widths of the model and reasoning halves. The scrollable model name gives way first, but keeps [minModel] (or its
+ * own width, if that is smaller) so it can still be seen and tapped; then the reasoning label is shortened.
+ */
+internal fun modelPillWidths(
+    available: Int,
+    model: Int,
+    reasoning: Int,
+    minModel: Int,
+): Pair<Int, Int> {
+    val reasoningWidth = minOf(reasoning, available - minOf(model, minModel)).coerceAtLeast(0)
+    return minOf(model, available - reasoningWidth) to reasoningWidth
+}
 
 /**
  * A flat composer control: a 48dp touch box around a drawn [ControlSize] circle. The ripple

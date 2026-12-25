@@ -264,6 +264,9 @@ class SessionsViewModel(
     private var liveStatusRefreshPending = false
     private var generation: Long = 0
     private var rawPaginationOffset: Int = 0
+
+    /** The list length the server reported for the loaded rows. */
+    private var serverTotal: Int = 0
     private var profilesJob: Job? = null
     private var profilesLoaded = false
     private val sessionsPageCache = SwrCache<String, SessionListResponse>()
@@ -291,15 +294,7 @@ class SessionsViewModel(
                 val requestGeneration = generation
                 val capturedSection = _uiState.value.section
                 val requestScope = currentDataScopeOrNull()
-                when (
-                    val result =
-                        requestSessions(
-                            section = capturedSection,
-                            archived = _uiState.value.archivedQuery,
-                            offset = 0,
-                            all = _uiState.value.listsAllProfiles,
-                        )
-                ) {
+                when (val result = requestLoadedPages(capturedSection)) {
                     is NetworkResult.Success -> {
                         NetworkResult.Success(
                             Triple(requestGeneration, Pair(requestScope, capturedSection), result.data),
@@ -311,36 +306,71 @@ class SessionsViewModel(
                     }
                 }
             },
-            onSuccess = { (requestGeneration, scopeAndSection, data) ->
+            onSuccess = { (requestGeneration, scopeAndSection, pages) ->
                 val (requestScope, capturedSection) = scopeAndSection
                 val currentScope = currentDataScopeOrNull()
                 if (requestGeneration == generation && currentScope == requestScope) {
-                    if (handleStorageHealth(data)) return@refreshOnChange
+                    // A page still loading was requested for the old rows; it is requested again below.
+                    val wasLoadingMore = _uiState.value.isLoadingMore
+                    pageJob?.cancel()
+                    _uiState.update { it.copy(isLoadingMore = false) }
+                    if (pages.any(::handleStorageHealth)) return@refreshOnChange
+                    val data = pages.first()
                     val localKey = listKey(capturedSection)
                     val inMemoryKey = requestScope?.inMemoryKey(localKey)
                     val persistentKey = requestScope?.persistentKey(localKey)
                     if (inMemoryKey != null) sessionsPageCache.put(inMemoryKey, data)
                     if (persistentKey != null) SessionListCacheStore.put(persistentKey, data)
-                    rawPaginationOffset = data.nextOffset(0)
-                    _uiState.update {
-                        val newSessions = data.sessions.orEmpty()
-                        val paging =
-                            SessionsPaging.resolveInitialPaging(
-                                receivedCount = minOf(data.sessions.size, PAGE_SIZE),
-                                pageSize = PAGE_SIZE,
-                                backendTotal = data.total,
-                                accumulatedCount = newSessions.size,
-                            )
-                        it.copy(
-                            sessions = newSessions,
-                            total = paging.total,
-                            hasMore = paging.hasMore,
-                        )
-                    }
+                    showRefreshedPages(pages)
                     stitchMissingParents(requestGeneration)
+                    if (wasLoadingMore) loadMore()
                 }
             },
         )
+    }
+
+    /**
+     * Page one for a silent refresh. When the server's list got shorter, a row below page one may be the missing one,
+     * so the other loaded pages are read again as well.
+     */
+    private suspend fun requestLoadedPages(section: HistorySection): NetworkResult<List<SessionListResponse>> {
+        val archived = _uiState.value.archivedQuery
+        val all = _uiState.value.listsAllProfiles
+        val pages = mutableListOf<SessionListResponse>()
+        var offset = 0
+        do {
+            when (val result = requestSessions(section, archived, offset, all)) {
+                is NetworkResult.Success -> pages += result.data
+                is NetworkResult.Failure -> return result
+            }
+            val requested = offset
+            offset = pages.last().nextOffset(requested)
+            // A server that does not report its offset must not keep this loop going.
+        } while (offset > requested && pages.first().total < serverTotal && offset < rawPaginationOffset)
+        return NetworkResult.Success(pages)
+    }
+
+    private fun showRefreshedPages(pages: List<SessionListResponse>) {
+        val first = pages.first()
+        val shrank = first.total < serverTotal
+        val pagesEnd = pages.fold(0) { offset, page -> page.nextOffset(offset) }
+        val sessions =
+            if (shrank) {
+                pages.flatMap { it.sessions }.distinctBy { it.id }
+            } else {
+                SessionsPaging.mergeFirstPage(_uiState.value.sessions, first.sessions, PAGE_SIZE)
+            }
+        val keptLoadedRows = sessions.size > first.sessions.size
+        rawPaginationOffset = if (shrank || !keptLoadedRows) pagesEnd else maxOf(rawPaginationOffset, pagesEnd)
+        serverTotal = first.total
+        val paging =
+            SessionsPaging.resolveInitialPaging(
+                receivedCount = minOf(pages.last().sessions.size, PAGE_SIZE),
+                pageSize = PAGE_SIZE,
+                backendTotal = first.total,
+                accumulatedCount = sessions.size,
+            )
+        _uiState.update { it.copy(sessions = sessions, total = paging.total, hasMore = paging.hasMore) }
     }
 
     private fun onDataScopeChanged(newScope: DataScope? = AuthManager.currentDataScope()) {
@@ -602,6 +632,7 @@ class SessionsViewModel(
                     if (inMemoryKey != null) sessionsPageCache.put(inMemoryKey, data)
                     if (persistentKey != null) SessionListCacheStore.put(persistentKey, data)
                     rawPaginationOffset = data.nextOffset(0)
+                    serverTotal = data.total
                     val sessionsList = data.sessions.orEmpty()
                     // Launcher and share-sheet shortcuts follow the first page of active conversations.
                     // The shortcuts open through the active profile, so only its own list may feed them.
@@ -679,6 +710,8 @@ class SessionsViewModel(
                         val data = result.data
                         if (handleStorageHealth(data)) return@launch
                         rawPaginationOffset = data.nextOffset(offset)
+                        // Only a refresh may notice a shorter list, because it then reads the loaded pages again.
+                        serverTotal = maxOf(serverTotal, data.total)
                         _uiState.update {
                             val newSessions =
                                 (it.sessions + data.sessions)

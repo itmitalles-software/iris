@@ -1671,6 +1671,7 @@
     <string name="timeline_marker_personality_switch">Persönlichkeit gewechselt</string>
     <string name="timeline_marker_auto_continue">Zug automatisch fortgesetzt</string>
     <string name="timeline_marker_delegation_complete">Delegierte Aufgabe abgeschlossen</string>
+    <string name="timeline_marker_process_complete">Hintergrundprozess beendet</string>
     <string name="timeline_marker_skill_invocation">Skill aufgerufen</string>
     <string name="timeline_marker_internal_notification">Systembenachrichtigung</string>
     <string name="timeline_marker_max_iterations">Tool-Aufruf-Limit erreicht</string>

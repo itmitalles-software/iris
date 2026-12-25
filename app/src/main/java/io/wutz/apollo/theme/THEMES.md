@@ -21,6 +21,7 @@ app/src/main/java/io/wutz/apollo/theme/
 ├── IrisType.kt                  # Cinzel display styles + wordmark (Iris preset only)
 ├── IrisAccents.kt                 # Iris accent mode, colorful hues, AccentScope, menu highlight
 ├── AccentPalette.kt               # hue -> contrast-checked accent families (OKLCH)
+├── OnScrim.kt                     # content color on `scrim` (image viewer, media badges)
 ├── Spacing.kt / Motion.kt         # spacing + motion tokens
 ├── SystemBars.kt                  # system bar icons/scrims follow the in-app light/dark choice
 └── presets/                       # one file per ThemePreset — same skeleton everywhere

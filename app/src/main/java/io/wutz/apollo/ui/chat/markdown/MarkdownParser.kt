@@ -29,14 +29,19 @@ fun splitInlineMath(text: String): List<InlineMathSegment> {
                 continue
             }
         }
-        if (text[i] != '$' || text.isEscaped(i) || text.getOrNull(i + 1) == '$') {
+        if (text[i] != '$' || text.isEscaped(i) || text.getOrNull(i + 1) == '$' || !text.opensInlineMath(i)) {
             i++
             continue
         }
 
         var end = i + 1
         while (end < text.length && (text[end] != '$' || text.isEscaped(end))) end++
-        if (end >= text.length || end == i + 1 || text[end - 1].isWhitespace()) {
+        // A closing dollar followed by a digit starts the next price ("$3/$15").
+        if (end >= text.length ||
+            text[end - 1].isWhitespace() ||
+            text.getOrNull(end + 1)?.isDigit() == true ||
+            PRICE_AND_WORDS_RE.containsMatchIn(text.substring(i + 1, end))
+        ) {
             i++
             continue
         }
@@ -49,6 +54,19 @@ fun splitInlineMath(text: String): List<InlineMathSegment> {
 
     if (plainStart < text.length) segments.add(InlineMathSegment.Text(text.substring(plainStart)))
     return segments.ifEmpty { listOf(InlineMathSegment.Text(text)) }
+}
+
+/** An amount followed by words of a sentence ("$10 and large 5$"); words in a formula belong to a command. */
+private val PRICE_AND_WORDS_RE = Regex("""^\d[^\\{]*?\s\p{L}{3,}(?:\s|$)""")
+
+/**
+ * A dollar opens math only right before its content. After a digit ("5$/10$") it is a price, unless a letter or a
+ * command follows ("2$\pi$").
+ */
+private fun String.opensInlineMath(index: Int): Boolean {
+    val next = getOrNull(index + 1) ?: return false
+    if (next.isWhitespace()) return false
+    return getOrNull(index - 1)?.isDigit() != true || next.isLetter() || next == '\\'
 }
 
 private fun String.isEscaped(index: Int): Boolean {

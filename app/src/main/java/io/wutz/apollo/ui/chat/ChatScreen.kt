@@ -347,6 +347,7 @@ fun ChatScreen(
     // Continuous bottom-follow tracking from LazyListState (issue #682).
     LaunchedEffect(Unit) {
         scrollController.observeUserScrollPosition()
+        scrollController.observeViewportHeight()
     }
 
     // Drive follow + unseen tracking from a stable tail-content key covering

@@ -245,7 +245,8 @@ fun AuthLoginScreen(
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { submit() }),
-                enabled = state.authMode == null && !state.probing && !state.isLoading,
+                // Still editable after a successful check: an edit drops the sign-in form and asks for a new check.
+                enabled = !state.probing && !state.isLoading,
             )
 
             CustomHeadersButton(

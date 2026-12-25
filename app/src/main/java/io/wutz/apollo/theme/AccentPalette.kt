@@ -296,7 +296,7 @@ private fun Color.grey(): Color {
     return Color(level, level, level)
 }
 
-private fun Color.contrastWith(other: Color): Float {
+internal fun Color.contrastWith(other: Color): Float {
     val a = luminance()
     val b = other.luminance()
     return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)

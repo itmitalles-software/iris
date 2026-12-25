@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import coil3.asDrawable
 import coil3.compose.AsyncImage
 import io.wutz.apollo.R
+import io.wutz.apollo.theme.onScrim
 import io.wutz.apollo.ui.chat.ChatImageDiagnostics
 import io.wutz.apollo.ui.common.TextButton
 import kotlinx.coroutines.Dispatchers
@@ -233,11 +234,11 @@ fun GifImageThumbnail(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = stringResource(if (isPlaying) R.string.gif_pause else R.string.gif_play),
                         modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = MaterialTheme.colorScheme.onScrim,
                     )
                     Text(
                         text = " GIF",
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.colorScheme.onScrim,
                         fontSize = 10.sp,
                         style = MaterialTheme.typography.labelSmall,
                     )
@@ -260,7 +261,7 @@ fun GifImageThumbnail(
                         imageVector = Icons.Filled.PlayArrow,
                         contentDescription = stringResource(R.string.gif_play),
                         modifier = Modifier.size(32.dp),
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = MaterialTheme.colorScheme.onScrim,
                     )
                 }
             }
