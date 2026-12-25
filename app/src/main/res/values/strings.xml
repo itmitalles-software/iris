@@ -212,6 +212,10 @@
     <string name="notif_channel_chat_desc">Alerts for new replies from Hermes</string>
     <string name="notif_session_complete">Session finished: %1$s</string>
     <string name="notif_session_failed">Session failed: %1$s</string>
+    <plurals name="notif_group_summary">
+        <item quantity="one">%d new notification</item>
+        <item quantity="other">%d new notifications</item>
+    </plurals>
     <string name="action_reply">Reply</string>
 
     <!-- Chat Screen & Bubble -->

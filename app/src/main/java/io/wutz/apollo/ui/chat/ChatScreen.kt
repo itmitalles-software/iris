@@ -245,6 +245,7 @@ fun ChatScreen(
 
                     Lifecycle.Event.ON_RESUME -> {
                         viewModel.refreshSettings()
+                        viewModel.onForegroundResume()
                         connectorsViewModel.onResume()
                         val legacyBrowserReturned = connectorsViewModel.browserReturned()
                         val operationId = viewModel.connectionBrowserReturned()

@@ -175,6 +175,9 @@ class ChatViewModelHarness : TestRule {
         every { AuthManager.clearLastOpenedSessionId() } returns Unit
         every { HermesWsClient.events } returns mockEventsFlow
         every { HermesWsClient.connectionStatus } returns mockConnectionStatus
+        every { HermesWsClient.isAppInForeground } returns true
+        every { HermesWsClient.isConnected } answers { mockConnectionStatus.value == ConnectionStatus.CONNECTED }
+        every { HermesWsClient.pendingReply } returns false
         every { HermesWsClient.connect() } answers {
             mockConnectionStatus.value = ConnectionStatus.CONNECTING
         }

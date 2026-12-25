@@ -205,6 +205,8 @@ open class HermesWsConnection internal constructor(
 
     val isConnected: Boolean get() = transport.isConnected
 
+    val isAppInForeground: Boolean get() = transport.isAppInForeground
+
     fun setAppForeground(foreground: Boolean) = transport.setAppForeground(foreground)
 
     fun acquireExternalActivityConnectionLease() = transport.acquireExternalActivityConnectionLease()
