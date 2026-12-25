@@ -4,9 +4,10 @@ import android.util.Log
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.SessionCompressResponse
 import io.wutz.apollo.data.remote.OkHttpProvider
-import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SessionCompressParams
+import io.wutz.apollo.data.ws.contract.TimeoutHermesRpcCaller
+import io.wutz.apollo.data.ws.contract.TypedRpcCaller
 import io.wutz.apollo.data.ws.toAny
 import io.wutz.apollo.data.ws.toJsonElement
 import io.wutz.apollo.notification.ReplyNotificationTarget
@@ -54,8 +55,9 @@ internal class ChatCompressionDelegate(
     private val loadSessions: () -> Unit,
     private val handleSessionInfo: (Map<String, Any?>?) -> Unit,
     private val onServerPresenceConfirmed: () -> Unit,
+    private val rpc: TypedRpcCaller = TimeoutHermesRpcCaller(COMPRESS_TIMEOUT_MS),
     private val compressRpc: suspend (SessionCompressParams) -> JsonElement = { params ->
-        HermesWsClient.call(RpcMethods.SESSION_COMPRESS, params, timeoutMs = COMPRESS_TIMEOUT_MS)
+        rpc.call(RpcMethods.SESSION_COMPRESS, params)
     },
 ) {
     private fun addAssistantMessage(text: UiText) = addAssistantMessage(localized(text))
