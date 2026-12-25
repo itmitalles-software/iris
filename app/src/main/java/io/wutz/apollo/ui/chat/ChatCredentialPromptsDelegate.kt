@@ -3,7 +3,7 @@ package io.wutz.apollo.ui.chat
 import io.wutz.apollo.R
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.WsMethods
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow

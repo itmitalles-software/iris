@@ -61,7 +61,6 @@ import io.wutz.apollo.data.ws.ModelCatalogStore
 import io.wutz.apollo.data.ws.ModelOptionsRepository
 import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.channels.ChannelsViewModel
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.toUiText
 import io.wutz.apollo.ui.cron.CronJobsViewModel
 import io.wutz.apollo.ui.kanban.KanbanTaskAction
@@ -73,6 +72,7 @@ import io.wutz.apollo.ui.plugins.PluginsViewModel
 import io.wutz.apollo.ui.sessions.SessionsViewModel
 import io.wutz.apollo.ui.skills.SkillsViewModel
 import io.wutz.apollo.ui.system.SystemViewModel
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel

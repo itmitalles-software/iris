@@ -8,13 +8,27 @@ import io.wutz.apollo.data.local.SwrCache
 import io.wutz.apollo.data.remote.NetworkError
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.ws.ChangeEventHub
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 interface ToastHost {
     fun clearToast()
+}
+
+inline fun <S> MutableStateFlow<S>.clearToast(crossinline updateToast: S.(UiText?) -> S) {
+    update { it.updateToast(null) }
+}
+
+inline fun <S> MutableStateFlow<S>.showToast(
+    message: UiText,
+    crossinline updateToast: S.(UiText?) -> S,
+) {
+    update { it.updateToast(message) }
 }
 
 /**

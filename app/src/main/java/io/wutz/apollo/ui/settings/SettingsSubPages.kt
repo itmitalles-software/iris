@@ -34,7 +34,6 @@ import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.clearCachedUserDataOnLogout
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.NavIcon
-import io.wutz.apollo.ui.common.resolve
 import io.wutz.apollo.ui.settings.components.AboutSection
 import io.wutz.apollo.ui.settings.components.AppLockSection
 import io.wutz.apollo.ui.settings.components.AppearanceSection
@@ -49,6 +48,7 @@ import io.wutz.apollo.ui.settings.components.TestResultCard
 import io.wutz.apollo.ui.settings.components.VaultItemsSection
 import io.wutz.apollo.ui.settings.components.VaultSourcesSection
 import io.wutz.apollo.ui.settings.components.VaultUnlockDialog
+import io.wutz.apollo.util.resolve
 
 /**
  * Drill-down sub-pages for Settings. Each is its own NavKey destination

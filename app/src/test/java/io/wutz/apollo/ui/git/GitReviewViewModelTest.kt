@@ -15,8 +15,8 @@ import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.remote.mapHttpError
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.toUiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher

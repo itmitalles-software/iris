@@ -4,7 +4,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.UpdateReceipt
 import io.wutz.apollo.data.model.UpdateReceiptResponse
 import io.wutz.apollo.data.model.UpdateReceiptSummary
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 

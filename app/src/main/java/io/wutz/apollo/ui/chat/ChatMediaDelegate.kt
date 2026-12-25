@@ -11,7 +11,7 @@ import io.wutz.apollo.data.model.mediaNameFromPath
 import io.wutz.apollo.data.remote.GatewayFile
 import io.wutz.apollo.data.remote.GatewayFileClient
 import io.wutz.apollo.data.remote.GatewayFileResult
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch

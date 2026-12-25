@@ -8,7 +8,7 @@ import io.wutz.apollo.data.model.UpdateReceiptResponse
 import io.wutz.apollo.data.model.UpdateReceiptSummary
 import io.wutz.apollo.data.model.UpdateReceiptVersion
 import io.wutz.apollo.data.remote.OkHttpProvider
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNamingStrategy

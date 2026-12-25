@@ -9,7 +9,7 @@ import io.wutz.apollo.data.model.VaultItem
 import io.wutz.apollo.data.model.VaultSource
 import io.wutz.apollo.data.ws.VaultRepository
 import io.wutz.apollo.testutil.MainDispatcherRule
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle

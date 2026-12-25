@@ -1,7 +1,7 @@
 package io.wutz.apollo.ui.chat.tool
 
 import io.wutz.apollo.R
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import org.w3c.dom.Element
 import java.io.File
 import java.util.Locale

@@ -9,7 +9,7 @@ import io.wutz.apollo.data.ws.ConnectionStatus
 import io.wutz.apollo.data.ws.JsonRpcError
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.WsMethods
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle

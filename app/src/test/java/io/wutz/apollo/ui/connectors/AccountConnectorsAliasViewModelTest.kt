@@ -14,7 +14,7 @@ import io.wutz.apollo.data.model.ConnectorListResult
 import io.wutz.apollo.data.model.ConnectorPolicy
 import io.wutz.apollo.data.ws.AccountConnectorRepository
 import io.wutz.apollo.data.ws.WsEvent
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel

@@ -4,8 +4,8 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.AddMcpServerRequest
 import io.wutz.apollo.data.model.McpServerTestResponse
 import io.wutz.apollo.data.model.McpServerToolInfo
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.util.SharedJson
+import io.wutz.apollo.util.UiText
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject

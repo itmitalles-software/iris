@@ -10,7 +10,7 @@ import io.wutz.apollo.data.ws.contract.RollbackCheckpointWire
 import io.wutz.apollo.data.ws.contract.RollbackDiffResult
 import io.wutz.apollo.data.ws.contract.RollbackListResult
 import io.wutz.apollo.data.ws.contract.RollbackRestoreResult
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher

@@ -13,7 +13,7 @@ import io.wutz.apollo.data.ws.ProjectsRepository
 import io.wutz.apollo.data.ws.ProjectsResult
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.ui.common.ToastHost
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow

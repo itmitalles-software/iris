@@ -1,12 +1,9 @@
-package io.wutz.apollo.ui.common
+package io.wutz.apollo.util
 
 import android.content.Context
 import android.content.res.Resources
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.ui.platform.LocalResources
 
 /**
  * A user-visible message that is resolved to text only when it is shown (Iris, issue #10).
@@ -96,11 +93,6 @@ fun UiText.resolve(resources: Resources): String =
     }
 
 fun UiText.resolve(context: Context): String = resolve(context.resources)
-
-/** Resolves this text in composition (recomposes when the configuration, e.g. the locale, changes). */
-@Composable
-@ReadOnlyComposable
-fun UiText.asString(): String = resolve(LocalResources.current)
 
 private fun resolveArgs(
     args: List<Any>,

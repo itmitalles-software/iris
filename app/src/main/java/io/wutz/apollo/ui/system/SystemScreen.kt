@@ -40,7 +40,6 @@ import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.system.components.HookCreateDialog
 import io.wutz.apollo.ui.system.components.actionLogSection
@@ -53,6 +52,7 @@ import io.wutz.apollo.ui.system.components.hostSection
 import io.wutz.apollo.ui.system.components.operationsSection
 import io.wutz.apollo.ui.system.components.portalSection
 import io.wutz.apollo.ui.system.components.shellHooksSection
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

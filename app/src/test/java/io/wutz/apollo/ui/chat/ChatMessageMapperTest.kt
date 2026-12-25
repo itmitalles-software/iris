@@ -1,9 +1,6 @@
-package io.wutz.apollo.data.local
+package io.wutz.apollo.ui.chat
 
-import io.wutz.apollo.ui.chat.ChatMessage
-import io.wutz.apollo.ui.chat.MessageProvenance
-import io.wutz.apollo.ui.chat.MessageRole
-import io.wutz.apollo.ui.chat.ToolStatus
+import io.wutz.apollo.data.local.ChatMessageEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

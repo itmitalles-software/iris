@@ -106,11 +106,11 @@ import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.common.toUiText
 import io.wutz.apollo.ui.kanban.components.KanbanModelOverrideEditor
 import io.wutz.apollo.util.StreamingUriRequestBody
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

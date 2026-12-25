@@ -5,7 +5,7 @@ import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.wutz.apollo.R
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before

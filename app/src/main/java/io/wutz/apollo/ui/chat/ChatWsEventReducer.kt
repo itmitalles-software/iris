@@ -9,7 +9,7 @@ import io.wutz.apollo.data.model.parseUsageSnapshot
 import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.toJsonElement
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject

@@ -20,7 +20,7 @@ import io.wutz.apollo.data.update.AppUpdateState
 import io.wutz.apollo.data.update.UpdateNoticeManager
 import io.wutz.apollo.data.update.isReleaseCandidateVersion
 import io.wutz.apollo.data.update.releaseTag
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers

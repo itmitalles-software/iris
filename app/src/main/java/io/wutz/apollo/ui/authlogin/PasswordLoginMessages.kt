@@ -3,7 +3,7 @@ package io.wutz.apollo.ui.authlogin
 import io.wutz.apollo.R
 import io.wutz.apollo.data.remote.PasswordLoginResult
 import io.wutz.apollo.data.remote.WsTicketResult
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 
 /** The message the login screen and the re-login dialog show for a failed login, or null on success. */
 internal fun PasswordLoginResult.failureText(): UiText? =

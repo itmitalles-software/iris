@@ -34,9 +34,9 @@ import io.wutz.apollo.data.model.SkillScanFinding
 import io.wutz.apollo.data.model.SkillScanResponse
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.ui.common.Button
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.skills.SkillScanPresentation
+import io.wutz.apollo.util.UiText
 
 @Composable
 fun SkillScanSection(

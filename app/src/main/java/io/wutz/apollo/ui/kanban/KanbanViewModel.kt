@@ -43,9 +43,10 @@ import io.wutz.apollo.data.repository.KanbanRepositoryImpl
 import io.wutz.apollo.data.ws.KanbanEventsClient
 import io.wutz.apollo.data.ws.KanbanLiveStatus
 import io.wutz.apollo.ui.common.ToastHost
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.clearToast
 import io.wutz.apollo.ui.common.toUiText
 import io.wutz.apollo.util.StreamingUriRequestBody
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -1490,7 +1491,7 @@ class KanbanViewModel(
     ): UiText = UiText.plural(id, succeeded, succeeded, failed, firstError ?: "")
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.clearToast { copy(toastMessage = it) }
     }
 
     private companion object {

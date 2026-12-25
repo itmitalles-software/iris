@@ -6,8 +6,8 @@ import io.mockk.every
 import io.mockk.mockk
 import io.wutz.apollo.R
 import io.wutz.apollo.ui.chat.tool.ToolText
-import io.wutz.apollo.ui.common.UiText
-import io.wutz.apollo.ui.common.resolve
+import io.wutz.apollo.util.UiText
+import io.wutz.apollo.util.resolve
 import java.io.File
 import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory

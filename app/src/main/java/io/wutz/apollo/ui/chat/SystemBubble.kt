@@ -48,7 +48,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.FilledTonalButton
 import io.wutz.apollo.ui.common.TextButton
-import io.wutz.apollo.ui.common.resolve
+import io.wutz.apollo.util.resolve
 
 @Composable
 private fun SelfImprovementReviewCard(

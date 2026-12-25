@@ -3,8 +3,6 @@ package io.wutz.apollo.ui.chat
 import io.wutz.apollo.data.local.ChatMessageDao
 import io.wutz.apollo.data.local.ChatMessageEntity
 import io.wutz.apollo.data.local.canonicalMessageOrder
-import io.wutz.apollo.data.local.toEntity
-import io.wutz.apollo.data.local.toUiModel
 
 /**
  * Wraps Room DAO operations for chat message persistence.

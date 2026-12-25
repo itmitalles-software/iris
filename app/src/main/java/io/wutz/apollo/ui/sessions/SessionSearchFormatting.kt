@@ -9,7 +9,7 @@ import androidx.compose.ui.text.withStyle
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.SessionInfo
 import io.wutz.apollo.data.model.SessionSearchResult
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement

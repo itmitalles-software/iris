@@ -24,7 +24,7 @@ import io.wutz.apollo.ui.chat.CheckpointItem
 import io.wutz.apollo.ui.chat.CheckpointOutcome
 import io.wutz.apollo.ui.chat.CheckpointsPhase
 import io.wutz.apollo.ui.chat.PendingRestore
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule

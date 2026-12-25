@@ -11,6 +11,8 @@ import io.wutz.apollo.ui.chat.ChatPersistenceRepository
 import io.wutz.apollo.ui.chat.MessageRole
 import io.wutz.apollo.ui.chat.mergeCachedTranscriptPage
 import io.wutz.apollo.ui.chat.mergeTranscriptWithLive
+import io.wutz.apollo.ui.chat.toEntity
+import io.wutz.apollo.ui.chat.toUiModel
 import kotlinx.coroutines.runBlocking
 import net.zetetic.database.sqlcipher.driver.SQLCipherDriver
 import org.json.JSONObject

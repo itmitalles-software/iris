@@ -19,8 +19,8 @@ import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.ui.chat.ChatConnectionOperationDelegate
 import io.wutz.apollo.ui.chat.ConnectionOperationRequest
 import io.wutz.apollo.ui.chat.ConnectionOperationRequester
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.util.ConnectorAlias
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async

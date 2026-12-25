@@ -11,8 +11,6 @@ import io.mockk.verify
 import io.wutz.apollo.data.config.ServerStore
 import io.wutz.apollo.data.config.ServerStoreState
 import io.wutz.apollo.data.local.AuthManager
-import io.wutz.apollo.data.local.toEntity
-import io.wutz.apollo.data.local.toUiModel
 import io.wutz.apollo.data.model.SessionMessage
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.notification.ActiveReplyInfo

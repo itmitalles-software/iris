@@ -16,7 +16,7 @@ import io.wutz.apollo.data.ws.toAny
 import io.wutz.apollo.data.ws.toJsonElement
 import io.wutz.apollo.data.ws.withUnknownMethodFallback
 import io.wutz.apollo.notification.ReplyNotificationTarget
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
