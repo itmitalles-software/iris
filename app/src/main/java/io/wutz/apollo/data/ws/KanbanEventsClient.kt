@@ -117,7 +117,9 @@ internal fun parseKanbanEventsFrame(json: String): KanbanEventsEnvelope? =
  * consumers are expected to re-fetch the board from REST on any event batch —
  * the desktop dashboard uses the same debounced-reload pattern.
  */
-class KanbanEventsClient {
+class KanbanEventsClient(
+    private val wsClient: HermesWsConnection = HermesWsClient,
+) {
     // Deferred: building the OkHttp client touches the shared CookieJar
     // (Android context), which must not happen at construction time — the
     // client is only built when a stream is actually opened.
@@ -190,7 +192,7 @@ class KanbanEventsClient {
         if (isStale(gen)) return
 
         scope.launch(Dispatchers.IO) {
-            val minted = HermesWsClient.mintWsCredential()
+            val minted = wsClient.mintWsCredential()
             if (isStale(gen)) return@launch
             val credential = minted.credential
             if (credential.isNullOrBlank()) {

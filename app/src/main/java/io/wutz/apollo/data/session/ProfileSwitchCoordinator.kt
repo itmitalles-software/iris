@@ -6,6 +6,7 @@ import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -45,6 +46,8 @@ object ProfileSwitchCoordinator {
      * outright whenever another class had left Dispatchers.Main broken.
      */
     internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+    internal var wsClient: HermesWsConnection = HermesWsClient
 
     private val _switched = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val switched: SharedFlow<String> = _switched.asSharedFlow()
@@ -97,8 +100,8 @@ object ProfileSwitchCoordinator {
         // NetworkOnMainThreadException and falls back to the 1s reconnect
         // retry (visible in the 2026-08-06 live logcat).
         withContext(ioDispatcher) {
-            HermesWsClient.disconnect(clearPendingMessages = true)
-            HermesWsClient.connect()
+            wsClient.disconnect(clearPendingMessages = true)
+            wsClient.connect()
         }
     }
 
@@ -124,10 +127,10 @@ object ProfileSwitchCoordinator {
      */
     suspend fun switchConnectionProfile(profileId: String?) {
         switchMutex.withLock {
-            HermesWsClient.disconnect(clearPendingMessages = true)
+            wsClient.disconnect(clearPendingMessages = true)
             prepareConnectionProfileUnlocked(profileId)
             withContext(ioDispatcher) {
-                HermesWsClient.connect()
+                wsClient.connect()
             }
         }
     }
@@ -135,7 +138,7 @@ object ProfileSwitchCoordinator {
     /** Re-home REST/auth state without opening a socket (used by the login flow). */
     suspend fun prepareConnectionProfile(profileId: String?) {
         switchMutex.withLock {
-            HermesWsClient.disconnect(clearPendingMessages = true)
+            wsClient.disconnect(clearPendingMessages = true)
             prepareConnectionProfileUnlocked(profileId)
         }
     }

@@ -9,7 +9,6 @@ import androidx.core.app.RemoteInput
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.unmockkAll
@@ -19,7 +18,14 @@ import io.wutz.apollo.data.local.ChatMessageEntity
 import io.wutz.apollo.data.local.HermesDatabase
 import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.data.ws.WsMethods
+import io.wutz.apollo.data.ws.contract.PromptSubmitParams
+import io.wutz.apollo.data.ws.contract.PromptSubmitResult
+import io.wutz.apollo.data.ws.contract.RpcMethod
+import io.wutz.apollo.data.ws.contract.RpcMethods
+import io.wutz.apollo.data.ws.contract.SessionResumeParams
+import io.wutz.apollo.data.ws.contract.SessionResumeResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
@@ -58,6 +64,7 @@ class NotificationReplyReceiverTest {
     private lateinit var mockDb: HermesDatabase
     private lateinit var mockDao: ChatMessageDao
     private lateinit var receiver: NotificationReplyReceiver
+    private lateinit var mockWs: HermesWsConnection
     private lateinit var mockNotification: Notification
     private lateinit var failedNotification: Notification
     private val failedReplies = mutableListOf<Pair<String?, String?>>()
@@ -122,9 +129,10 @@ class NotificationReplyReceiverTest {
         failedNotification = mockk(relaxed = true)
         uncertainNotification = mockk(relaxed = true)
 
-        // Mock HermesWsClient singleton
-        mockkObject(HermesWsClient)
-        every { HermesWsClient.request(any(), any(), any(), any()) } answers {
+        // Inject mocked HermesWsConnection instead of mocking HermesWsClient singleton.
+        // Forward typed call() to request() so every existing request()-level stub & verify works unchanged.
+        mockWs = mockk(relaxed = true)
+        every { mockWs.request(any(), any(), any(), any()) } answers {
             val method = arg<String>(0)
             val params = arg<Map<String, Any>>(1)
             val result =
@@ -135,6 +143,40 @@ class NotificationReplyReceiverTest {
                 }
             CompletableDeferred<Any?>(result)
         }
+        coEvery { mockWs.call<Any, Any>(any(), any(), any(), any()) } coAnswers {
+            val method = arg<RpcMethod<Any, Any>>(0)
+            val params = arg<Any>(1)
+            val timeoutMs = arg<Long>(2)
+            val encoded =
+                when (params) {
+                    is SessionResumeParams -> {
+                        buildMap<String, Any> {
+                            put("session_id", JsonPrimitive(params.sessionId))
+                            params.source?.let { put("source", JsonPrimitive(it)) }
+                            params.omitMessages?.let { put("omit_messages", JsonPrimitive(it)) }
+                            params.profile?.let { put("profile", JsonPrimitive(it)) }
+                        }
+                    }
+
+                    is PromptSubmitParams -> {
+                        mapOf(
+                            "session_id" to JsonPrimitive(params.sessionId),
+                            "text" to JsonPrimitive(params.text),
+                        )
+                    }
+
+                    else -> {
+                        emptyMap()
+                    }
+                }
+            val raw = mockWs.request(method.name, encoded, timeoutMs).await()
+            when (method) {
+                RpcMethods.SESSION_RESUME -> SessionResumeResult((raw as? Map<*, *>)?.get("session_id") as? String)
+                RpcMethods.PROMPT_SUBMIT -> PromptSubmitResult((raw as? Map<*, *>)?.get("status") as? String)
+                else -> error("Unexpected RPC method: ${method.name}")
+            }
+        }
+        NotificationReplyReceiver.wsClient = mockWs
 
         // Create receiver with overridden goAsyncCompat() and buildReplyNotification()
         // — BroadcastReceiver.goAsync() is final (Java) and cannot be mocked via spyk,
@@ -182,6 +224,7 @@ class NotificationReplyReceiverTest {
     fun tearDown() {
         ActiveSessionHolder.clear()
         ReplyNotificationTracker.resetForTest()
+        NotificationReplyReceiver.wsClient = HermesWsClient
         HermesDatabase.setForTest(null)
         unmockkAll()
     }
@@ -196,7 +239,7 @@ class NotificationReplyReceiverTest {
         settle()
 
         verify {
-            HermesWsClient.request(
+            mockWs.request(
                 WsMethods.PROMPT_SUBMIT,
                 match { it.str("session_id") == "runtime-session-abc" && it.str("text") == "Hello" },
                 any(),
@@ -212,7 +255,7 @@ class NotificationReplyReceiverTest {
         receiver.onReceive(mockContext, mockIntent)
 
         assertEquals(1, unlockRequiredCount)
-        verify(exactly = 0) { HermesWsClient.request(any(), any(), any(), any()) }
+        verify(exactly = 0) { mockWs.request(any(), any(), any(), any()) }
     }
 
     @Test
@@ -223,7 +266,7 @@ class NotificationReplyReceiverTest {
         receiver.onReceive(mockContext, mockIntent)
 
         assertEquals(1, unlockRequiredCount)
-        verify(exactly = 0) { HermesWsClient.request(any(), any(), any(), any()) }
+        verify(exactly = 0) { mockWs.request(any(), any(), any(), any()) }
     }
 
     @Test
@@ -299,7 +342,7 @@ class NotificationReplyReceiverTest {
 
         receiver.onReceive(mockContext, mockIntent)
 
-        verify(inverse = true) { HermesWsClient.sendMessage(any(), any()) }
+        verify(inverse = true) { mockWs.sendMessage(any(), any()) }
         assertFalse("upsert should NOT be called for empty reply", upsertCallCount > 0)
     }
 
@@ -309,7 +352,7 @@ class NotificationReplyReceiverTest {
 
         receiver.onReceive(mockContext, mockIntent)
 
-        verify(inverse = true) { HermesWsClient.sendMessage(any(), any()) }
+        verify(inverse = true) { mockWs.sendMessage(any(), any()) }
         assertFalse("upsert should NOT be called for null reply", upsertCallCount > 0)
     }
 
@@ -319,7 +362,7 @@ class NotificationReplyReceiverTest {
 
         receiver.onReceive(mockContext, mockIntent)
 
-        verify(inverse = true) { HermesWsClient.sendMessage(any(), any()) }
+        verify(inverse = true) { mockWs.sendMessage(any(), any()) }
         assertFalse("upsert should NOT be called for null sessionId", upsertCallCount > 0)
     }
 
@@ -329,7 +372,7 @@ class NotificationReplyReceiverTest {
 
         receiver.onReceive(mockContext, mockIntent)
 
-        verify(inverse = true) { HermesWsClient.sendMessage(any(), any()) }
+        verify(inverse = true) { mockWs.sendMessage(any(), any()) }
         assertFalse("upsert should NOT be called for empty sessionId", upsertCallCount > 0)
     }
 
@@ -339,7 +382,7 @@ class NotificationReplyReceiverTest {
 
         receiver.onReceive(mockContext, mockIntent)
 
-        verify(inverse = true) { HermesWsClient.sendMessage(any(), any()) }
+        verify(inverse = true) { mockWs.sendMessage(any(), any()) }
         assertFalse("upsert should NOT be called for blank sessionId", upsertCallCount > 0)
     }
 
@@ -350,7 +393,7 @@ class NotificationReplyReceiverTest {
 
         receiver.onReceive(mockContext, mockIntent)
 
-        verify(inverse = true) { HermesWsClient.sendMessage(any(), any()) }
+        verify(inverse = true) { mockWs.sendMessage(any(), any()) }
         assertFalse("upsert should NOT be called for null remote input", upsertCallCount > 0)
     }
 
@@ -365,7 +408,7 @@ class NotificationReplyReceiverTest {
         settle()
 
         // HermesWsClient should not be called
-        verify(inverse = true) { HermesWsClient.sendMessage(any(), any()) }
+        verify(inverse = true) { mockWs.sendMessage(any(), any()) }
         // DB upsert should not be called
         assertFalse("upsert should NOT be called for unknown sessionId", upsertCallCount > 0)
         // Pending result should still be finished
@@ -401,7 +444,7 @@ class NotificationReplyReceiverTest {
         settle()
 
         verify {
-            HermesWsClient.request(
+            mockWs.request(
                 WsMethods.SESSION_RESUME,
                 match {
                     it.str("session_id") == "session-abc" &&
@@ -412,14 +455,14 @@ class NotificationReplyReceiverTest {
                 },
                 any(),
             )
-            HermesWsClient.request(
+            mockWs.request(
                 WsMethods.PROMPT_SUBMIT,
                 match { it.str("session_id") == "runtime-session-abc" },
                 any(),
             )
         }
         verify(inverse = true) {
-            HermesWsClient.request(
+            mockWs.request(
                 WsMethods.PROMPT_SUBMIT,
                 match { it.str("session_id") == "stale-runtime" },
                 any(),
@@ -430,11 +473,11 @@ class NotificationReplyReceiverTest {
     @Test
     fun `reply is persisted and confirmed only after send succeeds`() {
         val sendResult = CompletableDeferred<Any?>()
-        every { HermesWsClient.request(WsMethods.PROMPT_SUBMIT, any(), any()) } returns sendResult
+        every { mockWs.request(WsMethods.PROMPT_SUBMIT, any(), any()) } returns sendResult
         givenValidReply("session-abc", "Hello")
 
         receiver.onReceive(mockContext, mockIntent)
-        verify(timeout = 5_000) { HermesWsClient.request(WsMethods.PROMPT_SUBMIT, any(), any()) }
+        verify(timeout = 5_000) { mockWs.request(WsMethods.PROMPT_SUBMIT, any(), any()) }
 
         assertEquals(0, upsertCallCount)
         verify(inverse = true) { mockNotificationManager.notify(any(), any(), any()) }
@@ -448,7 +491,7 @@ class NotificationReplyReceiverTest {
 
     @Test
     fun `failed send is neither persisted nor confirmed`() {
-        every { HermesWsClient.request(WsMethods.PROMPT_SUBMIT, any(), any()) } returns
+        every { mockWs.request(WsMethods.PROMPT_SUBMIT, any(), any()) } returns
             CompletableDeferred<Any?>().apply { completeExceptionally(IllegalStateException("rejected")) }
         givenValidReply("session-abc", "Hello")
 
@@ -464,7 +507,7 @@ class NotificationReplyReceiverTest {
 
     @Test
     fun `failed send replaces the spinner with a not-sent notification keeping the text`() {
-        every { HermesWsClient.request(WsMethods.PROMPT_SUBMIT, any(), any()) } returns
+        every { mockWs.request(WsMethods.PROMPT_SUBMIT, any(), any()) } returns
             CompletableDeferred<Any?>().apply { completeExceptionally(IllegalStateException("offline")) }
         givenValidReply("session-abc", "Hello")
 
@@ -479,7 +522,7 @@ class NotificationReplyReceiverTest {
 
     @Test
     fun `an unanswered reply is reported as uncertain instead of not sent`() {
-        every { HermesWsClient.request(WsMethods.PROMPT_SUBMIT, any(), any()) } returns
+        every { mockWs.request(WsMethods.PROMPT_SUBMIT, any(), any()) } returns
             CompletableDeferred<Any?>().apply {
                 completeExceptionally(HermesWsClient.HermesRpcException("Request timed out", deliveryUnknown = true))
             }
@@ -502,7 +545,7 @@ class NotificationReplyReceiverTest {
 
     @Test
     fun `an unanswered resume means the reply was not sent`() {
-        every { HermesWsClient.request(WsMethods.SESSION_RESUME, any(), any()) } returns
+        every { mockWs.request(WsMethods.SESSION_RESUME, any(), any()) } returns
             CompletableDeferred<Any?>().apply {
                 completeExceptionally(HermesWsClient.HermesRpcException("Request timed out", deliveryUnknown = true))
             }
@@ -518,7 +561,7 @@ class NotificationReplyReceiverTest {
     @Test
     fun `the reply deadline does not cancel a prompt that is on its way`() {
         val sendResult = CompletableDeferred<Any?>()
-        every { HermesWsClient.request(WsMethods.PROMPT_SUBMIT, any(), any()) } returns sendResult
+        every { mockWs.request(WsMethods.PROMPT_SUBMIT, any(), any()) } returns sendResult
         givenValidReply("session-abc", "Hello")
         val shortDeadline =
             object : NotificationReplyReceiver() {
@@ -534,7 +577,7 @@ class NotificationReplyReceiverTest {
             }
 
         shortDeadline.onReceive(mockContext, mockIntent)
-        verify(timeout = 5_000) { HermesWsClient.request(WsMethods.PROMPT_SUBMIT, any(), any()) }
+        verify(timeout = 5_000) { mockWs.request(WsMethods.PROMPT_SUBMIT, any(), any()) }
         assertFalse("still waiting for the answer", finishedReplies.tryAcquire(1_300, TimeUnit.MILLISECONDS))
         assertFalse(sendResult.isCancelled)
 
@@ -613,7 +656,7 @@ class NotificationReplyReceiverTest {
     @Test
     fun `failed resume remains retryable on the next reply`() {
         var resumeAttempts = 0
-        every { HermesWsClient.request(WsMethods.SESSION_RESUME, any(), any()) } answers {
+        every { mockWs.request(WsMethods.SESSION_RESUME, any(), any()) } answers {
             resumeAttempts++
             if (resumeAttempts == 1) {
                 CompletableDeferred<Any?>().apply { completeExceptionally(IllegalStateException("rejected")) }

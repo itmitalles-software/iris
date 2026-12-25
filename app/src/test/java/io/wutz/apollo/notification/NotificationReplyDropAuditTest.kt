@@ -125,18 +125,7 @@ class NotificationReplyDropAuditTest {
         every { mockPendingResult.finish() } answers { finished.release() }
 
         val fakeNotification = mockk<Notification>(relaxed = true)
-        mockkObject(HermesWsClient)
-        every { HermesWsClient.request(any(), any(), any(), any()) } answers {
-            val method = arg<String>(0)
-            val params = arg<Map<String, Any>>(1)
-            val timeoutMs = arg<Long>(2)
-            val suppress = arg<Boolean>(3)
-            if (method == WsMethods.PROMPT_SUBMIT) {
-                ws.client.request(method, params, timeoutMs, suppress)
-            } else {
-                CompletableDeferred<Any?>(mapOf("session_id" to "rt-1"))
-            }
-        }
+        NotificationReplyReceiver.wsClient = ws.client
 
         receiver =
             object : NotificationReplyReceiver() {
@@ -170,6 +159,7 @@ class NotificationReplyDropAuditTest {
 
     @After
     fun tearDown() {
+        NotificationReplyReceiver.wsClient = HermesWsClient
         ws.close()
         ActiveSessionHolder.clear()
         ReplyNotificationTracker.resetForTest()

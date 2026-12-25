@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import io.wutz.apollo.R
 import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.data.ws.contract.ApprovalRespondParams
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import kotlinx.coroutines.CancellationException
@@ -175,16 +176,16 @@ class ApprovalActionReceiver : BroadcastReceiver() {
             io.wutz.apollo.applock.AppLock
                 .isEnforced()
         return ApprovalNotificationResponder(
-            isConnected = { HermesWsClient.isConnected },
+            isConnected = { wsClient.isConnected },
             isDeviceLocked = {
                 (context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked ?: true) || appLockActive
             },
             isRequestWithdrawn = { id ->
                 ChatNotificationService.activeServiceInstance?.isServerRequestWithdrawn(id) == true
             },
-            respondToServerRequest = { id, result -> HermesWsClient.respondToServerRequest(id, result) },
+            respondToServerRequest = { id, result -> wsClient.respondToServerRequest(id, result) },
             respondToLegacyApproval = { params ->
-                HermesWsClient.call(RpcMethods.APPROVAL_RESPOND, params, timeoutMs = LEGACY_TIMEOUT_MS)
+                wsClient.call(RpcMethods.APPROVAL_RESPOND, params, timeoutMs = LEGACY_TIMEOUT_MS)
             },
         )
     }
@@ -238,6 +239,8 @@ class ApprovalActionReceiver : BroadcastReceiver() {
     }
 
     internal companion object {
+        internal var wsClient: HermesWsConnection = HermesWsClient
+
         private const val TAG = "ApprovalActionReceiver"
         const val ACTION_ANSWER_APPROVAL = "io.wutz.apollo.ACTION_ANSWER_APPROVAL"
         const val EXTRA_CHOICE = "apollo_approval_choice"

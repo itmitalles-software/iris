@@ -20,6 +20,7 @@ import io.mockk.verify
 import io.wutz.apollo.R
 import io.wutz.apollo.applock.AppLock
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -43,6 +44,7 @@ class ApprovalActionReceiverWiringTest {
 
     @After
     fun tearDown() {
+        ApprovalActionReceiver.wsClient = HermesWsClient
         AppLock.resetForTest()
         ReplyNotificationTracker.resetForTest()
         unmockkAll()
@@ -112,9 +114,10 @@ class ApprovalActionReceiverWiringTest {
         mockkObject(AppLock)
         every { AppLock.isEnforced() } returns false
 
-        mockkObject(HermesWsClient)
-        every { HermesWsClient.isConnected } returns true
-        every { HermesWsClient.respondToServerRequest("srv-42", any()) } returns true
+        val mockWs = mockk<HermesWsConnection>()
+        every { mockWs.isConnected } returns true
+        every { mockWs.respondToServerRequest("srv-42", any()) } returns true
+        ApprovalActionReceiver.wsClient = mockWs
 
         mockkObject(ReplyNotificationTracker)
         every { ReplyNotificationTracker.cancelRequestNotification(any(), any()) } returns Unit
@@ -145,7 +148,7 @@ class ApprovalActionReceiverWiringTest {
             runBlocking { collectJob.join() }
 
             assertEquals(listOf("srv-42"), answeredIds)
-            verify(exactly = 1) { HermesWsClient.respondToServerRequest("srv-42", any()) }
+            verify(exactly = 1) { mockWs.respondToServerRequest("srv-42", any()) }
             verify(exactly = 1) { ReplyNotificationTracker.cancelRequestNotification(context, "srv-42") }
         } finally {
             collectJob.cancel()
@@ -166,8 +169,9 @@ class ApprovalActionReceiverWiringTest {
         mockkObject(AppLock)
         every { AppLock.isEnforced() } returns false
 
-        mockkObject(HermesWsClient)
-        every { HermesWsClient.isConnected } returns false
+        val mockWs = mockk<HermesWsConnection>()
+        every { mockWs.isConnected } returns false
+        ApprovalActionReceiver.wsClient = mockWs
 
         mockkObject(ReplyNotificationTracker)
         every { ReplyNotificationTracker.postRequestNotification(any(), any(), any()) } returns true

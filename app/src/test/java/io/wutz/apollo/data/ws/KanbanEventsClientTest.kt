@@ -40,13 +40,14 @@ class KanbanEventsClientTest {
     private val statusChannel = Channel<KanbanLiveStatus>(Channel.UNLIMITED)
     private val mints = AtomicInteger(0)
     private val mintChannel = Channel<Int>(Channel.UNLIMITED)
+    private lateinit var mockWs: HermesWsConnection
 
     @Before
     fun setUp() {
         prepareWsClientForTest()
         mockkStatic(Log::class)
         every { Log.d(any<String>(), any<String>()) } returns 0
-        mockkObject(HermesWsClient)
+        mockWs = mockk()
         mockkObject(AuthManager)
         val store = mockk<ServerStore>()
         every { store.getLatestState() } returns ServerStoreState(wsAuthParam = "ticket")
@@ -62,7 +63,7 @@ class KanbanEventsClientTest {
     }
 
     private fun mintReturns(result: WsCredentialResult) {
-        coEvery { HermesWsClient.mintWsCredential() } answers {
+        coEvery { mockWs.mintWsCredential() } answers {
             mintChannel.trySend(mints.incrementAndGet())
             result
         }
@@ -78,7 +79,7 @@ class KanbanEventsClientTest {
     fun `transient ticket failure keeps reconnecting instead of failing auth`() =
         runBlocking {
             mintReturns(WsCredentialResult(credential = null, retryable = true))
-            val client = KanbanEventsClient()
+            val client = KanbanEventsClient(wsClient = mockWs)
 
             client.open()
 
@@ -96,7 +97,7 @@ class KanbanEventsClientTest {
     fun `rejected session is terminal auth failure`() =
         runBlocking {
             mintReturns(WsCredentialResult(credential = null, retryable = false))
-            val client = KanbanEventsClient()
+            val client = KanbanEventsClient(wsClient = mockWs)
 
             client.open()
 
@@ -111,7 +112,7 @@ class KanbanEventsClientTest {
     fun `socket created after disconnect is cancelled instead of orphaned`() =
         runBlocking {
             mintReturns(WsCredentialResult(credential = "ticket-1", retryable = false))
-            val client = KanbanEventsClient()
+            val client = KanbanEventsClient(wsClient = mockWs)
             val socket = mockk<WebSocket>(relaxed = true)
             val created = Channel<Unit>(Channel.UNLIMITED)
             val http = mockk<OkHttpClient>()

@@ -4,17 +4,19 @@ import android.util.Log
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.remote.NetworkMonitor
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 
 /**
  * Coordinates background connection leases and foreground service lifecycle
  * based on [BackgroundConnectionPolicy].
  */
 class BackgroundConnectionController(
+    private val wsClient: HermesWsConnection = HermesWsClient,
     private val snapshotProvider: (isDeparting: Boolean) -> BackgroundConnectionSnapshot = { isDeparting ->
-        defaultSnapshot(isDeparting)
+        defaultSnapshot(isDeparting, wsClient)
     },
-    private val acquireLease: () -> Unit = { HermesWsClient.acquireBackgroundConnectionLease() },
-    private val releaseLease: () -> Unit = { HermesWsClient.releaseBackgroundConnectionLease() },
+    private val acquireLease: () -> Unit = { wsClient.acquireBackgroundConnectionLease() },
+    private val releaseLease: () -> Unit = { wsClient.releaseBackgroundConnectionLease() },
     private val requestServiceStart: (() -> Unit) -> Unit = { startAction ->
         ChatNotificationService.lifecycle.start(startAction)
     },
@@ -31,7 +33,10 @@ class BackgroundConnectionController(
 
         val default: BackgroundConnectionController by lazy { BackgroundConnectionController() }
 
-        fun defaultSnapshot(isDeparting: Boolean = false): BackgroundConnectionSnapshot {
+        fun defaultSnapshot(
+            isDeparting: Boolean = false,
+            wsClient: HermesWsConnection = HermesWsClient,
+        ): BackgroundConnectionSnapshot {
             if (AuthManager.initializationState.value != AuthManager.InitializationState.Ready) {
                 return BackgroundConnectionSnapshot.ineligible(
                     appInForeground = ChatNotificationService.isAppInForeground(),
@@ -39,14 +44,14 @@ class BackgroundConnectionController(
                 )
             }
 
-            val status = HermesWsClient.connectionStatus.value
+            val status = wsClient.connectionStatus.value
             val isEligible = AuthManager.isGatedMode() || !AuthManager.getToken().isNullOrBlank()
 
             return BackgroundConnectionSnapshot(
                 appInForeground = ChatNotificationService.isAppInForeground(),
                 isDeparting = isDeparting,
                 keepConnectedOptIn = AuthManager.isKeepConnectedInBackground(),
-                pendingReply = HermesWsClient.pendingReply,
+                pendingReply = wsClient.pendingReply,
                 isEligibleForConnection = isEligible,
                 status = status,
                 isAutoReconnect = AuthManager.isAutoReconnect(),

@@ -240,13 +240,17 @@ hard-wires the singleton (`BotsViewModel`, `GroupChatViewModel`, `SettingsViewMo
 `BackgroundConnectionController`, `NotificationReplyReceiver`, `SubagentRepository`, `KanbanEventsClient`, `ChatViewModel` via
 `ChatViewModelHarness`) or tests the production delegation itself (`AccountConnectorRpcCaller`, `HermesRpcCaller` cancellation).
 
-**#32 status (stage 2, branch `refactor/ws-connection-stage-2`):** The remaining global dependencies inside `HermesWsConnection` and
+**#32 status (stage 2 merged in #215):** The remaining global dependencies inside `HermesWsConnection` and
 `WsTransport` are now defaulted constructor parameters backed by narrow internal seams (`data/ws/WsConnectionDependencies.kt`):
 `WsNetworkSource` (`NetworkMonitorWsNetworkSource`), `WebSocket.Factory` (`defaultWebSocketFactory()`), `WsSessionState`
 (`ActiveSessionHolderWsSessionState`), `onChangeEvent` (`ChangeEventHub::emit`), `decorateParams` (`WsProfileParams::decorate`) and
 `WsLogger` (`AndroidWsLogger` / `NoOpWsLogger`). Neither `HermesWsClient` nor any caller changed. `HermesWsConnectionZeroGlobalsTest` runs a
-connection without static `Log` mocks or global singletons. Stage 3 (injecting `HermesWsConnection` into the hard-wired callers listed above)
-remains deferred until after `#178`.
+connection without static `Log` mocks or global singletons.
+
+**#32 status (stage 3a, branch `refactor/ws-connection-stage-3a`):** Injected `HermesWsConnection` (defaulting to `HermesWsClient`) into the
+6 non-UI callers (`SubagentRepository`, `KanbanEventsClient`, `ProfileSwitchCoordinator`, `BackgroundConnectionController`,
+`NotificationReplyReceiver`, `ApprovalActionReceiver`) and removed `mockkObject(HermesWsClient)` from their 7 test classes. Stage 3b (UI
+ViewModels and `ChatViewModel` via `ChatViewModelHarness`) remains deferred until after `#178`.
 
 ---
 
