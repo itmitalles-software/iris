@@ -73,4 +73,11 @@ class CredentialRecoveryTest {
         assertFalse(InitializationFailure(CredentialFailureKind.NONE, attempts = 1).offersReset)
         assertFalse(InitializationFailure(CredentialFailureKind.NONE, attempts = 5).offersReset)
     }
+
+    @Test
+    fun `a missing keystore key is classified as a tag mismatch`() {
+        val error = MissingKeystoreKeyException("key missing")
+        assertEquals(CredentialFailureKind.TAG_MISMATCH, error.credentialFailureKind())
+        assertEquals(CredentialFailureKind.TAG_MISMATCH, RuntimeException(error).credentialFailureKind())
+    }
 }

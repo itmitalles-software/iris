@@ -1,10 +1,7 @@
 package io.wutz.apollo.data.local
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.util.Log
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -90,10 +87,10 @@ internal interface ComposerDraftStorage {
 }
 
 /**
- * Process-wide, encrypted store for composer drafts (an EncryptedSharedPreferences file with its
- * own key set, created lazily off the main thread). Writes run one at a time in call order on
- * an app-lifetime scope, so a draft saved while the chat screen goes away is not lost. When the
- * encrypted file cannot be opened, drafts simply are not persisted.
+ * Process-wide, encrypted store for composer drafts (backed by [EncryptedDataStoreSecretStore]
+ * with a verified one-time migration from legacy `apollo_composer_drafts`). Writes run one at a
+ * time in call order on an app-lifetime scope, so a draft saved while the chat screen goes away
+ * is not lost. When the encrypted file cannot be opened, drafts simply are not persisted.
  */
 object ComposerDraftStore : ComposerDraftStorage {
     private const val TAG = "ComposerDraftStore"
@@ -108,11 +105,20 @@ object ComposerDraftStore : ComposerDraftStorage {
     @Volatile
     private var unavailable = false
 
+    @Volatile
+    private var testStoreProvider: (suspend () -> SecretStore)? = null
+
     private val writeDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
     private val writeScope = CoroutineScope(SupervisorJob() + writeDispatcher)
 
     fun init(context: Context) {
         appContext = context.applicationContext
+    }
+
+    internal fun resetForTest(storeProvider: (suspend () -> SecretStore)? = null) {
+        drafts = null
+        unavailable = false
+        testStoreProvider = storeProvider
     }
 
     override suspend fun load(key: String): String? =
@@ -141,21 +147,20 @@ object ComposerDraftStore : ComposerDraftStorage {
         withContext(writeDispatcher) { runCatching { open()?.clear() } }
     }
 
-    private fun open(): ComposerDrafts? {
+    private suspend fun open(): ComposerDrafts? {
         drafts?.let { return it }
         if (unavailable) return null
-        val context = appContext ?: return null
+        val overrideProvider = testStoreProvider
+        if (overrideProvider == null && appContext == null) return null
         return try {
-            val masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
-            val prefs =
-                EncryptedSharedPreferences.create(
-                    PREFS_FILE,
-                    masterKey,
-                    context,
-                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-                )
-            ComposerDrafts(SharedPreferencesDraftEntries(prefs)).also { drafts = it }
+            val store =
+                overrideProvider?.invoke()
+                    ?: EncryptedDataStoreSecretStore.openWithLegacyMigration(
+                        context = checkNotNull(appContext),
+                        storeName = PREFS_FILE,
+                        scope = writeScope,
+                    )
+            ComposerDrafts(SecretStoreDraftEntries(store)).also { drafts = it }
         } catch (e: Exception) {
             // Never log draft content; the class name is enough to diagnose a keystore problem.
             Log.w(TAG, "Composer drafts are not persisted: ${e.javaClass.simpleName}")
@@ -165,11 +170,12 @@ object ComposerDraftStore : ComposerDraftStorage {
     }
 }
 
-private class SharedPreferencesDraftEntries(
-    private val prefs: SharedPreferences,
+private class SecretStoreDraftEntries(
+    private val store: SecretStore,
 ) : DraftEntries {
     override fun all(): Map<String, String> =
-        prefs.all
+        store
+            .all()
             .mapNotNull { (key, value) ->
                 (value as? String)?.let { key to it }
             }.toMap()
@@ -178,15 +184,15 @@ private class SharedPreferencesDraftEntries(
         key: String,
         value: String,
     ) {
-        prefs.edit().putString(key, value).apply()
+        store.edit().putString(key, value).apply()
     }
 
     override fun remove(keys: Collection<String>) {
         if (keys.isEmpty()) return
-        prefs.edit().apply { keys.forEach(::remove) }.apply()
+        store.edit().apply { keys.forEach(::remove) }.apply()
     }
 
     override fun clear() {
-        prefs.edit().clear().apply()
+        store.edit().clear().apply()
     }
 }

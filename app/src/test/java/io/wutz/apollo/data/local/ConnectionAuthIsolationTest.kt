@@ -2,8 +2,6 @@ package io.wutz.apollo.data.local
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -26,7 +24,6 @@ class ConnectionAuthIsolationTest {
     private lateinit var context: Context
 
     @Before
-    @Suppress("DEPRECATION") // Mocks the deprecated security-crypto API.
     fun setUp() {
         prefs = mockk(relaxed = true)
         editor = mockk(relaxed = true)
@@ -44,18 +41,7 @@ class ConnectionAuthIsolationTest {
         every { android.util.Log.e(any(), any(), any()) } returns 0
         every { android.util.Log.w(any(), any<String>()) } returns 0
         every { android.util.Log.i(any(), any()) } returns 0
-        mockkStatic(EncryptedSharedPreferences::class)
-        every {
-            EncryptedSharedPreferences.create(
-                any<String>(),
-                any<String>(),
-                any<Context>(),
-                any<EncryptedSharedPreferences.PrefKeyEncryptionScheme>(),
-                any<EncryptedSharedPreferences.PrefValueEncryptionScheme>(),
-            )
-        } returns prefs
-        mockkStatic(MasterKeys::class)
-        every { MasterKeys.getOrCreate(any()) } returns "mockMasterKey"
+        AuthManager.secretStoreFactory = { _, _, _ -> SharedPreferencesSecretStore(prefs) }
         runBlocking { AuthManager.resetAndAwaitForTest() }
         AuthManager.init(context)
         runBlocking { AuthManager.awaitInitialization() }
@@ -65,6 +51,7 @@ class ConnectionAuthIsolationTest {
     @After
     fun tearDown() {
         runBlocking { AuthManager.resetAndAwaitForTest() }
+        AuthManager.resetSecretStoreFactoryForTest()
         unmockkAll()
     }
 

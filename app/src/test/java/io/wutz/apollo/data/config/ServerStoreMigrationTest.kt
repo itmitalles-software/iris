@@ -3,8 +3,6 @@ package io.wutz.apollo.data.config
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -30,25 +28,15 @@ class ServerStoreMigrationTest {
     private val context = mockk<Context>(relaxed = true)
     private val prefs = MapSharedPreferences()
     private var prefsAvailable = true
-    private val migration = ServerStoreMigration(context)
+    private val migration =
+        ServerStoreMigration(context) {
+            if (prefsAvailable) prefs else throw IllegalStateException("keystore unavailable")
+        }
 
     @Before
-    @Suppress("DEPRECATION") // Mocks the deprecated security-crypto API.
     fun setUp() {
         mockkStatic(Log::class)
         every { Log.d(any(), any()) } returns 0
-        mockkStatic(MasterKeys::class)
-        every { MasterKeys.getOrCreate(any()) } returns "test-master-key"
-        mockkStatic(EncryptedSharedPreferences::class)
-        every {
-            EncryptedSharedPreferences.create(
-                "hermes_secure_prefs",
-                "test-master-key",
-                any(),
-                any<EncryptedSharedPreferences.PrefKeyEncryptionScheme>(),
-                any<EncryptedSharedPreferences.PrefValueEncryptionScheme>(),
-            )
-        } answers { if (prefsAvailable) prefs else throw IllegalStateException("keystore unavailable") }
     }
 
     @After

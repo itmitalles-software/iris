@@ -1,10 +1,10 @@
 package io.wutz.apollo.data.config
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
 import androidx.datastore.core.DataMigration
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
+import io.wutz.apollo.data.local.LegacyEncryptedPrefsReader
 import io.wutz.apollo.data.model.PinnedModel
 import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.theme.ThemePreference
@@ -13,6 +13,9 @@ import kotlinx.serialization.decodeFromString
 
 class ServerStoreMigration(
     private val context: Context,
+    private val legacyPrefsProvider: () -> SharedPreferences? = {
+        LegacyEncryptedPrefsReader.openIfExists(context.applicationContext, PREFS_FILE)
+    },
 ) : DataMigration<ServerStoreState> {
     companion object {
         private const val PREFS_FILE = "hermes_secure_prefs"
@@ -126,20 +129,10 @@ class ServerStoreMigration(
         Log.d("ServerStoreMigration", "Migration cleanup complete.")
     }
 
-    // security-crypto 1.1.0 deprecates the whole library with no drop-in replacement.
-    // Moving off it needs a Keystore + DataStore migration; until then it stays in use here.
-    @Suppress("DEPRECATION")
-    private fun getPrefs(): android.content.SharedPreferences? =
+    private fun getPrefs(): SharedPreferences? =
         try {
-            val masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
-            EncryptedSharedPreferences.create(
-                PREFS_FILE,
-                masterKey,
-                context.applicationContext,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-            )
-        } catch (e: Exception) {
+            legacyPrefsProvider()
+        } catch (_: Exception) {
             null
         }
 }
