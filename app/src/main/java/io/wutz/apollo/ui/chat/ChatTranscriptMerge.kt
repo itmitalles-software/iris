@@ -699,6 +699,21 @@ private fun List<ChatMessage>.inTranscriptOrder(
     val localAnchors = mutableMapOf<String, Long>()
     val pendingOrderByLocal = mutableMapOf<String, Long>()
     val byId = (previous + this).associateBy { it.id }
+
+    fun resolvePredecessorChain(startId: String): Pair<Long?, ChatMessage?> {
+        val visited = mutableSetOf<String>()
+        var currentId: String? = startId
+        var lastFound: ChatMessage? = null
+        while (currentId != null && visited.add(currentId)) {
+            val node = byId[currentId] ?: break
+            val order = resolvedOrders[node.id] ?: node.canonicalOrder
+            if (order != null) return order to node
+            lastFound = node
+            currentId = node.localPredecessorId
+        }
+        return null to lastFound
+    }
+
     // #1451: an observed live block must stay before its later confirmed USER successor,
     // even when its own REST echoes are absent. Successor anchors derive only from genuinely
     // observed current lists (never cache concatenations) and only from later USER prompts.
@@ -767,6 +782,36 @@ private fun List<ChatMessage>.inTranscriptOrder(
             } else if (hasPendingPredecessor && message.localAnchorOrder == null && message.localOrder == null) {
                 pendingOrderByLocal[message.id] = pendingLocalOrder ?: Long.MAX_VALUE
             }
+        } else if (message.isHistoricalCache &&
+            (message.localPredecessorId != null || message.localAnchorOrder != null)
+        ) {
+            val (predecessorOrder, rootPredecessor) =
+                message.localPredecessorId?.let(::resolvePredecessorChain) ?: (null to null)
+            localAnchors[message.id] =
+                when {
+                    predecessorOrder != null -> {
+                        predecessorOrder
+                    }
+
+                    rootPredecessor != null &&
+                        !rootPredecessor.isRestoredUnconfirmed &&
+                        (!rootPredecessor.isHistoricalCache || rootPredecessor.localAnchorOrder != null) -> {
+                        (nextCanonicalOrder[message.id] ?: nextCanonicalOrder[rootPredecessor.id])
+                            ?.let { it - 1L } ?: Long.MAX_VALUE
+                    }
+
+                    else -> {
+                        message.localAnchorOrder?.takeIf { it >= 0L } ?: beforeCanonical
+                    }
+                }
+            if (message.localOrder == null &&
+                predecessorOrder == null &&
+                rootPredecessor != null &&
+                !rootPredecessor.isRestoredUnconfirmed &&
+                (!rootPredecessor.isHistoricalCache || rootPredecessor.localAnchorOrder != null)
+            ) {
+                pendingOrderByLocal[message.id] = rootPredecessor.localOrder ?: Long.MAX_VALUE
+            }
         } else if (message.isHistoricalCache || message.isRestoredUnconfirmed) {
             // Room groups UUID-only rows after all confirmed rows; that predecessor is
             // not a chronological anchor. Restored legacy rows stay before the server
@@ -804,6 +849,24 @@ internal fun ChatMessage.isPermanentlyLocal(): Boolean =
 /** Capture visible placement before persistence/RPC suspension, not from Room's grouped cache order. */
 internal fun ChatMessage.withLocalTranscriptAnchor(previous: List<ChatMessage>): ChatMessage {
     if (!isPermanentlyLocal() || canonicalRestId != null || isSessionStartMarker()) return this
+    val preceding = previous.lastOrNull { it.canonicalOrder != null }
+    val pending =
+        previous.drop((preceding?.let { previous.indexOf(it) } ?: -1) + 1).lastOrNull {
+            !it.isPermanentlyLocal() && !it.isHistoricalCache && !it.isRestoredUnconfirmed
+        }
+    return copy(localAnchorOrder = preceding?.canonicalOrder ?: -1L, localPredecessorId = pending?.id)
+}
+
+/**
+ * Capture live placement for tool/assistant rows before persistence so resumed running turns
+ * stay below the user prompt instead of falling back to the legacy pre-history anchor.
+ */
+internal fun ChatMessage.withLiveTranscriptAnchor(previous: List<ChatMessage>): ChatMessage {
+    if (canonicalRestId != null || isSessionStartMarker() ||
+        localAnchorOrder != null || localPredecessorId != null
+    ) {
+        return this
+    }
     val preceding = previous.lastOrNull { it.canonicalOrder != null }
     val pending =
         previous.drop((preceding?.let { previous.indexOf(it) } ?: -1) + 1).lastOrNull {
