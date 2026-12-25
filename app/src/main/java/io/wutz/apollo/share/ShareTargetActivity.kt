@@ -21,15 +21,28 @@ import io.wutz.apollo.MainActivity
 class ShareTargetActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val source = intent
-        if (source.action == Intent.ACTION_SEND || source.action == Intent.ACTION_SEND_MULTIPLE) {
-            val forward = buildForwardedShareIntent(this, source)
+        forwardShareWithFallback(
+            source = intent,
+            buildForward = { buildForwardedShareIntent(this, it) },
+            start = ::startActivity,
+        )
+        finish()
+    }
+
+    internal companion object {
+        internal fun forwardShareWithFallback(
+            source: Intent,
+            buildForward: (Intent) -> Intent,
+            start: (Intent) -> Unit,
+        ) {
+            if (source.action != Intent.ACTION_SEND && source.action != Intent.ACTION_SEND_MULTIPLE) return
+            val forward = buildForward(source)
             try {
-                startActivity(forward)
+                start(forward)
             } catch (_: SecurityException) {
                 // The sender shared a URI without granting it to us; we cannot re-grant it.
                 // Forward the text alone: MainActivity drops the unreadable stream and tells the user.
-                startActivity(
+                start(
                     forward.apply {
                         clipData = null
                         removeExtra(Intent.EXTRA_STREAM)
@@ -38,10 +51,7 @@ class ShareTargetActivity : Activity() {
                 )
             }
         }
-        finish()
-    }
 
-    internal companion object {
         fun buildForwardedShareIntent(
             source: Intent,
             targetClass: Class<*> = MainActivity::class.java,

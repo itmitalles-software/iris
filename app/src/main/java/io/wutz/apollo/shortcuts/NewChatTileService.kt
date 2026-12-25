@@ -7,6 +7,21 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 
+internal fun updateActionTile(tile: Tile?) {
+    tile?.apply {
+        state = Tile.STATE_INACTIVE
+        updateTile()
+    }
+}
+
+internal fun dispatchTileClick(
+    isLocked: Boolean,
+    unlockAndRun: (Runnable) -> Unit,
+    openNewChat: () -> Unit,
+) {
+    if (isLocked) unlockAndRun(Runnable(openNewChat)) else openNewChat()
+}
+
 /**
  * Quick Settings tile that opens Iris with a new chat. It is an action tile without on/off
  * state; on a locked device the system asks to unlock first.
@@ -14,15 +29,12 @@ import android.service.quicksettings.TileService
 class NewChatTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
-        qsTile?.apply {
-            state = Tile.STATE_INACTIVE
-            updateTile()
-        }
+        updateActionTile(qsTile)
     }
 
     override fun onClick() {
         super.onClick()
-        if (isLocked) unlockAndRun(::openNewChat) else openNewChat()
+        dispatchTileClick(isLocked = isLocked, unlockAndRun = ::unlockAndRun, openNewChat = ::openNewChat)
     }
 
     private fun openNewChat() {
