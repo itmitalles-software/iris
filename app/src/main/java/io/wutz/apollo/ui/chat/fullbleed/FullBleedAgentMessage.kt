@@ -124,7 +124,7 @@ internal fun FullBleedAgentMessage(
             remember(message.content, message.attachments) {
                 splitByMedia(message.content, message.attachments)
             }
-        segments.forEach { segment ->
+        segments.forEachIndexed { index, segment ->
             when (segment) {
                 is MessageSegment.Text -> {
                     SelectionContainer {
@@ -135,6 +135,7 @@ internal fun FullBleedAgentMessage(
                             searchQuery = searchQuery,
                             isCurrentMatch = isCurrentMatch,
                             onImageClick = onImageClick,
+                            imageCacheScope = message.id,
                         )
                     }
                 }
@@ -150,6 +151,8 @@ internal fun FullBleedAgentMessage(
                         openingPath = openingAttachmentPath,
                         canSave = canSaveAttachment,
                         onImageClick = onImageClick,
+                        frameKey = "${message.id}:$index",
+                        cacheScope = message.id,
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                 }

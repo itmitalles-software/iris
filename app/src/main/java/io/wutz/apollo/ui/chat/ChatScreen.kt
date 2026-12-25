@@ -1210,6 +1210,7 @@ fun ChatScreen(
                     title = image.name.ifBlank { null },
                     mimeType = image.mimeType,
                     allowLocalFiles = image.allowLocalFiles,
+                    cacheScope = image.cacheScope,
                 )
             }
 

@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.mediaNameFromPath
+import io.wutz.apollo.data.remote.buildScopedImageRequest
 import io.wutz.apollo.theme.onScrim
 
 /**
@@ -48,13 +50,16 @@ internal fun ImageViewerContent(
     title: String?,
     mimeType: String?,
     allowLocalFiles: Boolean = true,
+    cacheScope: String? = null,
 ) {
+    val context = LocalContext.current
     val transform = remember { ImageViewerTransform() }
     val displayName =
         remember(mediaUri, title) {
             title?.takeIf { it.isNotBlank() } ?: mediaNameFromPath(mediaUri)
         }
     val export = rememberMediaExportActions(mediaUri, mimeType, displayName, allowLocalFiles)
+    val imageModel = remember(context, mediaUri, cacheScope) { buildScopedImageRequest(context, mediaUri, cacheScope) }
 
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -66,7 +71,7 @@ internal fun ImageViewerContent(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 AsyncImage(
-                    model = mediaUri,
+                    model = imageModel,
                     contentDescription =
                         title?.takeIf { it.isNotBlank() }
                             ?: stringResource(R.string.image_viewer_content_desc),

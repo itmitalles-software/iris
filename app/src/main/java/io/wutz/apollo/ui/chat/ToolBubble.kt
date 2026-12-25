@@ -300,7 +300,12 @@ internal fun ToolBubble(
                         // Clean structured expanded view
                         Box {
                             SelectionContainer {
-                                ExpandedToolContent(view, contentColor, statusColors)
+                                ExpandedToolContent(
+                                    view = view,
+                                    contentColor = contentColor,
+                                    statusColors = statusColors,
+                                    imageCacheScope = "${message.id}:${message.toolStatus?.name.orEmpty()}",
+                                )
                             }
                             CopyButton(
                                 visible = showCopyButton,
