@@ -71,6 +71,26 @@ class MainActivity : ComponentActivity() {
          */
         internal fun isReplayedFromHistory(flags: Int): Boolean =
             flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+
+        internal fun handleHostPause(context: Context) {
+            ExternalActivityLifecycleGuard.onHostPaused()
+            // Prepare the FGS while still eligible to start it. A pause alone does
+            // not mean background: rotation also pauses and recreates this activity.
+            NotificationHelper.start(context)
+        }
+
+        internal fun handleHostStop(
+            context: Context,
+            isChangingConfigurations: Boolean,
+        ) {
+            // isChangingConfigurations is reliable here, not during onPause.
+            // Keep the shared socket alive across recreation, but still release an
+            // idle connection when the user really leaves the app or locks the phone.
+            if (!isChangingConfigurations) {
+                NotificationHelper.setAppForeground(context, false)
+                AppLock.onBackground()
+            }
+        }
     }
 
     private var baseContextLanguageCode: String = LocaleContextWrapper.SYSTEM_LANGUAGE
@@ -230,21 +250,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        ExternalActivityLifecycleGuard.onHostPaused()
-        // Prepare the FGS while still eligible to start it. A pause alone does
-        // not mean background: rotation also pauses and recreates this activity.
-        NotificationHelper.start(this)
+        handleHostPause(this)
         super.onPause()
     }
 
     override fun onStop() {
-        // isChangingConfigurations is reliable here, not during onPause.
-        // Keep the shared socket alive across recreation, but still release an
-        // idle connection when the user really leaves the app or locks the phone.
-        if (!isChangingConfigurations) {
-            NotificationHelper.setAppForeground(this, false)
-            AppLock.onBackground()
-        }
+        handleHostStop(this, isChangingConfigurations)
         super.onStop()
     }
 
