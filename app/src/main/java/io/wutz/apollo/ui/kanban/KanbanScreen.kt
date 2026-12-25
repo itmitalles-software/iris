@@ -60,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +88,7 @@ import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.common.SearchBar
 import io.wutz.apollo.ui.common.SkeletonListState
+import io.wutz.apollo.ui.common.StringSetSaver
 import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
@@ -124,8 +126,8 @@ fun KanbanScreen(
     var query by remember { mutableStateOf("") }
     var selectedAssignee by remember { mutableStateOf<String?>(null) }
     var selectedTenant by remember { mutableStateOf<String?>(null) }
-    var showFilterSheet by remember { mutableStateOf(false) }
-    var showWorkersDialog by remember { mutableStateOf(false) }
+    var showFilterSheet by rememberSaveable { mutableStateOf(false) }
+    var showWorkersDialog by rememberSaveable { mutableStateOf(false) }
 
     val filteredTasks =
         remember(
@@ -159,27 +161,42 @@ fun KanbanScreen(
         remember(filteredTasks) {
             filteredTasks.groupBy { it.status.lowercase() }
         }
-    var showAddTaskDialog by remember { mutableStateOf(false) }
-    var createTaskDefaultColumn by remember { mutableStateOf(DEFAULT_COLUMN) }
-    var taskForActions by remember { mutableStateOf<KanbanTask?>(null) }
-    var confirmTarget by remember { mutableStateOf<Pair<KanbanTask, KanbanTaskAction>?>(null) }
-    var summaryTarget by remember { mutableStateOf<Pair<KanbanTask, KanbanTaskAction>?>(null) }
+    var showAddTaskDialog by rememberSaveable { mutableStateOf(false) }
+    var createTaskDefaultColumn by rememberSaveable { mutableStateOf(DEFAULT_COLUMN) }
+    var taskForActionsId by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmActionName by rememberSaveable { mutableStateOf<String?>(null) }
+    var summaryTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var summaryActionName by rememberSaveable { mutableStateOf<String?>(null) }
+    val taskForActions = taskForActionsId?.let { id -> state.tasks.firstOrNull { it.id == id } }
+    val confirmTarget =
+        confirmTaskId?.let { id ->
+            val task = state.tasks.firstOrNull { it.id == id } ?: return@let null
+            val action = KanbanTaskAction.entries.firstOrNull { it.name == confirmActionName } ?: return@let null
+            task to action
+        }
+    val summaryTarget =
+        summaryTaskId?.let { id ->
+            val task = state.tasks.firstOrNull { it.id == id } ?: return@let null
+            val action = KanbanTaskAction.entries.firstOrNull { it.name == summaryActionName } ?: return@let null
+            task to action
+        }
 
     // Multi-select & Bulk operations state
-    var isMultiSelectMode by remember { mutableStateOf(false) }
-    var selectedTaskIds by remember { mutableStateOf(setOf<String>()) }
-    var showBulkMoveDialog by remember { mutableStateOf(false) }
-    var showBulkCompleteDialog by remember { mutableStateOf(false) }
-    var showBulkAssignDialog by remember { mutableStateOf(false) }
-    var showBulkDeleteDialog by remember { mutableStateOf(false) }
-    var showBulkArchiveDialog by remember { mutableStateOf(false) }
-    var showBulkUnassignDialog by remember { mutableStateOf(false) }
+    var isMultiSelectMode by rememberSaveable { mutableStateOf(false) }
+    var selectedTaskIds by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(setOf<String>()) }
+    var showBulkMoveDialog by rememberSaveable { mutableStateOf(false) }
+    var showBulkCompleteDialog by rememberSaveable { mutableStateOf(false) }
+    var showBulkAssignDialog by rememberSaveable { mutableStateOf(false) }
+    var showBulkDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var showBulkArchiveDialog by rememberSaveable { mutableStateOf(false) }
+    var showBulkUnassignDialog by rememberSaveable { mutableStateOf(false) }
 
     // Board management dialogs
-    var showCreateBoardDialog by remember { mutableStateOf(false) }
-    var showBoardSettingsDialog by remember { mutableStateOf(false) }
-    var showDeleteBoardDialog by remember { mutableStateOf(false) }
-    var showOrchestrationDialog by remember { mutableStateOf(false) }
+    var showCreateBoardDialog by rememberSaveable { mutableStateOf(false) }
+    var showBoardSettingsDialog by rememberSaveable { mutableStateOf(false) }
+    var showDeleteBoardDialog by rememberSaveable { mutableStateOf(false) }
+    var showOrchestrationDialog by rememberSaveable { mutableStateOf(false) }
 
     // Board Transfer (Export / Import)
     var pendingExportPath by rememberPendingKanbanExportPath()
@@ -341,7 +358,7 @@ fun KanbanScreen(
                                 if (isMultiSelectMode) {
                                     toggleTaskSelection(clickedTask)
                                 } else {
-                                    taskForActions = clickedTask
+                                    taskForActionsId = clickedTask.id
                                 }
                             },
                         )
@@ -375,14 +392,24 @@ fun KanbanScreen(
                                 task = task,
                                 actions = actions,
                                 onAction = { action ->
-                                    taskForActions = null
+                                    taskForActionsId = null
                                     when {
-                                        action.needsSummary -> summaryTarget = task to action
-                                        action.needsConfirm -> confirmTarget = task to action
-                                        else -> viewModel.moveTask(task, action)
+                                        action.needsSummary -> {
+                                            summaryTaskId = task.id
+                                            summaryActionName = action.name
+                                        }
+
+                                        action.needsConfirm -> {
+                                            confirmTaskId = task.id
+                                            confirmActionName = action.name
+                                        }
+
+                                        else -> {
+                                            viewModel.moveTask(task, action)
+                                        }
                                     }
                                 },
-                                onDismiss = { taskForActions = null },
+                                onDismiss = { taskForActionsId = null },
                             )
                         }
                     }
@@ -391,24 +418,33 @@ fun KanbanScreen(
                         ConfirmActionDialog(
                             message = stringResource(action.confirmRes()),
                             onConfirm = {
-                                confirmTarget = null
+                                confirmTaskId = null
+                                confirmActionName = null
                                 if (action.needsSummary) {
-                                    summaryTarget = task to action
+                                    summaryTaskId = task.id
+                                    summaryActionName = action.name
                                 } else {
                                     viewModel.moveTask(task, action)
                                 }
                             },
-                            onDismiss = { confirmTarget = null },
+                            onDismiss = {
+                                confirmTaskId = null
+                                confirmActionName = null
+                            },
                         )
                     }
 
                     summaryTarget?.let { (task, action) ->
                         CompleteTaskDialog(
                             onConfirm = { summary ->
-                                summaryTarget = null
+                                summaryTaskId = null
+                                summaryActionName = null
                                 viewModel.moveTask(task, action, summary)
                             },
-                            onDismiss = { summaryTarget = null },
+                            onDismiss = {
+                                summaryTaskId = null
+                                summaryActionName = null
+                            },
                         )
                     }
 
@@ -1370,10 +1406,10 @@ private fun KanbanCreateBoardDialog(
     onCreate: (slug: String, name: String?, description: String?, projectId: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var boardSlug by remember { mutableStateOf("") }
-    var boardName by remember { mutableStateOf("") }
-    var boardDesc by remember { mutableStateOf("") }
-    var selectedProjId by remember { mutableStateOf<String?>(null) }
+    var boardSlug by rememberSaveable { mutableStateOf("") }
+    var boardName by rememberSaveable { mutableStateOf("") }
+    var boardDesc by rememberSaveable { mutableStateOf("") }
+    var selectedProjId by rememberSaveable { mutableStateOf<String?>(null) }
     var projectDropdownExpanded by remember { mutableStateOf(false) }
 
     AlertDialog(

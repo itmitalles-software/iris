@@ -59,7 +59,8 @@ fun InstalledSkillsView(
     onRefresh: () -> Unit,
     onBrowseHub: () -> Unit,
 ) {
-    var showDetail by remember { mutableStateOf<Skill?>(null) }
+    var detailSkillName by rememberSaveable { mutableStateOf<String?>(null) }
+    val showDetail = detailSkillName?.let { name -> state.skills.firstOrNull { it.name == name } }
     var skillToUninstall by rememberSaveable { mutableStateOf<String?>(null) }
 
     val categories =
@@ -173,7 +174,7 @@ fun InstalledSkillsView(
                                     null
                                 },
                             isUninstalling = isUninstalling && uninstallingSkillName == skill.name,
-                            onClick = { showDetail = skill },
+                            onClick = { detailSkillName = skill.name },
                         )
                     }
                 }
@@ -199,7 +200,7 @@ fun InstalledSkillsView(
         DetailDialog(
             title = skill.name,
             rows = skill.copy(source = skill.source?.let { skillSourceLabel(it) }).toDetailRows(),
-            onDismiss = { showDetail = null },
+            onDismiss = { detailSkillName = null },
         )
     }
 }

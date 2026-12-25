@@ -28,7 +28,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,11 +73,11 @@ fun EditBotBottomSheet(
     onDelete: () -> Unit,
 ) {
     val meta = bot.botMeta()
-    var title by remember { mutableStateOf(meta?.title ?: bot.effectiveTitle) }
-    var description by remember { mutableStateOf(meta?.description ?: bot.effectiveDescription) }
-    var selectedShape by remember { mutableStateOf(meta?.avatar?.shape ?: "circle") }
-    var selectedColor by remember { mutableStateOf(meta?.avatar?.color ?: PALETTE_COLORS[0]) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var title by rememberSaveable(bot.name) { mutableStateOf(meta?.title ?: bot.effectiveTitle) }
+    var description by rememberSaveable(bot.name) { mutableStateOf(meta?.description ?: bot.effectiveDescription) }
+    var selectedShape by rememberSaveable(bot.name) { mutableStateOf(meta?.avatar?.shape ?: "circle") }
+    var selectedColor by rememberSaveable(bot.name) { mutableStateOf(meta?.avatar?.color ?: PALETTE_COLORS[0]) }
+    var showDeleteConfirm by rememberSaveable(bot.name) { mutableStateOf(false) }
 
     if (showDeleteConfirm) {
         AlertDialog(

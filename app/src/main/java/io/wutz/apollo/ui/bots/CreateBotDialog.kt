@@ -24,7 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,11 +63,11 @@ fun CreateBotDialog(
     onDismiss: () -> Unit,
     onCreate: (name: String, title: String, description: String, shape: String, color: String) -> Unit,
 ) {
-    var name by remember { mutableStateOf("") }
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var selectedShape by remember { mutableStateOf("circle") }
-    var selectedColor by remember { mutableStateOf(PALETTE_COLORS[0]) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var selectedShape by rememberSaveable { mutableStateOf("circle") }
+    var selectedColor by rememberSaveable { mutableStateOf(PALETTE_COLORS[0]) }
 
     val isValid = name.isNotBlank() && name.trim().matches(Regex("^[a-zA-Z0-9_-]+$"))
 

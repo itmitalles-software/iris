@@ -148,8 +148,8 @@ fun KanbanTaskScreen(
             stringResource(R.string.kanban_tab_activity),
             stringResource(R.string.kanban_tab_files),
         )
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var runToTerminate by remember { mutableStateOf<Long?>(null) }
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var runToTerminate by rememberSaveable { mutableStateOf<Long?>(null) }
 
     // The ViewModel is Activity-scoped: stop its polling and events socket once this screen is gone.
     DisposableEffect(viewModel) {
@@ -945,8 +945,8 @@ private fun TaskDescriptionCard(
     body: String?,
     onSaveDescription: (String) -> Unit,
 ) {
-    var isEditingDescription by remember { mutableStateOf(false) }
-    var descriptionDraft by remember(body) { mutableStateOf(body ?: "") }
+    var isEditingDescription by rememberSaveable { mutableStateOf(false) }
+    var descriptionDraft by rememberSaveable(body) { mutableStateOf(body ?: "") }
     Card(
         shape = MaterialTheme.shapes.small,
         modifier =
@@ -1493,7 +1493,8 @@ private fun TaskFilesTab(
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    var attachmentToDelete by remember { mutableStateOf<KanbanAttachment?>(null) }
+    var attachmentToDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val attachmentToDelete = attachmentToDeleteId?.let { id -> attachments.firstOrNull { it.id == id } }
     var attachmentToDownload by remember { mutableStateOf<KanbanAttachment?>(null) }
     val downloadLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -1663,7 +1664,7 @@ private fun TaskFilesTab(
                                     contentDescription = stringResource(R.string.kanban_download_attachment),
                                 )
                             }
-                            IconButton(onClick = { attachmentToDelete = att }, enabled = !isDeleting) {
+                            IconButton(onClick = { attachmentToDeleteId = att.id }, enabled = !isDeleting) {
                                 Icon(
                                     Icons.Filled.Delete,
                                     contentDescription = stringResource(R.string.kanban_delete_attachment),
@@ -1682,10 +1683,10 @@ private fun TaskFilesTab(
             confirmText = stringResource(R.string.kanban_delete_attachment),
             isDestructive = true,
             onConfirm = {
-                attachmentToDelete = null
+                attachmentToDeleteId = null
                 viewModel.deleteAttachment(board, taskId, attachment.id)
             },
-            onDismiss = { attachmentToDelete = null },
+            onDismiss = { attachmentToDeleteId = null },
         )
     }
 }

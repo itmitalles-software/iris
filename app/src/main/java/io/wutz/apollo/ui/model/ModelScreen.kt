@@ -493,7 +493,7 @@ private fun AuxTasksDialog(
     onResetAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var confirmResetAll by remember { mutableStateOf(false) }
+    var confirmResetAll by rememberSaveable { mutableStateOf(false) }
     if (confirmResetAll) {
         ConfirmDialog(
             title = stringResource(R.string.model_reset_all_auto_confirm_title),

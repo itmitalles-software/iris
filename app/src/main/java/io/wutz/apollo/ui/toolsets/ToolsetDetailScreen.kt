@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,7 +96,11 @@ fun ToolsetDetailScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val config = state.config
 
-    var deleteTarget by remember { mutableStateOf<ToolsetEnvVar?>(null) }
+    var deleteTargetKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val deleteTarget =
+        deleteTargetKey?.let { key ->
+            config?.providers?.flatMap { it.envVars }?.firstOrNull { it.key == key }
+        }
 
     // The VM is shared across all toolset detail entries (activity-level
     // ViewModelStoreOwner) — drive it with the CURRENT entry's toolset.
@@ -109,13 +114,13 @@ fun ToolsetDetailScreen(
 
     deleteTarget?.let { envVar ->
         AlertDialog(
-            onDismissRequest = { deleteTarget = null },
+            onDismissRequest = { deleteTargetKey = null },
             title = { Text(stringResource(R.string.toolset_delete_env_title)) },
             text = { Text(stringResource(R.string.toolset_delete_env_message, envVar.key)) },
             confirmButton = {
                 Button(
                     onClick = {
-                        deleteTarget = null
+                        deleteTargetKey = null
                         viewModel.clearEnvVar(envVar.key)
                     },
                     colors =
@@ -127,7 +132,7 @@ fun ToolsetDetailScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
+                TextButton(onClick = { deleteTargetKey = null }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -171,7 +176,7 @@ fun ToolsetDetailScreen(
                     onToggleExpanded = viewModel::toggleProviderExpanded,
                     onSelectProvider = viewModel::selectProvider,
                     onSaveEnv = viewModel::saveEnvVar,
-                    onRequestDeleteEnv = { deleteTarget = it },
+                    onRequestDeleteEnv = { deleteTargetKey = it.key },
                     onRevealEnv = viewModel::revealEnvVar,
                     onHideEnv = viewModel::hideEnvVar,
                     onRunPostSetup = viewModel::runPostSetup,

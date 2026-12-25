@@ -1,6 +1,20 @@
 package io.wutz.apollo.ui.kanban
 
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import io.wutz.apollo.data.model.UpdateTaskBody
+
+internal val KanbanModelOverrideSaver: Saver<KanbanModelOverride, Any> =
+    listSaver<KanbanModelOverride, String>(
+        save = { listOf(it.model, it.provider, it.effort) },
+        restore = {
+            KanbanModelOverride(
+                model = it.getOrNull(0).orEmpty(),
+                provider = it.getOrNull(1).orEmpty(),
+                effort = it.getOrNull(2).orEmpty(),
+            )
+        },
+    )
 
 private val ALL_REASONING_EFFORTS = listOf("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
 

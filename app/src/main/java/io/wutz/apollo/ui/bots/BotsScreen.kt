@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,10 +92,12 @@ fun BotsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(initialPage = state.selectedTab.ordinal) { BotsTab.entries.size }
     var isSearchActive by remember { mutableStateOf(false) }
-    var showCreateDialog by remember { mutableStateOf(false) }
-    var showCreateGroupDialog by remember { mutableStateOf(false) }
-    var editingBot by remember { mutableStateOf<ProfileInfo?>(null) }
-    var disbandingGroup by remember { mutableStateOf<GroupInfo?>(null) }
+    var showCreateDialog by rememberSaveable { mutableStateOf(false) }
+    var showCreateGroupDialog by rememberSaveable { mutableStateOf(false) }
+    var editingBotName by rememberSaveable { mutableStateOf<String?>(null) }
+    var disbandingGroupName by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingBot = editingBotName?.let { name -> state.profiles.firstOrNull { it.name == name } }
+    val disbandingGroup = disbandingGroupName?.let { name -> state.displayGroups.firstOrNull { it.name == name } }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(pagerState.currentPage) {
@@ -116,7 +119,7 @@ fun BotsScreen(
 
     disbandingGroup?.let { group ->
         AlertDialog(
-            onDismissRequest = { disbandingGroup = null },
+            onDismissRequest = { disbandingGroupName = null },
             title = {
                 Text(
                     text = stringResource(R.string.bots_group_disband_confirm_title, group.name),
@@ -130,7 +133,7 @@ fun BotsScreen(
                 Button(
                     onClick = {
                         viewModel.disbandGroupChat(group.name) {
-                            disbandingGroup = null
+                            disbandingGroupName = null
                         }
                     },
                     colors =
@@ -143,7 +146,7 @@ fun BotsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { disbandingGroup = null }) {
+                TextButton(onClick = { disbandingGroupName = null }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -153,15 +156,15 @@ fun BotsScreen(
     editingBot?.let { bot ->
         EditBotBottomSheet(
             bot = bot,
-            onDismiss = { editingBot = null },
+            onDismiss = { editingBotName = null },
             onSave = { title, description, shape, color ->
                 viewModel.updateBotMeta(bot.name, title, description, shape, color) {
-                    editingBot = null
+                    editingBotName = null
                 }
             },
             onDelete = {
                 viewModel.deleteBot(bot.name) {
-                    editingBot = null
+                    editingBotName = null
                 }
             },
         )
@@ -439,7 +442,7 @@ fun BotsScreen(
                                                     }
                                                 },
                                                 onEditClick = {
-                                                    editingBot = profile
+                                                    editingBotName = profile.name
                                                 },
                                             )
                                         }
@@ -485,7 +488,7 @@ fun BotsScreen(
                                                 }
                                             },
                                             onDisbandClick = {
-                                                disbandingGroup = group
+                                                disbandingGroupName = group.name
                                             },
                                         )
                                     }

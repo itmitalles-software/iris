@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +62,11 @@ fun HubBrowseView(
     isInstalling: Boolean,
     installingSkillId: String?,
 ) {
-    var hubShowDetail by remember { mutableStateOf<HubSkill?>(null) }
+    var hubDetailId by rememberSaveable { mutableStateOf<String?>(null) }
+    val hubShowDetail =
+        hubDetailId?.let { id ->
+            (state.hubResults + state.hubFeatured).firstOrNull { it.installId == id }
+        }
 
     Column(modifier = Modifier.fillMaxSize()) {
         OutlinedTextField(
@@ -145,7 +150,7 @@ fun HubBrowseView(
                             onInstall = { onInstall(hubSkill) },
                             isInstalling = isInstalling && installingSkillId == hubSkill.installId,
                             onClick = {
-                                hubShowDetail = hubSkill
+                                hubDetailId = hubSkill.installId
                                 hubSkill.identifier?.let { onPreviewHubSkill(it) }
                             },
                         )
@@ -161,7 +166,7 @@ fun HubBrowseView(
                     isInstalling = isInstalling,
                     installingSkillId = installingSkillId,
                     onOpenDetail = { skill ->
-                        hubShowDetail = skill
+                        hubDetailId = skill.installId
                         skill.identifier?.let { onPreviewHubSkill(it) }
                     },
                 )
@@ -211,7 +216,7 @@ fun HubBrowseView(
                 }
             },
             onDismiss = {
-                hubShowDetail = null
+                hubDetailId = null
                 onClearHubScan()
             },
         )
