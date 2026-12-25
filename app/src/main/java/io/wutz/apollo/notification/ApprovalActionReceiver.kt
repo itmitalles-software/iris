@@ -211,6 +211,8 @@ class ApprovalActionReceiver : BroadcastReceiver() {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setGroup(ChatNotificationService.CHAT_NOTIFICATION_GROUP)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
                 .setContentIntent(

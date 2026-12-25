@@ -4,6 +4,8 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import androidx.annotation.VisibleForTesting
+import androidx.core.app.NotificationCompat
+import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import java.util.concurrent.atomic.AtomicLong
 
@@ -52,6 +54,11 @@ internal data class ActiveReplyInfo(
     val timestamp: Long,
     val serverMessageId: Int? = null,
     val tag: String? = null,
+)
+
+internal data class GroupSummaryState(
+    val childCount: Int,
+    val hasSummary: Boolean,
 )
 
 /**
@@ -115,7 +122,40 @@ object ReplyNotificationTracker {
         }.getOrNull().orEmpty()
     }
 
+    private val defaultGroupSummaryStateProvider: (Context) -> GroupSummaryState = { context ->
+        runCatching {
+            val active =
+                notificationManager(context)?.activeNotifications.orEmpty().filter { sbn ->
+                    sbn.id != ChatNotificationService.NOTIFICATION_ID &&
+                        sbn.notification?.group == ChatNotificationService.CHAT_NOTIFICATION_GROUP
+                }
+            GroupSummaryState(
+                childCount = active.count { it.id != ChatNotificationService.GROUP_SUMMARY_NOTIFICATION_ID },
+                hasSummary = active.any { it.id == ChatNotificationService.GROUP_SUMMARY_NOTIFICATION_ID },
+            )
+        }.getOrDefault(GroupSummaryState(childCount = 0, hasSummary = false))
+    }
+
+    private val defaultGroupSummaryBuilder: (Context, Int) -> Notification = { context, count ->
+        val summaryText = context.resources.getQuantityString(R.plurals.notif_group_summary, count, count)
+        NotificationCompat
+            .Builder(context, ChatNotificationService.CHAT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.notif_title))
+            .setContentText(summaryText)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setGroup(ChatNotificationService.CHAT_NOTIFICATION_GROUP)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            // Keep child notifications unread/present when the collapsed group summary is tapped.
+            .setAutoCancel(false)
+            .setContentIntent(ChatNotificationService.buildGroupSummaryContentIntent(context))
+            .build()
+    }
+
     internal var activeNotificationProvider: (Context) -> List<ActiveReplyInfo> = defaultActiveNotificationProvider
+    internal var activeGroupSummaryStateProvider: (Context) -> GroupSummaryState = defaultGroupSummaryStateProvider
+    internal var groupSummaryBuilder: (Context, Int) -> Notification = defaultGroupSummaryBuilder
 
     /** Tag of the slot holding [sessionId]'s latest reply, or the notice that replaced it. */
     fun replyTag(sessionId: String?): String = "reply:${sessionId.orEmpty()}"
@@ -218,7 +258,9 @@ object ReplyNotificationTracker {
         context: Context,
         requestId: String,
     ) {
-        notificationManager(context)?.cancel(requestTag(requestId), ChatNotificationService.PENDING_NOTIFICATION_ID)
+        val manager = notificationManager(context) ?: return
+        manager.cancel(requestTag(requestId), ChatNotificationService.PENDING_NOTIFICATION_ID)
+        syncGroupSummary(context, manager)
     }
 
     /** Posts the alert that [sessionId] finished; it disappears once that chat is read. */
@@ -229,7 +271,9 @@ object ReplyNotificationTracker {
         sessionId: String,
     ) {
         withdrawnSessionAlerts.remove(sessionId)
-        notificationManager(context)?.notify(sessionId, SESSION_COMPLETE_NOTIFICATION_ID, notification)
+        val manager = notificationManager(context) ?: return
+        manager.notify(sessionId, SESSION_COMPLETE_NOTIFICATION_ID, notification)
+        syncGroupSummary(context, manager)
     }
 
     @Synchronized
@@ -290,7 +334,9 @@ object ReplyNotificationTracker {
     ): Boolean {
         if (sessionId.isNullOrBlank()) return false
         if (withdrawnSessionAlerts.add(sessionId)) {
-            notificationManager(context)?.cancel(sessionId, SESSION_COMPLETE_NOTIFICATION_ID)
+            val manager = notificationManager(context)
+            manager?.cancel(sessionId, SESSION_COMPLETE_NOTIFICATION_ID)
+            if (manager != null) syncGroupSummary(context, manager)
         }
         val target = resolveTarget(context, sessionId) ?: return false
         if (target.matches(scopeId, sessionId, completionId)) {
@@ -326,6 +372,7 @@ object ReplyNotificationTracker {
         val tag = if (activeInfo != null) activeInfo.tag else replyTag(sessionId)
         manager.cancel(tag, ChatNotificationService.PENDING_NOTIFICATION_ID)
         targets.remove(sessionId)
+        syncGroupSummary(context, manager)
         return true
     }
 
@@ -384,7 +431,23 @@ object ReplyNotificationTracker {
     ): Boolean {
         val manager = notificationManager(context) ?: return false
         manager.notify(tag, ChatNotificationService.PENDING_NOTIFICATION_ID, notification)
+        syncGroupSummary(context, manager)
         return true
+    }
+
+    private fun syncGroupSummary(
+        context: Context,
+        manager: NotificationManager,
+    ) {
+        val state = activeGroupSummaryStateProvider(context)
+        if (state.childCount >= 2) {
+            manager.notify(
+                ChatNotificationService.GROUP_SUMMARY_NOTIFICATION_ID,
+                groupSummaryBuilder(context, state.childCount),
+            )
+        } else if (state.hasSummary) {
+            manager.cancel(ChatNotificationService.GROUP_SUMMARY_NOTIFICATION_ID)
+        }
     }
 
     @VisibleForTesting
@@ -395,6 +458,8 @@ object ReplyNotificationTracker {
         withdrawnSessionAlerts.clear()
         generationCounter.set(0L)
         activeNotificationProvider = defaultActiveNotificationProvider
+        activeGroupSummaryStateProvider = defaultGroupSummaryStateProvider
+        groupSummaryBuilder = defaultGroupSummaryBuilder
     }
 
     @VisibleForTesting

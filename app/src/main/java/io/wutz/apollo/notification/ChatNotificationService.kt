@@ -246,6 +246,8 @@ class ChatNotificationService : Service() {
         internal const val CHAT_CHANNEL_ID = "hermes_chat"
         internal const val NOTIFICATION_ID = 1
         internal const val PENDING_NOTIFICATION_ID = 2
+        internal const val GROUP_SUMMARY_NOTIFICATION_ID = 3
+        internal const val CHAT_NOTIFICATION_GROUP = "io.wutz.apollo.CHAT_ALERTS"
 
         /** Lets a prompt notification reach the shade before its tap is completed with the chat. */
         private const val CHAT_LOOKUP_DELAY_MS = 300L
@@ -299,6 +301,20 @@ class ChatNotificationService : Service() {
                 notificationTag?.hashCode() ?: 0,
                 intent,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_ONE_SHOT,
+            )
+        }
+
+        /** Opens the app without targeting a specific chat or clearing unread child notifications. */
+        internal fun buildGroupSummaryContentIntent(context: Context): PendingIntent {
+            val intent =
+                Intent(context, MainActivity::class.java)
+                    .setPackage(context.packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            return PendingIntent.getActivity(
+                context,
+                GROUP_SUMMARY_NOTIFICATION_ID,
+                intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         }
 
@@ -785,6 +801,8 @@ class ChatNotificationService : Service() {
             .setStyle(NotificationCompat.BigTextStyle().bigText(visibleText))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setGroup(CHAT_NOTIFICATION_GROUP)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
     }
@@ -827,6 +845,8 @@ class ChatNotificationService : Service() {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(visibleBody))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setGroup(CHAT_NOTIFICATION_GROUP)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
                 .setAutoCancel(true)
                 .setContentIntent(buildContentIntent(this, ref.storedId))
                 .build()

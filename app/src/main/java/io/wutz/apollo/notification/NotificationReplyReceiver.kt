@@ -74,6 +74,8 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
             .setContentTitle(context.getString(R.string.notif_title))
             .setContentText(context.getString(R.string.notif_replied))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setGroup(ChatNotificationService.CHAT_NOTIFICATION_GROUP)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setAutoCancel(true)
             .addExtras(
                 android.os.Bundle().apply {
@@ -102,6 +104,8 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setGroup(ChatNotificationService.CHAT_NOTIFICATION_GROUP)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setAutoCancel(true)
             .setContentIntent(
                 ChatNotificationService.buildContentIntent(
@@ -157,6 +161,8 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setGroup(ChatNotificationService.CHAT_NOTIFICATION_GROUP)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
                 .setAutoCancel(true)
                 .setContentIntent(
                     ChatNotificationService.buildContentIntent(
@@ -216,6 +222,8 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setGroup(ChatNotificationService.CHAT_NOTIFICATION_GROUP)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             // Stays after the tap, so the text is still there when the chat turns out not to have it.
             .setAutoCancel(false)
             .setContentIntent(

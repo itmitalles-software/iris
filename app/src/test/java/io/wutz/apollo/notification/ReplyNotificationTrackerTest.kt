@@ -383,4 +383,89 @@ class ReplyNotificationTrackerTest {
         ReplyNotificationTracker.onMessageVisible(mockContext, "p", "sess-1", null)
         verify(exactly = 2) { mockNotificationManager.cancel("sess-1", 10_000) }
     }
+
+    @Test
+    fun `group summary is omitted for a single active chat notification`() {
+        val alert = mockk<Notification>()
+        val summary = mockk<Notification>()
+        ReplyNotificationTracker.activeGroupSummaryStateProvider = {
+            GroupSummaryState(childCount = 1, hasSummary = false)
+        }
+        ReplyNotificationTracker.groupSummaryBuilder = { _, _ -> summary }
+
+        ReplyNotificationTracker.postRequestNotification(mockContext, alert, "req-1")
+
+        verify(exactly = 0) {
+            mockNotificationManager.notify(ChatNotificationService.GROUP_SUMMARY_NOTIFICATION_ID, any())
+        }
+        verify(exactly = 0) {
+            mockNotificationManager.cancel(ChatNotificationService.GROUP_SUMMARY_NOTIFICATION_ID)
+        }
+    }
+
+    @Test
+    fun `group summary is posted for two or more chat notifications and cleared when down to one`() {
+        val alert = mockk<Notification>()
+        val summary = mockk<Notification>()
+        var observedCount: Int? = null
+        var state = GroupSummaryState(childCount = 2, hasSummary = false)
+        ReplyNotificationTracker.activeGroupSummaryStateProvider = { state }
+        ReplyNotificationTracker.groupSummaryBuilder = { _, count ->
+            observedCount = count
+            summary
+        }
+
+        ReplyNotificationTracker.postRequestNotification(mockContext, alert, "req-1")
+
+        assertEquals(2, observedCount)
+        verify(exactly = 1) {
+            mockNotificationManager.notify(ChatNotificationService.GROUP_SUMMARY_NOTIFICATION_ID, summary)
+        }
+
+        state = GroupSummaryState(childCount = 1, hasSummary = true)
+        ReplyNotificationTracker.cancelRequestNotification(mockContext, "req-1")
+
+        verify(exactly = 1) {
+            mockNotificationManager.cancel(ChatNotificationService.GROUP_SUMMARY_NOTIFICATION_ID)
+        }
+    }
+
+    @Test
+    fun `group summary state counts only non-foreground non-summary notifications in the chat group`() {
+        val childOne =
+            mockk<StatusBarNotification> {
+                every { id } returns ChatNotificationService.PENDING_NOTIFICATION_ID
+                every { notification } returns
+                    mockk { every { group } returns ChatNotificationService.CHAT_NOTIFICATION_GROUP }
+            }
+        val childTwo =
+            mockk<StatusBarNotification> {
+                every { id } returns 10_000
+                every { notification } returns
+                    mockk { every { group } returns ChatNotificationService.CHAT_NOTIFICATION_GROUP }
+            }
+        val fgService =
+            mockk<StatusBarNotification> {
+                every { id } returns ChatNotificationService.NOTIFICATION_ID
+                every { notification } returns
+                    mockk { every { group } returns ChatNotificationService.CHAT_NOTIFICATION_GROUP }
+            }
+        val existingSummary =
+            mockk<StatusBarNotification> {
+                every { id } returns ChatNotificationService.GROUP_SUMMARY_NOTIFICATION_ID
+                every { notification } returns
+                    mockk { every { group } returns ChatNotificationService.CHAT_NOTIFICATION_GROUP }
+            }
+        val otherGroup =
+            mockk<StatusBarNotification> {
+                every { id } returns 99
+                every { notification } returns mockk { every { group } returns "other.group" }
+            }
+        every { mockNotificationManager.activeNotifications } returns
+            arrayOf(childOne, childTwo, fgService, existingSummary, otherGroup)
+
+        val computed = ReplyNotificationTracker.activeGroupSummaryStateProvider(mockContext)
+
+        assertEquals(GroupSummaryState(childCount = 2, hasSummary = true), computed)
+    }
 }
