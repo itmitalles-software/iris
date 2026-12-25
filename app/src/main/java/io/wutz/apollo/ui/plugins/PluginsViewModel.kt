@@ -912,6 +912,10 @@ class PluginsViewModel(
                                 }
                             valuesToSave[field.key] = parsed
                         }
+
+                        PluginSettingFieldType.UNKNOWN -> {
+                            Unit
+                        }
                     }
                 }
 

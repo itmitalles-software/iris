@@ -2,6 +2,8 @@ package io.wutz.apollo.data.ws
 
 import io.wutz.apollo.data.remote.OkHttpProvider
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.elementNames
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -372,5 +374,19 @@ class PluginManageModelsTest {
         assertEquals("Validation failed: port must be an integer", result.error)
         assertNull(result.written)
         assertNull(result.plugin)
+    }
+
+    @Test
+    fun `plugin enums cover the published gateway contract`() {
+        fun names(descriptor: SerialDescriptor) = descriptor.elementNames.toSet()
+
+        assertEquals(
+            GatewayContract.enumValues("PluginServerState"),
+            names(PluginServerState.serializer().descriptor),
+        )
+        assertEquals(
+            GatewayContract.enumValues("PluginSettingFieldType"),
+            names(PluginSettingFieldType.serializer().descriptor) - PluginSettingFieldType.UNKNOWN.name,
+        )
     }
 }

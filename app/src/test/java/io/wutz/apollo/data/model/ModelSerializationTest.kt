@@ -651,4 +651,13 @@ class ModelSerializationTest {
         assertTrue(back.contains("every_n:3"))
         assertTrue(back.contains("silent"))
     }
+
+    @Test
+    fun testSkillSourceComesFromProvenance() {
+        fun source(extra: String) = json.decodeFromString<Skill>("""{"name":"a","enabled":true$extra}""").source
+
+        assertEquals("hub", source(""","provenance":"hub""""))
+        assertEquals("hub", source(""","source":"hub""""))
+        assertNull(source(""))
+    }
 }

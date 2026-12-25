@@ -31,6 +31,20 @@ import io.wutz.apollo.data.model.RenameBoardBody
 import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.TextButton
 
+/** The server leaves a field that is null (not sent) unchanged and clears it on an empty string. */
+internal fun boardSettingsBody(
+    name: String,
+    description: String,
+    defaultWorkdir: String,
+    projectId: String?,
+): RenameBoardBody =
+    RenameBoardBody(
+        name = name.trim().ifBlank { null },
+        description = description.trim(),
+        defaultWorkdir = defaultWorkdir.trim(),
+        projectId = projectId.orEmpty(),
+    )
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KanbanBoardSettingsDialog(
@@ -133,11 +147,11 @@ fun KanbanBoardSettingsDialog(
             Button(
                 onClick = {
                     onSave(
-                        RenameBoardBody(
-                            name = name.trim().ifBlank { null },
-                            description = description.trim().ifBlank { null },
-                            defaultWorkdir = defaultWorkdir.trim().ifBlank { null },
-                            projectId = selectedProjectId ?: "",
+                        boardSettingsBody(
+                            name = name,
+                            description = description,
+                            defaultWorkdir = defaultWorkdir,
+                            projectId = selectedProjectId,
                         ),
                     )
                     onDismiss()

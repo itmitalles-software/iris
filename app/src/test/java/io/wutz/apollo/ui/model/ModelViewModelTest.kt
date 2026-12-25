@@ -10,6 +10,7 @@ import io.mockk.verify
 import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.DataScope
+import io.wutz.apollo.data.model.AuxiliaryModelsResponse
 import io.wutz.apollo.data.model.ModelAssignmentResponse
 import io.wutz.apollo.data.model.ModelCapabilities
 import io.wutz.apollo.data.model.ModelInfoResponse
@@ -19,6 +20,7 @@ import io.wutz.apollo.data.model.PinnedModel
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.remote.NetworkResult
+import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.ws.ModelCatalogStore
 import io.wutz.apollo.data.ws.ModelOptionsRepository
 import io.wutz.apollo.testutil.MainDispatcherRule
@@ -360,4 +362,46 @@ class ModelViewModelTest {
         assertNull(viewModel.uiState.value.modelPickerConfirmMessage)
         coVerify(exactly = 1) { api.setModelAssignment(any()) }
     }
+
+    @Test
+    fun `auxiliary tasks are the ones the server returns`() =
+        runTest(testDispatcher) {
+            // hermes_cli/web_server_config.py _AUX_TASK_SLOTS plus one plugin task.
+            val builtIn =
+                listOf(
+                    "vision",
+                    "compression",
+                    "skills_hub",
+                    "approval",
+                    "mcp",
+                    "title_generation",
+                    "review",
+                    "voice_chat",
+                    "triage_specifier",
+                    "kanban_decomposer",
+                    "profile_describer",
+                    "curator",
+                )
+            val rows = builtIn.map { """{"task":"$it","provider":"auto","model":"","base_url":""}""" }
+            val plugin =
+                """{"task":"my_plugin","provider":"auto","model":"","label":"Mine","hint":"does things","plugin":"p"}"""
+            val response =
+                OkHttpProvider.json.decodeFromString<AuxiliaryModelsResponse>(
+                    """{"tasks":[${(rows + plugin).joinToString()}],"main":{"provider":"p","model":"m"}}""",
+                )
+            mockkObject(ApiClient)
+            val api = mockk<HermesApiService>(relaxed = true)
+            every { ApiClient.hermesApi } returns api
+            coEvery { api.getAuxiliaryModels() } returns Response.success(response)
+            val viewModel = ModelViewModel(ioDispatcher = testDispatcher)
+
+            viewModel.loadQuick()
+            advanceUntilIdle()
+
+            val tasks = viewModel.uiState.value.auxTasks
+            assertEquals(builtIn + "my_plugin", tasks.map { it.task })
+            assertTrue(builtIn.all { auxTaskInfo(it) != null })
+            assertNull(auxTaskInfo("my_plugin"))
+            assertEquals("does things", tasks.last().hint)
+        }
 }

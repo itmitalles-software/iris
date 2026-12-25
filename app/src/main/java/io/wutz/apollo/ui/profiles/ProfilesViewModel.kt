@@ -518,6 +518,7 @@ class ProfilesViewModel(
                 }
             when (result) {
                 is NetworkResult.Success -> {
+                    ProfileSwitchCoordinator.followProfileChange(oldName, newName)
                     _uiState.update {
                         it.copy(
                             toastMessage = UiText.res(R.string.profiles_msg_renamed, oldName, newName),
@@ -552,6 +553,7 @@ class ProfilesViewModel(
                 }
             when (result) {
                 is NetworkResult.Success -> {
+                    ProfileSwitchCoordinator.followProfileChange(name)
                     _uiState.update {
                         it.copy(
                             toastMessage = UiText.res(R.string.profiles_msg_deleted, name),

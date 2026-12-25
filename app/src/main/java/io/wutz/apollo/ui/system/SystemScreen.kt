@@ -56,13 +56,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Staged SAF-picked backup archive for the restore flow (issue #786). */
-private data class PendingImport(
-    val uri: Uri,
-    val name: String,
-    val mime: String,
-)
-
 @Composable
 fun SystemScreen(
     modifier: Modifier = Modifier,
@@ -84,7 +77,6 @@ fun SystemScreen(
     // ── Backup import (issue #786) ────────────────────────────────────────
     val context = LocalContext.current
     val importScope = rememberCoroutineScope()
-    var pendingImport by remember { mutableStateOf<PendingImport?>(null) }
     val importPickerLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenDocument(),
@@ -98,14 +90,11 @@ fun SystemScreen(
                                 uri.lastPathSegment?.substringAfterLast("/")?.takeIf { it.isNotBlank() }
                                     ?: "backup.zip"
                             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                            PendingImport(uri, name, mime)
+                            ImportFile(uri, name, mime)
                         }
                     }
                 meta.fold(
-                    onSuccess = {
-                        pendingImport = it
-                        resolvedViewModel.setImportFile(it.name)
-                    },
+                    onSuccess = resolvedViewModel::setImportFile,
                     onFailure = {
                         resolvedViewModel.showToast(
                             UiText.res(R.string.file_read_failed_reason, it.message.orEmpty()),
@@ -218,32 +207,7 @@ fun SystemScreen(
             message = stringResource(R.string.system_op_import_confirm_desc),
             onConfirm = {
                 importConfirm = false
-                val pending = pendingImport
-                pendingImport = null
-                if (pending != null) {
-                    importScope.launch {
-                        val read =
-                            withContext(Dispatchers.IO) {
-                                runCatching {
-                                    context.contentResolver.openInputStream(pending.uri)?.use { it.readBytes() }
-                                }
-                            }
-                        read.fold(
-                            onSuccess = { bytes ->
-                                if (bytes != null) {
-                                    resolvedViewModel.importArchive(pending.name, bytes, pending.mime)
-                                } else {
-                                    resolvedViewModel.showToast(UiText.res(R.string.file_read_failed))
-                                }
-                            },
-                            onFailure = {
-                                resolvedViewModel.showToast(
-                                    UiText.res(R.string.file_read_failed_reason, it.message.orEmpty()),
-                                )
-                            },
-                        )
-                    }
-                }
+                resolvedViewModel.restoreImportFile()
             },
             onDismiss = { importConfirm = false },
             confirmText = stringResource(R.string.system_confirm_restore),

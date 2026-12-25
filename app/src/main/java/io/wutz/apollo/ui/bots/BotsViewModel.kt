@@ -416,6 +416,7 @@ class BotsViewModel(
         viewModelScope.launch(ioDispatcher) {
             val result = safeApiCall { ApiClient.hermesApi.deleteProfile(name) }
             if (result is NetworkResult.Success) {
+                ProfileSwitchCoordinator.followProfileChange(name)
                 loadBots()
                 onSuccess()
             } else {

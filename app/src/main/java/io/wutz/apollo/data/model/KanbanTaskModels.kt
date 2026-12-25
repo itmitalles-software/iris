@@ -242,7 +242,8 @@ data class BulkTasksResponse(
 @Serializable
 data class ReassignTaskBody(
     val profile: String? = null,
-    val reclaimFirst: Boolean = true,
+    // No default: a value equal to the default is not encoded, and the server's own default is false.
+    val reclaimFirst: Boolean,
     val reason: String? = null,
 )
 

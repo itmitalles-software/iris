@@ -677,4 +677,20 @@ class ProfilesViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
         assertTrue(vm.uiState.value.profileCreated)
     }
+
+    @Test
+    fun `renameProfile and deleteProfile let the app follow an active profile`() {
+        coEvery { ProfileSwitchCoordinator.followProfileChange(any(), any()) } returns Unit
+        coEvery { mockApi.renameProfile(any(), any()) } returns Response.success(Unit)
+        coEvery { mockApi.deleteProfile(any()) } returns Response.success(Unit)
+
+        val vm = createViewModel()
+        vm.renameProfile("work", "play")
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.deleteProfile("play")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        coVerify(exactly = 1) { ProfileSwitchCoordinator.followProfileChange("work", "play") }
+        coVerify(exactly = 1) { ProfileSwitchCoordinator.followProfileChange("play", "default") }
+    }
 }
