@@ -87,6 +87,25 @@ class PasswordLoginClient(
         }
     }
 
+    /** The body of `GET /api/auth/providers`; null when the gateway lacks the endpoint or does not answer. */
+    suspend fun fetchProviders(endpoint: ServerEndpoint): String? {
+        val request =
+            Request
+                .Builder()
+                .url(endpoint.resolve("api/auth/providers").toString())
+                .get()
+                .build()
+        return try {
+            withContext(ioDispatcher) {
+                clientProvider().newCall(request).await().use { response ->
+                    if (response.isSuccessful) response.body.string() else null
+                }
+            }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
     /** Mints a WebSocket ticket from the session cookie that is already in the shared jar. */
     suspend fun mintTicket(endpoint: ServerEndpoint): WsTicketResult {
         val request =

@@ -63,4 +63,13 @@ class ComposerToolbarTest {
         assertEquals("Hoch→turbo", buildReasoningLabel("high", wireLevel = "turbo", levelLabel = resolve))
         assertEquals("Standard", buildReasoningLabel(null, defaultLabel = "Standard", levelLabel = { error(it) }))
     }
+
+    @Test
+    fun slideToCancelAlpha_mirrorsTheCancelSideInRtl() {
+        assertEquals(0.5f, slideToCancelAlpha(-50f, 100f, isRtl = false), 0f)
+        assertEquals(1f, slideToCancelAlpha(50f, 100f, isRtl = false), 0f)
+        assertEquals(0.5f, slideToCancelAlpha(50f, 100f, isRtl = true), 0f)
+        assertEquals(1f, slideToCancelAlpha(-50f, 100f, isRtl = true), 0f)
+        assertEquals(0f, slideToCancelAlpha(200f, 100f, isRtl = true), 0f)
+    }
 }

@@ -6,6 +6,7 @@ import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.remote.PasswordLoginClient
 import io.wutz.apollo.data.remote.WsTicketResult
 import io.wutz.apollo.ui.authlogin.failureText
+import io.wutz.apollo.ui.authlogin.parseAuthProviders
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +32,7 @@ internal class ChatReloginAuthenticator(
             } catch (e: IllegalArgumentException) {
                 return UiText.res(R.string.connect_error_connection_failed, e.message ?: "")
             }
-        client.login(target, username, password).failureText()?.let { return it }
+        client.login(target, username, password, passwordProvider(target)).failureText()?.let { return it }
         val ticket = client.mintTicket(target)
         if (ticket !is WsTicketResult.Success) return ticket.failureText()
         withContext(ioDispatcher) {
@@ -40,4 +41,12 @@ internal class ChatReloginAuthenticator(
         }
         return null
     }
+
+    /** The server's first provider that takes a password, like the login screen; "basic" when it lists none. */
+    private suspend fun passwordProvider(target: ServerEndpoint): String =
+        client
+            .fetchProviders(target)
+            ?.let(::parseAuthProviders)
+            ?.firstOrNull { it.supportsPassword }
+            ?.name ?: "basic"
 }

@@ -353,7 +353,8 @@ data class ChatTimelineState(
 data class SessionUi(
     val id: String,
     val title: String,
-    val messageCount: Int = 0,
+    /** Null when the server did not report a count. */
+    val messageCount: Int? = null,
     val depth: Int = 0,
 )
 
@@ -727,6 +728,7 @@ class ChatViewModel(
             reloadHistory = { sessionId, generation ->
                 hydratedGeneration = -1L
                 loadSessionMessages(sessionId, generation).join()
+                hydratedGeneration == generation
             },
             fetchContextUsage = { fetchContextUsage() },
             loadSessions = ::loadSessions,
@@ -2221,7 +2223,7 @@ class ChatViewModel(
                 SessionUi(
                     id = s["id"] as? String ?: "",
                     title = s["title"] as? String ?: localized(UiText.res(R.string.history_untitled)),
-                    messageCount = (s["message_count"] as? Double)?.toInt() ?: 0,
+                    messageCount = (s["message_count"] as? Number)?.toInt(),
                 )
             }
         _uiState.update { state ->

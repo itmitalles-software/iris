@@ -2,6 +2,7 @@ package io.wutz.apollo.ui.chat
 
 import android.app.Application
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -980,5 +981,108 @@ class ChatCompressRpcTest {
             deferred.complete(null)
             advanceUntilIdle()
             assertFalse(vm.uiState.value.isCompressing)
+        }
+
+    /** A response as `tui_gateway/methods_session.py` builds it: display rows with `text` and `row_id`, never `id`. */
+    private fun gatewayCompressResponse(
+        status: String,
+        headline: String,
+    ) = buildJsonObject {
+        put("status", status)
+        put("summary", buildJsonObject { put("headline", headline) })
+        put(
+            "messages",
+            buildJsonArray {
+                add(
+                    buildJsonObject {
+                        put("role", "user")
+                        put("text", "Compacted summary")
+                        put("row_id", 9)
+                    },
+                )
+            },
+        )
+    }
+
+    private fun historyApi(sessionId: String): io.wutz.apollo.data.remote.HermesApiService {
+        val api = mockk<io.wutz.apollo.data.remote.HermesApiService>(relaxed = true)
+        every { ApiClient.hermesApi } returns api
+        coEvery { api.getSessionMessages(sessionId, any(), any(), any(), any()) } returns
+            retrofit2.Response.success(
+                SessionMessagesResponse(
+                    messages =
+                        listOf(SessionMessage(id = 9, role = "user", content = JsonPrimitive("Compacted summary"))),
+                    pagination = PaginationInfo(order = "latest"),
+                ),
+            )
+        return api
+    }
+
+    @Test
+    fun `gateway display rows are reloaded over REST and reported as a success`() =
+        runTest {
+            val (vm, sessionId) = createViewModelWithSession()
+            historyApi(sessionId)
+            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any()) } returns
+                CompletableDeferred(gatewayCompressResponse("compressed", "Compressed: 48 → 5 messages"))
+
+            // First without negotiated latest paging, then with it.
+            repeat(2) {
+                vm.sendMessage("/compress")
+                advanceUntilIdle()
+
+                val messages = vm.uiState.value.messages
+                assertEquals("Compressed: 48 → 5 messages", messages.last().content)
+                assertEquals(1, messages.count { it.content == "Compacted summary" })
+                assertFalse(messages.any { it.role == MessageRole.USER && it.content.isBlank() })
+                assertFalse(
+                    fakeRepo.loadMessages(sessionId).any { it.role == MessageRole.USER && it.content.isBlank() },
+                )
+            }
+        }
+
+    @Test
+    fun `aborted compression shows the reason and keeps the transcript`() =
+        runTest {
+            val (vm, sessionId) = createViewModelWithSession()
+            val api = historyApi(sessionId)
+            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any()) } returns
+                CompletableDeferred(gatewayCompressResponse("aborted", "Compression aborted: 48 messages preserved"))
+
+            vm.sendMessage("/compress")
+            advanceUntilIdle()
+
+            assertEquals(
+                "Compression aborted: 48 messages preserved",
+                vm.uiState.value.messages
+                    .last()
+                    .content,
+            )
+            coVerify(exactly = 0) { api.getSessionMessages(any(), any(), any(), any(), any()) }
+            assertFalse(vm.uiState.value.isCompressing)
+        }
+
+    @Test
+    fun `pending compression is reported as still running`() =
+        runTest {
+            val (vm, _) = createViewModelWithSession()
+            val running = "compression still running in the background; the transcript will refresh when it finishes"
+            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any()) } returns
+                CompletableDeferred(
+                    buildJsonObject {
+                        put("status", "pending")
+                        put("message", running)
+                    },
+                )
+
+            vm.sendMessage("/compress")
+            advanceUntilIdle()
+
+            assertEquals(
+                running,
+                vm.uiState.value.messages
+                    .last()
+                    .content,
+            )
         }
 }

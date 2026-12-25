@@ -3051,7 +3051,9 @@
     <string name="chat_msg_btw_usage">Verwendung: `/btw &lt;Frage&gt;` – stelle eine Nebenfrage zu dieser Sitzung, ohne ihren Verlauf zu ändern.</string>
     <string name="chat_msg_command_no_output">/%1$s: keine Ausgabe</string>
     <string name="chat_msg_command_not_supported_mobile">%1$s wird auf dem Smartphone nicht unterstützt</string>
+    <string name="chat_msg_compress_aborted">Komprimierung abgebrochen. Es wurden keine Nachrichten entfernt.</string>
     <string name="chat_msg_compress_no_session">Keine aktive Sitzung zum Komprimieren.</string>
+    <string name="chat_msg_compress_pending">Die Komprimierung läuft im Hintergrund weiter.</string>
     <string name="chat_msg_compressed_history_incomplete">%1$s\nVerlauf nicht vollständig aktualisiert; zwischengespeicherter Verlauf bleibt erhalten.</string>
     <string name="chat_msg_context_compressed">Kontext komprimiert.</string>
     <string name="chat_msg_create_session_failed">Sitzung konnte nicht erstellt werden: %1$s</string>

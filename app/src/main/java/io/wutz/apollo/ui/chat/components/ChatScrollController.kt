@@ -222,7 +222,8 @@ class ChatScrollController(
 
 /**
  * Stable tail-key covering messages, streaming state, typing, subagent cards,
- * and clarification prompts — anything that can change the list tail.
+ * clarification prompts and the password-manager prompt cards ([vaultPrompts]) —
+ * anything that can change the list tail.
  */
 fun tailContentKey(
     messages: List<*>,
@@ -230,6 +231,7 @@ fun tailContentKey(
     isThinking: Boolean,
     subagentIndicators: List<*>,
     clarifyRequest: Any?,
+    vaultPrompts: List<Any?> = emptyList(),
 ): Any =
     listOf(
         messages.lastOrNull(),
@@ -237,6 +239,7 @@ fun tailContentKey(
         isThinking,
         subagentIndicators.size,
         clarifyRequest?.hashCode() ?: 0,
+        vaultPrompts,
     )
 
 /**

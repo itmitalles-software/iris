@@ -94,4 +94,17 @@ class ChatServerMessageMapperPurityTest {
             mapServerMessages("s", listOf(assistant(6, "x")), 0, true, emptyList()).single().reactions,
         )
     }
+
+    @Test
+    fun toolRowsKeepTheNameOfTheirTool() {
+        val row =
+            io.wutz.apollo.data.remote.OkHttpProvider.json.decodeFromString<SessionMessage>(
+                """{"id":7,"role":"tool","tool_call_id":"c1","tool_name":"terminal","content":"{\"output\":\"ok\"}"}""",
+            )
+
+        val mapped = mapServerMessages("s", listOf(row, row.copy(id = 8, tool_name = "")), 0, true, emptyList())
+
+        assertEquals(listOf("terminal", null), mapped.map { it.toolName })
+        assertEquals("c1", mapped.first().toolCallId)
+    }
 }

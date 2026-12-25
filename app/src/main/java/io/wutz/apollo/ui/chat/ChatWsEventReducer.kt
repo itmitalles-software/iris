@@ -113,12 +113,14 @@ object ChatWsEventReducer {
         event: WsEvent,
         currentSessionId: String? = null,
     ): ReducerResult {
+        // Events without a session id always apply; an error that names none is always shown.
         val eventSessionId =
             when (event) {
                 is WsEvent.MessageStart -> event.sessionId
                 is WsEvent.MessageToken -> event.sessionId
                 is WsEvent.ThinkingDelta -> event.sessionId
                 is WsEvent.ReasoningDelta -> event.sessionId
+                is WsEvent.ReasoningAvailable -> event.sessionId
                 is WsEvent.MessageInterim -> event.sessionId
                 is WsEvent.MessageComplete -> event.sessionId
                 is WsEvent.MessageDone -> event.sessionId
@@ -143,6 +145,8 @@ object ChatWsEventReducer {
                 is WsEvent.VaultCodeExpire -> event.sessionId
                 is WsEvent.StatusUpdate -> event.sessionId
                 is WsEvent.MoaProgress -> event.sessionId
+                is WsEvent.TodoUpdated -> event.sessionId
+                is WsEvent.GatewayError -> event.sessionId?.takeIf { it.isNotBlank() }
                 else -> null
             }
         if (eventSessionId != null && (currentSessionId == null || eventSessionId != currentSessionId)) {
@@ -901,7 +905,9 @@ object ChatWsEventReducer {
                 streamingState
             }
 
-        val parsedTodos = if (event.name == "todo") extractTodosFromMap(event.data) else null
+        // A merge call carries only the changed items; the full list follows with the result.
+        val parsedTodos =
+            if (isTodoTool(event.name) && !isTodoMerge(event.data)) extractTodosFromMap(event.data) else null
         val nextTodos = parsedTodos ?: newState.todos
 
         return ReducerResult(
@@ -945,7 +951,7 @@ object ChatWsEventReducer {
             effects.add(ReducerEffect.PersistMessage(updated, sid))
         }
 
-        val parsedTodos = if (event.name == "todo") extractTodosFromMap(event.data) else null
+        val parsedTodos = if (isTodoTool(event.name)) extractTodosFromMap(event.data) else null
         val nextTodos = parsedTodos ?: state.todos
 
         return ReducerResult(
@@ -1458,16 +1464,12 @@ object ChatWsEventReducer {
         state: ChatUiState,
         streamingState: StreamingState,
         event: WsEvent.TodoUpdated,
-    ): ReducerResult {
-        if (event.sessionId != null && state.currentSessionId != null && event.sessionId != state.currentSessionId) {
-            return ReducerResult(state = state, streamingState = streamingState)
-        }
-        return ReducerResult(
+    ): ReducerResult =
+        ReducerResult(
             // Server-pushed list is authoritative (also when empty): no transcript re-hydration.
             state = state.copy(todos = event.todos, todosHydrated = true),
             streamingState = streamingState,
         )
-    }
 
     private fun onSessionUsage(
         state: ChatUiState,
@@ -1535,6 +1537,11 @@ sealed class ReducerEffect {
     ) : ReducerEffect()
 }
 
+/** `todo_list` is the server's current name of the task tool, `todo` its legacy alias. */
+private fun isTodoTool(name: String?): Boolean = name == "todo_list" || name == "todo"
+
+private fun isTodoMerge(data: Map<String, Any?>?): Boolean = (data?.get("args") as? Map<*, *>)?.get("merge") == true
+
 fun extractTodosFromJson(content: String): List<TodoItem>? {
     if (content.isBlank()) return null
     return try {
@@ -1542,8 +1549,8 @@ fun extractTodosFromJson(content: String): List<TodoItem>? {
         val obj = element as? JsonObject ?: return null
         val todosArray =
             (obj["todos"] as? JsonArray)
-                ?: ((obj["args"] as? JsonObject)?.get("todos") as? JsonArray)
                 ?: ((obj["result"] as? JsonObject)?.get("todos") as? JsonArray)
+                ?: ((obj["args"] as? JsonObject)?.get("todos") as? JsonArray)
                 ?: ((obj["parameters"] as? JsonObject)?.get("todos") as? JsonArray)
                 ?: return null
         if (todosArray.isEmpty()) return emptyList()
@@ -1566,10 +1573,10 @@ fun extractTodosFromJson(content: String): List<TodoItem>? {
 
 fun hydrateTodosFromMessages(messages: List<ChatMessage>): List<TodoItem> {
     for (msg in messages.asReversed()) {
-        if (msg.role == MessageRole.TOOL && (msg.toolName == "todo" || msg.content.contains("\"todos\""))) {
+        if (msg.role == MessageRole.TOOL && (isTodoTool(msg.toolName) || msg.content.contains("\"todos\""))) {
             // The newest todo tool message is authoritative, including an explicit empty list.
             val todos = extractTodosFromJson(msg.content)
-            if (todos != null && (todos.isNotEmpty() || msg.toolName == "todo")) {
+            if (todos != null && (todos.isNotEmpty() || isTodoTool(msg.toolName))) {
                 return todos
             }
         }

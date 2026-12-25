@@ -23,10 +23,15 @@ import kotlinx.serialization.json.decodeFromJsonElement
 private const val TAG = "ChatViewModel"
 private const val COMPRESS_TIMEOUT_MS = 300_000L
 
+private const val STATUS_ABORTED = "aborted"
+private const val STATUS_PENDING = "pending"
+private val KNOWN_STATUSES = setOf("ok", "compressed", STATUS_ABORTED, STATUS_PENDING)
+
 /**
- * Runs `/compress` (`session.compress`) and reconciles the transcript with the compacted history the gateway
- * returns: an authoritative replacement through [transcriptWriter], or a REST reload when the response cannot be
- * mapped to stable rows. Every step is bound to the session and generation that started it.
+ * Runs `/compress` (`session.compress`) and reconciles the transcript with the compacted history. The gateway
+ * returns display rows (`text`, `row_id`), so the history is reloaded over REST; only rows that carry stable
+ * message ids replace the transcript directly through [transcriptWriter]. Every step is bound to the session and
+ * generation that started it.
  *
  * Extracted behaviour-preservingly from [ChatViewModel].
  */
@@ -44,7 +49,7 @@ internal class ChatCompressionDelegate(
     private val mediaUrl: (String) -> String?,
     private val localized: (UiText) -> String,
     private val addAssistantMessage: (String) -> Unit,
-    private val reloadHistory: suspend (sessionId: String, generation: Long) -> Unit,
+    private val reloadHistory: suspend (sessionId: String, generation: Long) -> Boolean,
     private val fetchContextUsage: () -> Unit,
     private val loadSessions: () -> Unit,
     private val handleSessionInfo: (Map<String, Any?>?) -> Unit,
@@ -102,7 +107,7 @@ internal class ChatCompressionDelegate(
             }
         if (!isCurrent(sessionId, generation)) return
         if (response == null ||
-            (response.status != null && response.status !in setOf("ok", "compressed")) ||
+            (response.status != null && response.status !in KNOWN_STATUSES) ||
             (
                 response.status == null && response.messages == null && response.summary == null &&
                     response.message == null && response.compressed == null
@@ -110,8 +115,16 @@ internal class ChatCompressionDelegate(
         ) {
             throw IllegalStateException("Unrecognized session.compress response; history was not reconciled")
         }
-        val incompleteFallback = response.messages != null && latestPaging() && response.messages.any { it.id == null }
-        if (response.messages != null && !incompleteFallback) {
+        if (response.status == STATUS_PENDING) {
+            // The compression outlived the gateway's wait and goes on there; nothing to reconcile yet.
+            addAssistantMessage(response.message ?: localized(UiText.res(R.string.chat_msg_compress_pending)))
+            return
+        }
+        val aborted = response.status == STATUS_ABORTED || response.summary?.aborted == true
+        var historyIncomplete = false
+        if (response.messages == null || aborted) {
+            // Nothing was replaced on the server.
+        } else if (response.messages.isNotEmpty() && response.messages.all { it.id != null }) {
             val replacement =
                 withContext(historyDispatcher) {
                     mapServerMessages(
@@ -125,23 +138,26 @@ internal class ChatCompressionDelegate(
                     )
                 }
             if (!transcriptWriter.replaceCanonicalHistory(sessionId, generation, replacement)) return
-        } else if (incompleteFallback) {
-            // An id-less latest-page response needs the REST protocol's paging negotiation.
+        } else {
             // loadSessionMessages starts a child job; joining it is essential before feedback.
-            reloadHistory(sessionId, generation)
+            historyIncomplete = !reloadHistory(sessionId, generation)
             if (!isCurrent(sessionId, generation)) return
         }
         if (!isCurrent(sessionId, generation)) return
-        val summary = response?.summary
+        val summary = response.summary
         val feedback =
             listOfNotNull(
                 summary?.headline?.takeIf { it.isNotBlank() },
                 summary?.token_line?.takeIf { it.isNotBlank() },
                 summary?.note?.takeIf { it.isNotBlank() },
-            ).takeIf { it.isNotEmpty() }?.joinToString("\n") ?: response?.message
-                ?: localized(UiText.res(R.string.chat_msg_context_compressed))
+            ).takeIf { it.isNotEmpty() }?.joinToString("\n") ?: response.message
+                ?: localized(
+                    UiText.res(
+                        if (aborted) R.string.chat_msg_compress_aborted else R.string.chat_msg_context_compressed,
+                    ),
+                )
         addAssistantMessage(
-            if (incompleteFallback) {
+            if (historyIncomplete) {
                 localized(UiText.res(R.string.chat_msg_compressed_history_incomplete, feedback))
             } else {
                 feedback
@@ -151,7 +167,7 @@ internal class ChatCompressionDelegate(
         fetchContextUsage()
         loadSessions()
         if (!isCurrent(sessionId, generation)) return
-        response?.info?.let { infoElement ->
+        response.info?.let { infoElement ->
             val infoMap = (infoElement.toAny() as? Map<*, *>)?.filterKeys { it is String } as? Map<String, Any?>
             handleSessionInfo(infoMap)
         }

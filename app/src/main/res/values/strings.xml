@@ -3050,7 +3050,9 @@
     <string name="chat_msg_btw_usage">Usage: `/btw &lt;question&gt;` — Ask a side question about this session without mutating its history.</string>
     <string name="chat_msg_command_no_output">/%1$s: no output</string>
     <string name="chat_msg_command_not_supported_mobile">%1$s is not supported on mobile</string>
+    <string name="chat_msg_compress_aborted">Compression aborted. No messages were removed.</string>
     <string name="chat_msg_compress_no_session">No active session to compress.</string>
+    <string name="chat_msg_compress_pending">Compression is still running in the background.</string>
     <string name="chat_msg_compressed_history_incomplete">%1$s\nHistory refresh incomplete; cached history retained.</string>
     <string name="chat_msg_context_compressed">Context compressed.</string>
     <string name="chat_msg_create_session_failed">Failed to create session: %1$s</string>
