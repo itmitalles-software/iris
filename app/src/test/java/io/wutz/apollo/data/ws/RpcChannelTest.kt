@@ -72,6 +72,9 @@ class RpcChannelTest {
         /** False simulates a transport that neither sends nor queues the frame. */
         var acceptSends = true
 
+        /** Ids still waiting for the connection; null means every request is still waiting. */
+        var queuedIds: Set<String>? = null
+
         var immediateResolveOnSend: ((id: String, onSent: ((String) -> Unit)?) -> Unit)? = null
 
         val channel: RpcChannel =
@@ -91,6 +94,7 @@ class RpcChannelTest {
                 },
                 removeQueuedMessage = { id ->
                     removedQueuedIds.add(id)
+                    queuedIds?.contains(id) ?: true
                 },
                 onIdleCheck = {
                     idleCheckCount++
@@ -901,5 +905,46 @@ class RpcChannelTest {
             assertTrue(runCatching { sent.getCompleted() }.isFailure)
             assertTrue(!queued.isCompleted)
             queued.cancel()
+        }
+
+    private suspend fun rpcFailure(deferred: CompletableDeferred<Any?>): HermesWsClient.HermesRpcException =
+        try {
+            deferred.await()
+            throw AssertionError("Expected HermesRpcException")
+        } catch (e: HermesWsClient.HermesRpcException) {
+            e
+        }
+
+    @Test
+    fun unansweredRequestIsUncertainOnlyAfterItWentOut() =
+        runTest {
+            val gateway = FakeGateway(this, testJson)
+            gateway.queuedIds = setOf("2", "4")
+            val sentTimeout = gateway.channel.request("prompt.submit", timeoutMs = 1_000L)
+            val queuedTimeout = gateway.channel.request("prompt.submit", timeoutMs = 1_000L)
+            advanceTimeBy(1_001L)
+            runCurrent()
+            assertTrue(rpcFailure(sentTimeout).deliveryUnknown)
+            assertFalse(rpcFailure(queuedTimeout).deliveryUnknown)
+
+            val sentLost = gateway.channel.request("prompt.submit")
+            val queuedLost = gateway.channel.request("prompt.submit")
+            gateway.channel.rejectAllPending()
+            assertTrue(rpcFailure(sentLost).deliveryUnknown)
+            assertEquals("Connection lost — request cancelled", rpcFailure(sentLost).message)
+            assertFalse(rpcFailure(queuedLost).deliveryUnknown)
+        }
+
+    @Test
+    fun answeredAndRefusedRequestsAreNotUncertain() =
+        runTest {
+            val gateway = FakeGateway(this, testJson)
+            gateway.queuedIds = emptySet()
+            val refused = gateway.channel.request("prompt.submit")
+            gateway.channel.resolvePending(gateway.sentRequests.last().id, null, JsonRpcError(4009, "session busy"))
+            assertFalse(rpcFailure(refused).deliveryUnknown)
+
+            gateway.acceptSends = false
+            assertFalse(rpcFailure(gateway.channel.request("prompt.submit")).deliveryUnknown)
         }
 }

@@ -737,4 +737,91 @@ class KanbanTaskViewModelTest {
             assertNull(vm.uiState.value.detail)
             assertEquals("", vm.uiState.value.commentDraft)
         }
+
+    /** Runs [action] on t_1, opens t_2 while it is still running, types a comment there and lets the action finish. */
+    private fun assertOtherTaskStaysOpen(
+        gate: CompletableDeferred<Unit>,
+        action: KanbanTaskViewModel.() -> Unit,
+    ) = runTest(testDispatcher) {
+        coEvery { mockRepository.getTask(any(), "dev") } answers { detailOf(firstArg()) }
+        val vm = createViewModel()
+        vm.loadTask("dev", "t_1")
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.action()
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.loadTask("dev", "t_2")
+        testDispatcher.scheduler.advanceUntilIdle()
+        val opened = vm.uiState.value.detail
+        vm.setCommentDraft("Unsent")
+
+        gate.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("t_2", opened?.task?.id)
+        assertEquals(opened, vm.uiState.value.detail)
+        assertEquals("Unsent", vm.uiState.value.commentDraft)
+        assertNull(vm.uiState.value.estimate)
+        assertNotNull(vm.uiState.value.toastMessage)
+    }
+
+    @Test
+    fun testSlowReassignDoesNotReturnToThePreviousTask() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockRepository.reassignTask(any(), any(), any(), any()) } coAnswers {
+            gate.await()
+            NetworkResult.Success(ReassignTaskResponse(taskId = "t_1"))
+        }
+        assertOtherTaskStaysOpen(gate) { reassign("dev", "t_1", "scout") }
+    }
+
+    @Test
+    fun testSlowCommentDoesNotReturnToThePreviousTask() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockRepository.addComment("t_1", "dev", "Note") } coAnswers {
+            gate.await()
+            NetworkResult.Success(Unit)
+        }
+        assertOtherTaskStaysOpen(gate) { addComment("dev", "t_1", "Note") }
+    }
+
+    @Test
+    fun testSlowRequeueDoesNotReturnToThePreviousTask() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockRepository.addComment("t_1", "dev", "Note") } returns NetworkResult.Success(Unit)
+        coEvery { mockRepository.reclaimTask("t_1", "dev", any()) } coAnswers {
+            gate.await()
+            NetworkResult.Success(ReclaimTaskResponse(taskId = "t_1"))
+        }
+        assertOtherTaskStaysOpen(gate) { postNoteAndRequeue("dev", "t_1", "Note") }
+    }
+
+    @Test
+    fun testSlowReclaimDoesNotReturnToThePreviousTask() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockRepository.reclaimTask("t_1", "dev", any()) } coAnswers {
+            gate.await()
+            NetworkResult.Success(ReclaimTaskResponse(taskId = "t_1"))
+        }
+        assertOtherTaskStaysOpen(gate) { reclaim("dev", "t_1") }
+    }
+
+    @Test
+    fun testSlowDescriptionIsNotWrittenIntoAnotherTask() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockRepository.updateTask("t_1", "dev", any()) } coAnswers {
+            gate.await()
+            NetworkResult.Success(UpdateTaskResponse())
+        }
+        assertOtherTaskStaysOpen(gate) { updateDescription("dev", "t_1", "Text of the first task") }
+    }
+
+    @Test
+    fun testSlowModelChangeDoesNotReturnToThePreviousTask() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockRepository.updateTask("t_1", "dev", any()) } coAnswers {
+            gate.await()
+            NetworkResult.Success(UpdateTaskResponse())
+        }
+        assertOtherTaskStaysOpen(gate) { updateModelOverride("dev", "t_1", KanbanModelOverride()) }
+    }
 }

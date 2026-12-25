@@ -353,6 +353,20 @@ class KanbanTaskViewModel(
         }
     }
 
+    /** Whether another task was opened since an action for [taskId] started; its answer must not touch that task. */
+    private fun hasLeft(
+        board: String,
+        taskId: String,
+    ): Boolean = activeTaskId != null && (activeTaskId != taskId || activeBoard != board)
+
+    /** Shows the result of an action, unless the user has moved on to another task meanwhile. */
+    private fun reloadIfOpen(
+        board: String,
+        taskId: String,
+    ) {
+        if (!hasLeft(board, taskId)) loadTask(board, taskId)
+    }
+
     fun updateDescription(
         board: String,
         taskId: String,
@@ -372,8 +386,10 @@ class KanbanTaskViewModel(
                         state.copy(
                             isSavingDescription = false,
                             detail =
-                                state.detail?.let { d ->
-                                    d.copy(task = d.task.copy(body = newBody))
+                                if (hasLeft(board, taskId)) {
+                                    state.detail
+                                } else {
+                                    state.detail?.let { d -> d.copy(task = d.task.copy(body = newBody)) }
                                 },
                             toastMessage = UiText.res(R.string.kanban_msg_description_saved),
                         )
@@ -416,7 +432,7 @@ class KanbanTaskViewModel(
                             UiText.res(R.string.kanban_msg_task_unassigned)
                         }
                     _uiState.update { it.copy(isReassigning = false, toastMessage = msg) }
-                    loadTask(board, taskId)
+                    reloadIfOpen(board, taskId)
                 }
 
                 is NetworkResult.Failure -> {
@@ -446,7 +462,7 @@ class KanbanTaskViewModel(
                             toastMessage = UiText.res(R.string.kanban_msg_model_override_updated),
                         )
                     }
-                    loadTask(board, taskId)
+                    reloadIfOpen(board, taskId)
                 }
 
                 is NetworkResult.Failure -> {
@@ -477,7 +493,7 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isEstimating = false,
-                            estimate = res.data,
+                            estimate = if (hasLeft(board, taskId)) it.estimate else res.data,
                             toastMessage = UiText.res(R.string.kanban_msg_estimate_completed),
                         )
                     }
@@ -513,8 +529,7 @@ class KanbanTaskViewModel(
                     }
                     // The coroutine outlives the screen: only leave the screen that is still showing this task,
                     // otherwise goBack() would pop whatever the user navigated to meanwhile.
-                    val stale = activeTaskId != null && (activeTaskId != taskId || activeBoard != board)
-                    if (!liveUpdatesPaused && !stale) onSuccess()
+                    if (!liveUpdatesPaused && !hasLeft(board, taskId)) onSuccess()
                 }
 
                 is NetworkResult.Failure -> {
@@ -556,7 +571,7 @@ class KanbanTaskViewModel(
                             toastMessage = UiText.res(R.string.kanban_msg_comment_added),
                         )
                     }
-                    loadTask(board, taskId)
+                    reloadIfOpen(board, taskId)
                 }
 
                 is NetworkResult.Failure -> {
@@ -609,7 +624,7 @@ class KanbanTaskViewModel(
                             toastMessage = UiText.res(R.string.kanban_msg_note_posted_requeued),
                         )
                     }
-                    loadTask(board, taskId)
+                    reloadIfOpen(board, taskId)
                 }
 
                 is NetworkResult.Failure -> {
@@ -643,7 +658,7 @@ class KanbanTaskViewModel(
                             toastMessage = UiText.res(R.string.kanban_msg_task_reclaimed),
                         )
                     }
-                    loadTask(board, taskId)
+                    reloadIfOpen(board, taskId)
                 }
 
                 is NetworkResult.Failure -> {
@@ -766,7 +781,7 @@ class KanbanTaskViewModel(
         viewModelScope.launch {
             val run = repository.getRun(runId, board)
             val inspection = if (run is NetworkResult.Success) repository.inspectRun(runId, board) else null
-            if (activeTaskId != null && (activeTaskId != taskId || activeBoard != board)) {
+            if (hasLeft(board, taskId)) {
                 // Stale answer for a task the user left: drop it, but keep Inspect usable.
                 _uiState.update { it.copy(isInspectingRun = false) }
                 return@launch

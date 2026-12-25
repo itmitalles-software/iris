@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.ui.bots.group.CAPPED_SYSTEM_TEXT
 import io.wutz.apollo.ui.bots.group.GroupChatMessage
+import io.wutz.apollo.ui.bots.group.LED_ELSEWHERE_SYSTEM_TEXT
 import io.wutz.apollo.ui.bots.group.STOPPED_SYSTEM_TEXT
 import io.wutz.apollo.ui.chat.MarkdownText
 import io.wutz.apollo.ui.chat.TokenEstimator
@@ -81,6 +82,10 @@ fun GroupMessageCard(
 
                 message.text == STOPPED_SYSTEM_TEXT -> {
                     stringResource(R.string.group_chat_stopped_by_user)
+                }
+
+                message.text == LED_ELSEWHERE_SYSTEM_TEXT -> {
+                    stringResource(R.string.group_chat_led_elsewhere)
                 }
 
                 message.text == CAPPED_SYSTEM_TEXT -> {

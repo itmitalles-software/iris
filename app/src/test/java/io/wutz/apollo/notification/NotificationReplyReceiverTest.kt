@@ -61,6 +61,8 @@ class NotificationReplyReceiverTest {
     private lateinit var mockNotification: Notification
     private lateinit var failedNotification: Notification
     private val failedReplies = mutableListOf<Pair<String?, String?>>()
+    private lateinit var uncertainNotification: Notification
+    private val uncertainReplies = mutableListOf<Pair<String, String>>()
 
     // Released once per finished broadcast; settle() waits for it instead of sleeping a fixed time.
     private val finishedReplies = Semaphore(0)
@@ -78,6 +80,7 @@ class NotificationReplyReceiverTest {
         appLockEnforced = false
         unlockRequiredCount = 0
         failedReplies.clear()
+        uncertainReplies.clear()
         ActiveSessionHolder.clear()
         ReplyNotificationTracker.resetForTest()
 
@@ -117,6 +120,7 @@ class NotificationReplyReceiverTest {
         // Mock Notification
         mockNotification = mockk(relaxed = true)
         failedNotification = mockk(relaxed = true)
+        uncertainNotification = mockk(relaxed = true)
 
         // Mock HermesWsClient singleton
         mockkObject(HermesWsClient)
@@ -161,6 +165,15 @@ class NotificationReplyReceiverTest {
                 ): Notification {
                     failedReplies += replyText to sessionId
                     return failedNotification
+                }
+
+                override fun buildReplyUncertainNotification(
+                    context: Context,
+                    replyText: String,
+                    sessionId: String,
+                ): Notification {
+                    uncertainReplies += replyText to sessionId
+                    return uncertainNotification
                 }
             }
     }
@@ -462,6 +475,78 @@ class NotificationReplyReceiverTest {
             mockNotificationManager.notify(any(), ChatNotificationService.PENDING_NOTIFICATION_ID, failedNotification)
         }
         assertEquals(listOf<Pair<String?, String?>>("Hello" to "session-abc"), failedReplies)
+    }
+
+    @Test
+    fun `an unanswered reply is reported as uncertain instead of not sent`() {
+        every { HermesWsClient.request(WsMethods.PROMPT_SUBMIT, any(), any()) } returns
+            CompletableDeferred<Any?>().apply {
+                completeExceptionally(HermesWsClient.HermesRpcException("Request timed out", deliveryUnknown = true))
+            }
+        givenValidReply("session-abc", "Hello")
+
+        receiver.onReceive(mockContext, mockIntent)
+        settle()
+
+        assertEquals(listOf("Hello" to "session-abc"), uncertainReplies)
+        verify {
+            mockNotificationManager.notify(
+                any(),
+                ChatNotificationService.PENDING_NOTIFICATION_ID,
+                uncertainNotification,
+            )
+        }
+        assertTrue("a reply that may have arrived must not offer to send it again", failedReplies.isEmpty())
+        assertEquals(0, upsertCallCount)
+    }
+
+    @Test
+    fun `an unanswered resume means the reply was not sent`() {
+        every { HermesWsClient.request(WsMethods.SESSION_RESUME, any(), any()) } returns
+            CompletableDeferred<Any?>().apply {
+                completeExceptionally(HermesWsClient.HermesRpcException("Request timed out", deliveryUnknown = true))
+            }
+        givenValidReply("session-abc", "Hello")
+
+        receiver.onReceive(mockContext, mockIntent)
+        settle()
+
+        assertEquals(listOf<Pair<String?, String?>>("Hello" to "session-abc"), failedReplies)
+        assertTrue(uncertainReplies.isEmpty())
+    }
+
+    @Test
+    fun `the reply deadline does not cancel a prompt that is on its way`() {
+        val sendResult = CompletableDeferred<Any?>()
+        every { HermesWsClient.request(WsMethods.PROMPT_SUBMIT, any(), any()) } returns sendResult
+        givenValidReply("session-abc", "Hello")
+        val shortDeadline =
+            object : NotificationReplyReceiver() {
+                override fun goAsyncCompat(): BroadcastReceiver.PendingResult = mockPendingResult
+
+                override fun isDeviceLocked(context: Context): Boolean = false
+
+                override fun isAppLockEnforced(): Boolean = false
+
+                override fun buildReplyNotification(context: Context): Notification = mockNotification
+
+                override val persistenceTimeoutMs: Long = 1_000L
+            }
+
+        shortDeadline.onReceive(mockContext, mockIntent)
+        verify(timeout = 5_000) { HermesWsClient.request(WsMethods.PROMPT_SUBMIT, any(), any()) }
+        assertFalse("still waiting for the answer", finishedReplies.tryAcquire(1_300, TimeUnit.MILLISECONDS))
+        assertFalse(sendResult.isCancelled)
+
+        sendResult.complete(mapOf("status" to "streaming"))
+        settle()
+        verify {
+            mockNotificationManager.notify(
+                any(),
+                ChatNotificationService.PENDING_NOTIFICATION_ID,
+                mockNotification,
+            )
+        }
     }
 
     @Test

@@ -44,6 +44,22 @@ other change. The entries below keep the names used at the time.
   the password field in the chat's sign-in dialog is treated as a password.
 - Hub skills are installed by their identifier, and Iris reports the real result of
   the installation. A security scan is only shown for the skill it belongs to.
+- Billing: "Cancel" is now "Cancel subscription" and asks first. A cancelled plan
+  shows when it ends and can be resumed.
+- A reply from a notification that was sent but never acknowledged is shown as
+  "Delivery unclear" with its text, instead of as failed, so it is not run twice.
+- Group chats: writing from Iris keeps member details, unknown fields and all other
+  groups, never overwrites a newer state, and does not take over a discussion that
+  another phone is leading. A disbanded group no longer removes a later group of the
+  same name.
+- Saving a cron job keeps its links to other jobs, and a JSON field in the
+  configuration saves the value it shows.
+- A slow Kanban action no longer jumps back to the previous task, and the
+  orchestration settings can only be saved after they were loaded.
+- Two shell hooks with the same event and command no longer crash the System screen;
+  deleting asks first and says how many hooks are removed.
+- Content shared to Iris survives a cold start and rotation.
+- Code blocks keep their indentation in replies that deliver a file.
 - "Copy error" and the close button in the chat's error message are readable in
   light mode.
 - A reply that finished while the connection was down no longer leaves the chat

@@ -68,7 +68,13 @@
     <string name="error_unknown">Unbekannter Fehler</string>
     <string name="billing_free_plan">Kostenlos</string>
     <string name="billing_usage">Nutzung</string>
-    <string name="billing_cancel">Abbrechen</string>
+    <string name="billing_cancel_subscription">Abo kündigen</string>
+    <string name="billing_keep_subscription">Abo behalten</string>
+    <string name="billing_resume_subscription">Abo fortsetzen</string>
+    <string name="billing_cancel_confirm_title">Abo kündigen?</string>
+    <string name="billing_cancel_confirm_desc">Dein Tarif bleibt bis zum Ende des bezahlten Zeitraums aktiv und verlängert sich nicht. Bis dahin kannst du ihn fortsetzen.</string>
+    <string name="billing_cancelled">Gekündigt</string>
+    <string name="billing_cancelled_ends">Gekündigt, endet: %1$s</string>
     <string name="billing_renews">Verlängert sich: %1$s</string>
     <string name="billing_feature_unavailable">Abrechnung ist auf diesem Server nicht verfügbar (Methode nicht unterstützt)</string>
     <string name="billing_no_active_plan">Kein aktiver Tarif – du nutzt den kostenlosen Tarif.</string>
@@ -537,6 +543,7 @@
     <string name="kanban_default_workdir">Standard-Workdir</string>
     <string name="kanban_workdir_example">z. B. /home/user/project</string>
     <string name="kanban_orchestration_settings">Orchestrierungseinstellungen</string>
+    <string name="kanban_orchestration_load_failed">Die Einstellungen konnten nicht geladen werden.</string>
     <string name="kanban_orchestrator_profile">Orchestrator-Profil</string>
     <string name="kanban_default_assignee">Standard-Zuständiger</string>
     <string name="kanban_auto_decompose">Automatisch zerlegen</string>
@@ -848,6 +855,11 @@
     <string name="system_hooks_field_approve">Jetzt genehmigen (Zustimmung erteilen, damit er ausgelöst wird; sonst bleibt er konfiguriert, aber inaktiv)</string>
     <string name="system_hooks_warning">Shell-Hooks führen beliebige Befehle auf diesem Host aus. Füge nur Skripte hinzu, denen du vertraust. Wirkt ab dem nächsten Neustart von Gateway/Sitzung.</string>
     <string name="system_hooks_create">Hook erstellen</string>
+    <string name="system_hooks_delete_confirm_title">Hook löschen</string>
+    <plurals name="system_hooks_delete_confirm_desc">
+        <item quantity="one">Der Hook für „%2$s“, der %3$s ausführt, wird entfernt.</item>
+        <item quantity="other">Alle %1$d Hooks für „%2$s“, die %3$s ausführen, werden entfernt.</item>
+    </plurals>
 
     <!-- Action log viewer -->
     <string name="system_action_log_title">Aktionsprotokoll</string>
@@ -1797,6 +1809,7 @@
     <string name="group_chat_settings_high_limits_adjust">Limits anpassen</string>
     <string name="group_chat_action_settings">Einstellungen</string>
     <string name="group_chat_stopped_by_user">Diskussion gestoppt</string>
+    <string name="group_chat_led_elsewhere">Ein anderes Gerät leitet diese Diskussion gerade. Sende erneut, sobald es fertig ist.</string>
     <string name="group_chat_action_stop">Generierung stoppen</string>
 
     <!-- Credential Vault (issue #1090) -->
@@ -2025,6 +2038,8 @@
     <string name="notif_replied">Geantwortet</string>
     <string name="notif_reply_failed">Antwort nicht gesendet</string>
     <string name="notif_reply_failed_with_text">Antwort nicht gesendet: %1$s</string>
+    <string name="notif_reply_uncertain">Zustellung unklar</string>
+    <string name="notif_reply_uncertain_with_text">Zustellung unklar. Prüfe den Chat, bevor du das noch einmal sendest: %1$s</string>
     <string name="notif_locked_reply_text">Neue Nachricht – Iris zum Lesen entsperren</string>
     <string name="notif_locked_action_text">Aktion erforderlich – Iris entsperren</string>
     <string name="notif_locked_session_complete_text">Sitzung abgeschlossen – Iris zum Ansehen entsperren</string>

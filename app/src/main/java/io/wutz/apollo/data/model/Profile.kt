@@ -133,72 +133,44 @@ data class GroupChatSyncSnapshot(
     val rooms: Map<String, GroupChatRoomMeta>? = null,
     val deleted: Map<String, Long>? = null,
 ) {
-    fun toMap(): Map<String, Any?> {
-        val roomsMap = mutableMapOf<String, Any?>()
-        rooms?.forEach { (key, room) ->
-            val roomMap = mutableMapOf<String, Any?>()
-            room.name?.let { roomMap["name"] = it }
-            room.roomId?.let { roomMap["roomId"] = it }
-            room.picture?.let { roomMap["picture"] = it }
-            room.image?.let { roomMap["image"] = it }
-            room.updatedAt?.let { roomMap["updatedAt"] = it }
-            room.createdAt?.let { roomMap["createdAt"] = it }
-            room.revision?.let { roomMap["revision"] = it }
-            room.syncRevision?.let { roomMap["syncRevision"] = it }
-            room.tombstone?.let { roomMap["tombstone"] = it }
-            room.maxBotMessages?.let { roomMap["maxBotMessages"] = it }
-            room.maxContinuationPasses?.let { roomMap["maxContinuationPasses"] = it }
-            room.systemPrompt?.let { roomMap["systemPrompt"] = it }
-            room.lease?.let { lease ->
-                roomMap["lease"] =
-                    buildMap<String, Any?> {
-                        lease.driverId?.let { put("driverId", it) }
-                        lease.epoch?.let { put("epoch", it) }
-                        lease.expiresAt?.let { put("expiresAt", it) }
-                    }
-            }
-            room.members?.let { members ->
-                roomMap["members"] =
-                    members.mapNotNull {
-                        when (it) {
-                            is JsonPrimitive -> it.content
-                            is JsonObject -> it["name"]?.jsonPrimitive?.content ?: it["handle"]?.jsonPrimitive?.content
-                            else -> null
-                        }
-                    }
-            }
-            room.log?.let { log ->
-                roomMap["log"] =
-                    log.map { entry ->
-                        buildMap<String, Any?> {
-                            entry.id?.let { put("id", it) }
-                            entry.text?.let { put("text", it) }
-                            entry.at?.let { put("at", it) }
-                            entry.thread?.let { put("thread", it) }
-                            entry.from?.let { f ->
-                                put(
-                                    "from",
-                                    buildMap<String, Any?> {
-                                        f.kind?.let { put("kind", it) }
-                                        f.name?.let { put("name", it) }
-                                        f.source?.let { put("source", it) }
-                                    },
-                                )
-                            }
-                        }
-                    }
-            }
-            roomsMap[key] = roomMap
-        }
+    /** Whether a tombstone hides this room. */
+    fun isDeleted(
+        key: String,
+        room: GroupChatRoomMeta,
+    ): Boolean =
+        room.tombstone == true ||
+            isGroupRoomDeleted(key, room.roomId, room.name, room.revision, deleted.orEmpty())
+}
 
-        return buildMap {
-            put("version", version ?: 3)
-            put("updatedAt", updatedAt ?: System.currentTimeMillis())
-            put("rooms", roomsMap)
-            deleted?.let { put("deleted", it) }
+/** Tombstones from here on are wall-clock milliseconds of older Iris versions, not revisions. */
+internal const val LEGACY_WALL_CLOCK_TOMBSTONE = 1_000_000_000_000L
+
+/**
+ * Tombstone rules shared with Desktop: a room id is never reused, so its tombstone is final. A name can be used again,
+ * so its tombstone only covers rooms up to its revision.
+ */
+internal fun isGroupRoomDeleted(
+    key: String,
+    roomId: String?,
+    name: String?,
+    revision: Long?,
+    deleted: Map<String, Long>,
+): Boolean =
+    deleted.any { (tombstone, deletedRevision) ->
+        when {
+            tombstone.startsWith("id:") -> {
+                tombstone == key || (roomId != null && tombstone == "id:$roomId")
+            }
+
+            tombstone.equals(key, ignoreCase = true) || tombstone.equals("name:$name", ignoreCase = true) -> {
+                deletedRevision < LEGACY_WALL_CLOCK_TOMBSTONE && deletedRevision >= (revision ?: 0L)
+            }
+
+            else -> {
+                false
+            }
         }
     }
-}
 
 @Serializable
 data class GroupChatRoomLease(

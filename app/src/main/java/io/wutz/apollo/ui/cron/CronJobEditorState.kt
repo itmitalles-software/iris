@@ -35,6 +35,8 @@ data class CronJobEditorState(
     // into each subsequent run via context_from=["self"] (backend cron
     // self-continuity). Only meaningful for recurring jobs.
     val runContinuity: Boolean = false,
+    // Loaded sources, "self" and other jobs. The editor only offers "self", but every save must keep the others.
+    val contextFrom: List<String> = emptyList(),
     // Monitor mode: one of monitor_script / monitor_url set at a time
     // (mutually exclusive on the backend; incompatible with no_agent).
     val monitorMode: String = "off", // "off" | "script" | "url"
@@ -139,6 +141,13 @@ data class CronJobEditorState(
             monitor_url = if (mode != "url") "" else monitor_url,
         )
 
+    private fun contextSources(): List<String> =
+        when {
+            !runContinuity -> contextFrom - "self"
+            "self" in contextFrom -> contextFrom
+            else -> contextFrom + "self"
+        }
+
     internal fun toCreateRequest(): CreateCronJobRequest =
         CreateCronJobRequest(
             name = name,
@@ -152,7 +161,7 @@ data class CronJobEditorState(
             script = script.ifBlank { null },
             workdir = workdir.ifBlank { null },
             no_agent = no_agent,
-            context_from = if (runContinuity) listOf("self") else null,
+            context_from = contextSources().ifEmpty { null },
             monitor_script = monitor_script.ifBlank { null },
             monitor_url = monitor_url.ifBlank { null },
         )
@@ -218,6 +227,7 @@ data class CronJobEditorState(
                 enabled = job.enabled ?: true,
                 no_agent = job.no_agent ?: false,
                 runContinuity = job.context_from?.contains("self") ?: false,
+                contextFrom = job.context_from.orEmpty(),
                 monitorMode =
                     when {
                         !job.monitor_script.isNullOrBlank() -> "script"

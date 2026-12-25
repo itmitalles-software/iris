@@ -494,11 +494,11 @@ internal class WsTransport(
         return id
     }
 
-    fun removeQueuedMessage(id: String) {
+    /** Returns whether [id] was still waiting here, that is, it never went out to the server. */
+    fun removeQueuedMessage(id: String): Boolean =
         synchronized(outboundLock) {
-            queuedMessagesById.remove(id)?.let(messageQueue::remove)
+            queuedMessagesById.remove(id)?.also(messageQueue::remove) != null
         }
-    }
 
     fun onRpcResult(id: String) {
         synchronized(outboundLock) {

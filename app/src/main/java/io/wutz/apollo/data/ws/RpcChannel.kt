@@ -29,7 +29,8 @@ internal class RpcChannel(
     private val json: Json,
     private val sendRequest: (request: JsonRpcRequest, onSent: ((String) -> Unit)?) -> String,
     private val sendFrame: (String) -> Boolean,
-    private val removeQueuedMessage: (String) -> Unit,
+    /** Drops a request that still waits for the connection; false when it already went out. */
+    private val removeQueuedMessage: (String) -> Boolean,
     private val onIdleCheck: () -> Unit,
     private val logRejected: (method: String, id: String) -> Unit = { _, _ -> },
     private val outboundLock: Any = Any(),
@@ -133,7 +134,7 @@ internal class RpcChannel(
         call.timeoutJob =
             scope.launch {
                 delay(timeoutMs)
-                resolvePending(id, null, JsonRpcError(-1, "Request timed out: $method"))
+                resolvePending(id, null, JsonRpcError(-1, "Request timed out: $method"), answered = false)
             }
         var accepted = false
         sendRequest(request) { accepted = true }
@@ -188,14 +189,15 @@ internal class RpcChannel(
         return encoded
     }
 
-    /** Complete (or fail) a single pending call and cancel its timer. */
+    /** Complete (or fail) a single pending call and cancel its timer; [answered] is false for a local timeout. */
     fun resolvePending(
         id: String,
         result: Any?,
         error: JsonRpcError?,
+        answered: Boolean = true,
     ) {
         val call = pendingCalls.remove(id) ?: return
-        removeQueuedMessage(id)
+        val neverSent = removeQueuedMessage(id)
         call.timeoutJob?.cancel()
         if (error != null) {
             call.deferred.completeExceptionally(
@@ -203,6 +205,7 @@ internal class RpcChannel(
                     message = error.message,
                     code = error.code,
                     data = error.data,
+                    deliveryUnknown = !answered && !neverSent,
                 ),
             )
         } else {
@@ -235,10 +238,21 @@ internal class RpcChannel(
         if (snapshot.isEmpty()) return
         for ((id, call) in snapshot) {
             pendingCalls.remove(id, call)
-            removeQueuedMessage(id)
+            val neverSent = removeQueuedMessage(id)
             logRejected(call.method, id)
             call.timeoutJob?.cancel()
-            call.deferred.completeExceptionally(error)
+            call.deferred.completeExceptionally(
+                if (neverSent) {
+                    error
+                } else {
+                    HermesWsClient.HermesRpcException(
+                        message = error.message.orEmpty(),
+                        code = error.code,
+                        data = error.data,
+                        deliveryUnknown = true,
+                    )
+                },
+            )
         }
         if (notifyIdle) onIdleCheck()
     }
