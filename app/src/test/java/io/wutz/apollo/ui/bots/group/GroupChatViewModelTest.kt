@@ -20,12 +20,16 @@ import io.wutz.apollo.data.model.ProfileInfo
 import io.wutz.apollo.data.model.ProfilesResponse
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
-import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.data.ws.WsEvent
+import io.wutz.apollo.data.ws.testWsConnectionSpy
 import io.wutz.apollo.data.ws.toJsonElement
 import io.wutz.apollo.testutil.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -52,6 +56,8 @@ class GroupChatViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
     private val testDispatcher = mainDispatcherRule.dispatcher
     private lateinit var mockApi: HermesApiService
+    private lateinit var mockWs: HermesWsConnection
+    private lateinit var wsScope: CoroutineScope
     private val eventsFlow = MutableSharedFlow<WsEvent>()
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -106,27 +112,28 @@ class GroupChatViewModelTest {
                 ),
             )
 
-        mockkObject(HermesWsClient)
-        every { HermesWsClient.events } returns eventsFlow
-        every { HermesWsClient.send(any(), any(), any()) } returns "req-1"
-        every { HermesWsClient.sendMessage(any(), any(), any()) } returns "req-msg"
+        wsScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        mockWs = testWsConnectionSpy(wsScope)
+        every { mockWs.events } returns eventsFlow
+        every { mockWs.send(any<String>(), any(), any()) } returns "req-1"
+        every { mockWs.sendMessage(any(), any(), any()) } returns "req-msg"
 
         val createDeferred = CompletableDeferred<Any?>()
         createDeferred.complete(mapOf("session_id" to "session-scout-1"))
-        every { HermesWsClient.request(any(), any(), any(), any()) } returns createDeferred
+        every { mockWs.request(any(), any(), any(), any()) } returns createDeferred
     }
 
     @After
     fun tearDown() {
+        if (::wsScope.isInitialized) wsScope.cancel()
         unmockkObject(ApiClient)
-        unmockkObject(HermesWsClient)
         unmockkStatic(Log::class)
     }
 
     @Test
     fun testLoadGroup_resolvesMembers() =
         runTest(testDispatcher) {
-            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher, wsClient = mockWs)
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -183,7 +190,7 @@ class GroupChatViewModelTest {
                     ),
                 )
 
-            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher, wsClient = mockWs)
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -201,7 +208,7 @@ class GroupChatViewModelTest {
     @Test
     fun testSendMessage_streamsTokensAndCompletes() =
         runTest(testDispatcher) {
-            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher, wsClient = mockWs)
             testScheduler.runCurrent()
 
             // Send message targeting only @scout
@@ -255,7 +262,7 @@ class GroupChatViewModelTest {
     @Test
     fun testSendMessage_filtersOutPass() =
         runTest(testDispatcher) {
-            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher, wsClient = mockWs)
             testScheduler.runCurrent()
 
             viewModel.sendMessage("@scout any updates?")
@@ -286,7 +293,7 @@ class GroupChatViewModelTest {
     @Test
     fun testSendMessage_reactiveContinuationHandoff() =
         runTest(testDispatcher) {
-            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher, wsClient = mockWs)
             testScheduler.runCurrent()
 
             // User prompts scout
@@ -357,7 +364,7 @@ class GroupChatViewModelTest {
                     ),
                 )
 
-            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher, wsClient = mockWs)
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -369,7 +376,7 @@ class GroupChatViewModelTest {
     @Test
     fun testUpdateGroupLimits_updatesStateAndClamps() =
         runTest(testDispatcher) {
-            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher, wsClient = mockWs)
             advanceUntilIdle()
 
             viewModel.updateGroupLimits(
@@ -439,7 +446,7 @@ class GroupChatViewModelTest {
     @Test
     fun testToolEvents_rendersAndCompletesToolCall() =
         runTest(testDispatcher) {
-            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher, wsClient = mockWs)
             testScheduler.runCurrent()
 
             viewModel.sendMessage("@scout check time")
@@ -509,7 +516,7 @@ class GroupChatViewModelTest {
     @Test
     fun testStopCommand_stopsGenerationAndAppendsSystemBanner() =
         runTest(testDispatcher) {
-            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher, wsClient = mockWs)
             testScheduler.runCurrent()
 
             // Trigger a message
@@ -564,7 +571,7 @@ class GroupChatViewModelTest {
             room(state)["log"]!!.jsonArray.map { it.jsonObject["text"]!!.jsonPrimitive.content }
 
         init {
-            every { HermesWsClient.request(any(), any(), any(), any()) } answers {
+            every { mockWs.request(any(), any(), any(), any()) } answers {
                 CompletableDeferred(answer(firstArg(), secondArg()).toJsonElement())
             }
         }
@@ -606,7 +613,7 @@ class GroupChatViewModelTest {
     fun testSendMessage_keepsMembersAndOtherRoomsAndReleasesTheLease() =
         runTest(testDispatcher) {
             val store = FakeGroupStore()
-            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher, wsClient = mockWs)
             testScheduler.runCurrent()
             viewModel.sendMessage("@scout status?")
             testScheduler.runCurrent()
@@ -627,7 +634,7 @@ class GroupChatViewModelTest {
         runTest(testDispatcher) {
             val lease = mapOf("driverId" to "android_other", "expiresAt" to System.currentTimeMillis() + 60_000L)
             val store = FakeGroupStore(lease)
-            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher, wsClient = mockWs)
             testScheduler.runCurrent()
             viewModel.sendMessage("@scout check this")
             testScheduler.runCurrent()
@@ -645,7 +652,7 @@ class GroupChatViewModelTest {
     fun testStopGeneration_releasesTheLease() =
         runTest(testDispatcher) {
             val store = FakeGroupStore()
-            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher, wsClient = mockWs)
             testScheduler.runCurrent()
             viewModel.sendMessage("@scout status?")
             testScheduler.runCurrent()
@@ -666,7 +673,7 @@ class GroupChatViewModelTest {
             mockkObject(AuthManager)
             try {
                 every { AuthManager.currentDataScope() } answers { scope }
-                val viewModel = GroupChatViewModel(ioDispatcher = testDispatcher)
+                val viewModel = GroupChatViewModel(ioDispatcher = testDispatcher, wsClient = mockWs)
                 viewModel.setGroup("Dev Team")
                 advanceUntilIdle()
                 assertEquals(
@@ -706,7 +713,7 @@ class GroupChatViewModelTest {
         runTest(testDispatcher) {
             val working = Response.success(ProfilesResponse(listOf(botA, botB)))
             coEvery { mockApi.getProfiles() } returns Response.success(ProfilesResponse(emptyList()))
-            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher, wsClient = mockWs)
             advanceUntilIdle()
             assertTrue(viewModel.uiState.value.errorMessage != null)
 

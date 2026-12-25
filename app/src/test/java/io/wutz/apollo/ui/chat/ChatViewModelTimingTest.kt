@@ -3,7 +3,6 @@ package io.wutz.apollo.ui.chat
 import io.mockk.every
 import io.mockk.justRun
 import io.wutz.apollo.data.ws.ConnectionStatus
-import io.wutz.apollo.data.ws.HermesWsClient
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -28,8 +27,8 @@ class ChatViewModelTimingTest : ChatViewModelTestBase() {
     }
 
     private fun stubReconnectableSocket() {
-        justRun { HermesWsClient.rejectAllPending(any()) }
-        every { HermesWsClient.disconnect() } answers {
+        justRun { wsClient.rejectAllPending(any()) }
+        every { wsClient.disconnect() } answers {
             mockConnectionStatus.value = ConnectionStatus.DISCONNECTED
         }
     }
@@ -93,7 +92,7 @@ class ChatViewModelTimingTest : ChatViewModelTestBase() {
                     timing = noTimers.copy(outgoingRequestExpiryMs = 30_000L),
                 )
             val requestId = "never-answered"
-            every { HermesWsClient.sendMessage(sessionId, "Hello?", any(), any()) } answers {
+            every { wsClient.sendMessage(sessionId, "Hello?", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke(requestId)
                 requestId
             }
@@ -128,7 +127,7 @@ class ChatViewModelTimingTest : ChatViewModelTestBase() {
     fun unansweredPromptStaysSendingWithoutTheExpiry() =
         runTest(testDispatcher) {
             val (viewModel, sessionId) = harness.createViewModelWithSession(this, timing = noTimers)
-            every { HermesWsClient.sendMessage(sessionId, "Hello?", any(), any()) } answers {
+            every { wsClient.sendMessage(sessionId, "Hello?", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("never-answered")
                 "never-answered"
             }

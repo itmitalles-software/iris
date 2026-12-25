@@ -98,7 +98,7 @@ class ChatViewModelSubagentsTest : ChatViewModelTestBase() {
     fun testSteerSubagent_callsSubagentSteerAndMarksSteeredWhenQueued() =
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()
-            coEvery { HermesWsClient.call(RpcMethods.SUBAGENT_STEER, any(), any(), any()) } returns
+            coEvery { wsClient.call(RpcMethods.SUBAGENT_STEER, any(), any(), any()) } returns
                 SubagentSteerResult(status = "queued", subagentId = "sub-123")
             val indicator = startSubagent(sessionId, "Search database")
 
@@ -111,7 +111,7 @@ class ChatViewModelSubagentsTest : ChatViewModelTestBase() {
             assertEquals("steered", updated.status)
             assertTrue(updated.logs.any { it.text.contains("Use index scan instead") })
             coVerify(exactly = 1) {
-                HermesWsClient.call(
+                wsClient.call(
                     RpcMethods.SUBAGENT_STEER,
                     SubagentSteerParams(sessionId, "sub-123", "Use index scan instead"),
                     any(),
@@ -119,14 +119,14 @@ class ChatViewModelSubagentsTest : ChatViewModelTestBase() {
                 )
             }
             // The parent turn is never redirected with slash text.
-            io.mockk.verify(exactly = 0) { HermesWsClient.sendRedirect(any(), any(), any()) }
+            io.mockk.verify(exactly = 0) { wsClient.sendRedirect(any(), any(), any()) }
         }
 
     @Test
     fun testSteerSubagent_rejectedKeepsStatusAndLogsNotDelivered() =
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()
-            coEvery { HermesWsClient.call(RpcMethods.SUBAGENT_STEER, any(), any(), any()) } returns
+            coEvery { wsClient.call(RpcMethods.SUBAGENT_STEER, any(), any(), any()) } returns
                 SubagentSteerResult(status = "rejected", subagentId = "sub-123")
             val indicator = startSubagent(sessionId, "Search database")
 
@@ -144,7 +144,7 @@ class ChatViewModelSubagentsTest : ChatViewModelTestBase() {
     fun testStopSubagent_callsSubagentInterruptAndMarksCancelled() =
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()
-            coEvery { HermesWsClient.call(RpcMethods.SUBAGENT_INTERRUPT, any(), any(), any()) } returns
+            coEvery { wsClient.call(RpcMethods.SUBAGENT_INTERRUPT, any(), any(), any()) } returns
                 SubagentInterruptResult(found = true, subagentId = "sub-123")
             val indicator = startSubagent(sessionId, "Run deep scan")
 
@@ -157,21 +157,21 @@ class ChatViewModelSubagentsTest : ChatViewModelTestBase() {
             assertEquals("cancelled", updated.status)
             assertTrue(updated.logs.any { it.text.contains("Stopped subagent") })
             coVerify(exactly = 1) {
-                HermesWsClient.call(
+                wsClient.call(
                     RpcMethods.SUBAGENT_INTERRUPT,
                     SubagentTailParams(sessionId, "sub-123"),
                     any(),
                     any(),
                 )
             }
-            io.mockk.verify(exactly = 0) { HermesWsClient.sendRedirect(any(), any(), any()) }
+            io.mockk.verify(exactly = 0) { wsClient.sendRedirect(any(), any(), any()) }
         }
 
     @Test
     fun testStopSubagent_notFoundReportsAlreadyFinished() =
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()
-            coEvery { HermesWsClient.call(RpcMethods.SUBAGENT_INTERRUPT, any(), any(), any()) } returns
+            coEvery { wsClient.call(RpcMethods.SUBAGENT_INTERRUPT, any(), any(), any()) } returns
                 SubagentInterruptResult(found = false, subagentId = "sub-123")
             val indicator = startSubagent(sessionId, "Run deep scan")
 
@@ -189,7 +189,7 @@ class ChatViewModelSubagentsTest : ChatViewModelTestBase() {
     fun testStopSubagent_rpcFailureIsLogged() =
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()
-            coEvery { HermesWsClient.call(RpcMethods.SUBAGENT_INTERRUPT, any(), any(), any()) } throws
+            coEvery { wsClient.call(RpcMethods.SUBAGENT_INTERRUPT, any(), any(), any()) } throws
                 HermesWsClient.HermesRpcException("session not found or not owned by this transport", 4001)
             val indicator = startSubagent(sessionId, "Run deep scan")
 
@@ -214,9 +214,9 @@ class ChatViewModelSubagentsTest : ChatViewModelTestBase() {
             viewModel.stopSubagent(indicator)
             advanceUntilIdle()
 
-            coVerify(exactly = 0) { HermesWsClient.call(RpcMethods.SUBAGENT_STEER, any(), any(), any()) }
-            coVerify(exactly = 0) { HermesWsClient.call(RpcMethods.SUBAGENT_INTERRUPT, any(), any(), any()) }
-            io.mockk.verify(exactly = 0) { HermesWsClient.sendRedirect(any(), any(), any()) }
+            coVerify(exactly = 0) { wsClient.call(RpcMethods.SUBAGENT_STEER, any(), any(), any()) }
+            coVerify(exactly = 0) { wsClient.call(RpcMethods.SUBAGENT_INTERRUPT, any(), any(), any()) }
+            io.mockk.verify(exactly = 0) { wsClient.sendRedirect(any(), any(), any()) }
         }
 
     @Test
@@ -227,7 +227,7 @@ class ChatViewModelSubagentsTest : ChatViewModelTestBase() {
 
             val resumeParamsSlot = slot<Map<String, Any>>()
             every {
-                HermesWsClient.send(WsMethods.SESSION_RESUME, capture(resumeParamsSlot), any())
+                wsClient.send(WsMethods.SESSION_RESUME, capture(resumeParamsSlot), any())
             } answers {
                 "req-resume-test"
             }
@@ -240,7 +240,7 @@ class ChatViewModelSubagentsTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             io.mockk.verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.SESSION_RESUME,
                     any(),
                     any(),
@@ -263,14 +263,14 @@ class ChatViewModelSubagentsTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             io.mockk.verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.SESSION_CREATE,
                     any(),
                     any(),
                 )
             }
             io.mockk.verify(exactly = 0) {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.SESSION_RESUME,
                     any(),
                     any(),

@@ -18,7 +18,7 @@ import io.wutz.apollo.data.model.StatusResponse
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
-import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.theme.AccentMode
 import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
@@ -59,8 +59,10 @@ class SettingsViewModelTest {
             ConnectionProfile(id = "prof-2", name = "Home", baseUrl = "http://10.0.0.2:9220/"),
         )
 
+    private lateinit var mockWs: HermesWsConnection
+
     private fun createViewModel(): SettingsViewModel {
-        val vm = SettingsViewModel(ioDispatcher = testDispatcher)
+        val vm = SettingsViewModel(ioDispatcher = testDispatcher, wsClient = mockWs)
         testDispatcher.scheduler.advanceUntilIdle()
         return vm
     }
@@ -109,8 +111,6 @@ class SettingsViewModelTest {
 
     @Test
     fun logoutWipesCachedUserDataOnceEvenAfterTheViewModelIsGone() {
-        mockkObject(HermesWsClient)
-        every { HermesWsClient.disconnect(any()) } returns Unit
         every { AuthManager.setSessionCookie(any()) } returns Unit
         every { AuthManager.setWsAuthParam(any()) } returns Unit
         val viewModel = createViewModel()
@@ -123,13 +123,11 @@ class SettingsViewModelTest {
 
         assertEquals(1, wipes)
         verify(exactly = 1) { AuthManager.setToken(null) }
-        verify(exactly = 1) { HermesWsClient.disconnect(true) }
+        verify(exactly = 1) { mockWs.disconnect(true) }
     }
 
     @Test
     fun failingWipeDoesNotBreakLogout() {
-        mockkObject(HermesWsClient)
-        every { HermesWsClient.disconnect(any()) } returns Unit
         every { AuthManager.setSessionCookie(any()) } returns Unit
         every { AuthManager.setWsAuthParam(any()) } returns Unit
         val viewModel = createViewModel()
@@ -142,6 +140,7 @@ class SettingsViewModelTest {
 
     @Before
     fun setUp() {
+        mockWs = mockk(relaxed = true)
         mockkObject(AuthManager)
         mockkObject(ApiClient)
 

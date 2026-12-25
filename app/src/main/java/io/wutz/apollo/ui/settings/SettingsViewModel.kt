@@ -16,6 +16,7 @@ import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.theme.AccentMode
 import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
 import io.wutz.apollo.theme.DEFAULT_ACCENT_MODE
@@ -86,6 +87,7 @@ private val logoutScope = CoroutineScope(SupervisorJob())
 
 class SettingsViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val wsClient: HermesWsConnection = HermesWsClient,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
@@ -331,8 +333,8 @@ class SettingsViewModel(
         if (editedEndpoint.baseUrl == AuthManager.endpointForBuild().baseUrl) {
             clearConnectionTest()
             ApiClient.rebuild()
-            HermesWsClient.disconnect()
-            HermesWsClient.connect()
+            wsClient.disconnect()
+            wsClient.connect()
         }
     }
 
@@ -492,7 +494,7 @@ class SettingsViewModel(
      */
     fun logout(clearCachedUserData: suspend () -> Unit) {
         clearConnectionTest()
-        HermesWsClient.disconnect(clearPendingMessages = true)
+        wsClient.disconnect(clearPendingMessages = true)
         AuthManager.setToken(null)
         AuthManager.setSessionCookie(null)
         AuthManager.setWsAuthParam("token")

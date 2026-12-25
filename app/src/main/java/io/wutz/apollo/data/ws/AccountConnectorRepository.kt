@@ -8,6 +8,7 @@ import io.wutz.apollo.data.model.ConnectorError
 import io.wutz.apollo.data.model.ConnectorPolicy
 import io.wutz.apollo.data.model.ConnectorTool
 import io.wutz.apollo.data.ws.contract.ConnectionRespondParams
+import io.wutz.apollo.data.ws.contract.ConnectionRpcCaller
 import io.wutz.apollo.data.ws.contract.ConnectorOwner
 import io.wutz.apollo.data.ws.contract.ConnectorsAccountsParams
 import io.wutz.apollo.data.ws.contract.ConnectorsAccountsRemoveParams
@@ -19,7 +20,6 @@ import io.wutz.apollo.data.ws.contract.ConnectorsOperationStatusParams
 import io.wutz.apollo.data.ws.contract.ConnectorsPolicyGetParams
 import io.wutz.apollo.data.ws.contract.ConnectorsPolicySetParams
 import io.wutz.apollo.data.ws.contract.ConnectorsToolsParams
-import io.wutz.apollo.data.ws.contract.RpcMethod
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.TypedRpcCaller
 import io.wutz.apollo.util.ConnectorAlias
@@ -32,12 +32,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 // #1477: account connector failures are rendered by their owner, not the shared chat error banner.
-private object AccountConnectorRpcCaller : TypedRpcCaller {
-    override suspend fun <P, R> call(
-        method: RpcMethod<P, R>,
-        params: P,
-    ): R = HermesWsClient.call(method, params, suppressErrorEvent = true)
-}
+private val DefaultAccountConnectorRpcCaller: TypedRpcCaller =
+    ConnectionRpcCaller(HermesWsClient, suppressErrorEvent = true)
 
 interface AccountConnectorRepository {
     suspend fun catalog(): AccountConnectorResult<List<ConnectorCatalogEntry>>
@@ -95,7 +91,7 @@ interface AccountConnectorRepository {
 }
 
 class HermesAccountConnectorRepository(
-    private val caller: TypedRpcCaller = AccountConnectorRpcCaller,
+    private val caller: TypedRpcCaller = DefaultAccountConnectorRpcCaller,
 ) : AccountConnectorRepository {
     private suspend fun <T> guarded(block: suspend () -> T): AccountConnectorResult<T> =
         try {

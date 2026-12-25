@@ -23,11 +23,16 @@ import io.wutz.apollo.data.remote.NetworkError
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
+import io.wutz.apollo.data.ws.testWsConnectionSpy
 import io.wutz.apollo.data.ws.toJsonElement
 import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -56,6 +61,8 @@ class BotsViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
     private val testDispatcher = mainDispatcherRule.dispatcher
     private lateinit var mockApi: HermesApiService
+    private lateinit var mockWs: HermesWsConnection
+    private lateinit var wsScope: CoroutineScope
     private val json = Json { ignoreUnknownKeys = true }
 
     @Before
@@ -65,18 +72,19 @@ class BotsViewModelTest {
         mockkObject(ApiClient)
         mockApi = mockk(relaxed = true)
         every { ApiClient.hermesApi } returns mockApi
-        mockkObject(HermesWsClient)
-        every { HermesWsClient.send(any(), any(), any()) } returns "req-1"
-        val deferred = kotlinx.coroutines.CompletableDeferred<Any?>()
+        wsScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        mockWs = testWsConnectionSpy(wsScope)
+        every { mockWs.send(any<String>(), any(), any()) } returns "req-1"
+        val deferred = CompletableDeferred<Any?>()
         deferred.complete(null)
-        every { HermesWsClient.request(any(), any(), any(), any()) } returns deferred
+        every { mockWs.request(any(), any(), any(), any()) } returns deferred
     }
 
     @After
     fun tearDown() {
+        if (::wsScope.isInitialized) wsScope.cancel()
         unmockkObject(AuthManager)
         unmockkObject(ApiClient)
-        unmockkObject(HermesWsClient)
     }
 
     @Test
@@ -134,7 +142,7 @@ class BotsViewModelTest {
             coEvery { mockApi.getProfiles() } returns Response.success(ProfilesResponse(profiles))
             coEvery { mockApi.getActiveProfile() } returns Response.success(ActiveProfileResponse(active = "default"))
 
-            val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false)
+            val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false, wsClient = mockWs)
             viewModel.loadBots()
             advanceUntilIdle()
 
@@ -176,7 +184,7 @@ class BotsViewModelTest {
             coEvery { mockApi.getProfiles() } returns Response.success(ProfilesResponse(emptyList()))
             coEvery { mockApi.getActiveProfile() } returns Response.success(ActiveProfileResponse(active = "default"))
 
-            val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false)
+            val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false, wsClient = mockWs)
             var successCalled = false
             viewModel.createBot(
                 name = "researcher",
@@ -212,7 +220,7 @@ class BotsViewModelTest {
             coEvery { mockApi.getActiveProfile() } returns Response.success(ActiveProfileResponse(active = "botA"))
             serveProfiles(groupsProfile(), mapOf("name" to "botA"), mapOf("name" to "botB"))
 
-            val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false)
+            val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false, wsClient = mockWs)
             viewModel.loadBots()
             advanceUntilIdle()
 
@@ -248,7 +256,7 @@ class BotsViewModelTest {
                 mapOf("name" to "botB", "ui_meta" to uiMeta),
             )
 
-            val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false)
+            val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false, wsClient = mockWs)
             viewModel.loadBots()
             advanceUntilIdle()
 
@@ -278,7 +286,7 @@ class BotsViewModelTest {
             coEvery { mockApi.getProfiles() } returns Response.success(ProfilesResponse(profiles))
             coEvery { mockApi.getActiveProfile() } returns Response.success(ActiveProfileResponse(active = "scout"))
 
-            val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false)
+            val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false, wsClient = mockWs)
             viewModel.loadBots()
             advanceUntilIdle()
 
@@ -303,7 +311,7 @@ class BotsViewModelTest {
             coEvery { mockApi.getProfiles() } returns Response.success(ProfilesResponse(emptyList()))
             coEvery { mockApi.getActiveProfile() } returns Response.success(ActiveProfileResponse(active = "default"))
 
-            val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false)
+            val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false, wsClient = mockWs)
             var success = false
             viewModel.deleteBot("scout") { success = true }
             advanceUntilIdle()
@@ -359,7 +367,7 @@ class BotsViewModelTest {
             coEvery { mockApi.getProfiles() } returns Response.success(ProfilesResponse(listOf(defaultProfile, botA)))
             coEvery { mockApi.getActiveProfile() } returns Response.success(ActiveProfileResponse(active = "default"))
 
-            val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false)
+            val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false, wsClient = mockWs)
             viewModel.loadBots()
             advanceUntilIdle()
 
@@ -393,7 +401,7 @@ class BotsViewModelTest {
     private suspend fun loadedViewModel(vararg profiles: ProfileInfo): BotsViewModel {
         coEvery { mockApi.getProfiles() } returns Response.success(ProfilesResponse(profiles.toList()))
         coEvery { mockApi.getActiveProfile() } returns Response.success(ActiveProfileResponse(active = "default"))
-        val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false)
+        val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false, wsClient = mockWs)
         viewModel.loadBots()
         testDispatcher.scheduler.advanceUntilIdle()
         return viewModel
@@ -438,7 +446,7 @@ class BotsViewModelTest {
         runTest {
             val sent = mutableListOf<Map<String, Any>>()
             val ok = CompletableDeferred<Any?>().apply { complete(null) }
-            every { HermesWsClient.request("profiles.configure", capture(sent), any()) } returns ok
+            every { mockWs.request("profiles.configure", capture(sent), any()) } returns ok
             val viewModel =
                 loadedViewModel(ProfileInfo(name = "scout", ui_meta = mapOf("hermes-bots" to storedBotMeta)))
 
@@ -461,7 +469,7 @@ class BotsViewModelTest {
                 CompletableDeferred<Any?>().apply {
                     completeExceptionally(HermesWsClient.HermesRpcException("socket closed"))
                 }
-            every { HermesWsClient.request("profiles.configure", any(), any()) } returns failed
+            every { mockWs.request("profiles.configure", any(), any()) } returns failed
             val viewModel = loadedViewModel(ProfileInfo(name = "scout"))
 
             var success = false
@@ -487,7 +495,7 @@ class BotsViewModelTest {
                         },
                     )
                 }
-            every { HermesWsClient.request("profiles.configure", any(), any()) } returns notApplied
+            every { mockWs.request("profiles.configure", any(), any()) } returns notApplied
             val viewModel = loadedViewModel(ProfileInfo(name = "default"), ProfileInfo(name = "botA"))
 
             var success = false
@@ -508,7 +516,7 @@ class BotsViewModelTest {
                 CompletableDeferred<Any?>().apply {
                     completeExceptionally(HermesWsClient.HermesRpcException("timeout"))
                 }
-            every { HermesWsClient.request("profiles.configure", any(), any()) } returns failed
+            every { mockWs.request("profiles.configure", any(), any()) } returns failed
             val meta = mapOf("hermes-bots" to json.encodeToJsonElement(BotRosterMeta(groups = listOf("Dream Team"))))
             val viewModel = loadedViewModel(ProfileInfo(name = "botA", ui_meta = meta))
 
@@ -528,7 +536,7 @@ class BotsViewModelTest {
         runTest {
             coEvery { mockApi.deleteProfile("scout") } returns
                 Response.error(500, "boom".toResponseBody("text/plain".toMediaType()))
-            val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false)
+            val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false, wsClient = mockWs)
 
             var success = false
             viewModel.deleteBot("scout") { success = true }
@@ -548,7 +556,7 @@ class BotsViewModelTest {
             try {
                 coEvery { ProfileSwitchCoordinator.switchProfile("scout") } returns
                     NetworkResult.Failure(NetworkError.Http(503, "gateway down"))
-                val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false)
+                val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false, wsClient = mockWs)
 
                 assertFalse(viewModel.selectBot(ProfileInfo(name = "scout")))
                 assertEquals(
@@ -569,13 +577,13 @@ class BotsViewModelTest {
         )
 
     private fun serveProfiles(vararg profiles: Map<String, Any?>) {
-        every { HermesWsClient.request("profiles.list", any(), any()) } answers
+        every { mockWs.request("profiles.list", any(), any()) } answers
             { CompletableDeferred<Any?>(mapOf("profiles" to profiles.toList()).toJsonElement()) }
     }
 
     private fun captureGroupWrites(): List<Map<String, Any>> {
         val sent = mutableListOf<Map<String, Any>>()
-        every { HermesWsClient.request("profiles.configure", capture(sent), any()) } answers
+        every { mockWs.request("profiles.configure", capture(sent), any()) } answers
             { CompletableDeferred<Any?>(mapOf("applied" to mapOf("ui_meta" to true)).toJsonElement()) }
         return sent
     }
@@ -634,7 +642,7 @@ class BotsViewModelTest {
             try {
                 coEvery { ProfileSwitchCoordinator.followProfileChange(any(), any()) } returns Unit
                 coEvery { mockApi.deleteProfile("scout") } returns Response.success(Unit)
-                val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false)
+                val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false, wsClient = mockWs)
 
                 viewModel.deleteBot("scout") {}
                 advanceUntilIdle()

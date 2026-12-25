@@ -41,7 +41,6 @@ import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.ConnectionOperationParser
 import io.wutz.apollo.data.ws.ConnectionStatus
-import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.JsonRpcError
 import io.wutz.apollo.data.ws.ModelCatalogStore
 import io.wutz.apollo.data.ws.WsEvent
@@ -271,7 +270,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             assertEquals("keep this prompt", state.composerTextToRestore)
             assertTrue(state.errorMessage?.en()?.contains("save") == true)
             assertFalse(state.isAgentTyping)
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
         }
 
     @Test
@@ -298,7 +297,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             every { anyConstructed<android.util.Base64OutputStream>().write(any<ByteArray>(), any(), any()) } returns
                 Unit
             every { anyConstructed<android.util.Base64OutputStream>().close() } returns Unit
-            every { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) } returns
+            every { wsClient.request(WsMethods.FILE_ATTACH, any(), any()) } returns
                 CompletableDeferred<Any?>(
                     buildJsonObject {
                         put("attached", true)
@@ -311,7 +310,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             verify {
-                HermesWsClient.sendMessage(any(), "@file:attachments/note.txt\n\nInspect file", any(), any())
+                wsClient.sendMessage(any(), "@file:attachments/note.txt\n\nInspect file", any(), any())
             }
         }
 
@@ -360,7 +359,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             verify(exactly = 0) {
-                HermesWsClient.request(
+                wsClient.request(
                     match { it == WsMethods.IMAGE_ATTACH_BYTES || it == WsMethods.FILE_ATTACH },
                     any(),
                     any(),
@@ -438,7 +437,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                 viewModel.switchSession("session-456")
                 java.io.ByteArrayInputStream(byteArrayOf(1, 2, 3, 4))
             }
-            every { HermesWsClient.sendMessage(any(), any(), any(), any()) } answers {
+            every { wsClient.sendMessage(any(), any(), any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke(promptRequestId)
                 promptRequestId
             }
@@ -454,7 +453,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             verify(exactly = 0) {
-                HermesWsClient.sendMessage(
+                wsClient.sendMessage(
                     oldSessionId,
                     match { it.contains("Send in the old session") },
                     any(),
@@ -492,7 +491,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             )
             assertTrue(viewModel.streamingState.value.turnUsageBaselineCaptured)
             verify {
-                HermesWsClient.sendMessage(
+                wsClient.sendMessage(
                     "session-456",
                     match { it.contains("Send in the new session") },
                     any(),
@@ -526,7 +525,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             assertTrue(viewModel.uiState.value.isSending)
             assertEquals(sessionId, ActiveSessionHolder.resolveStoredSessionId(sessionId))
 
-            verify { HermesWsClient.sendMessage(sessionId, "Hello Hermes", any()) }
+            verify { wsClient.sendMessage(sessionId, "Hello Hermes", any()) }
         }
 
     @Test
@@ -545,7 +544,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             viewModel.sendMessage("Wait, correction")
             advanceUntilIdle()
 
-            verify { HermesWsClient.sendRedirect(sessionId, "Wait, correction", any()) }
+            verify { wsClient.sendRedirect(sessionId, "Wait, correction", any()) }
         }
 
     @Test
@@ -553,7 +552,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()
             var redirectId = ""
-            every { HermesWsClient.sendRedirect(sessionId, any(), any()) } answers {
+            every { wsClient.sendRedirect(sessionId, any(), any()) } answers {
                 redirectId = "rejected-redirect"
                 arg<((String) -> Unit)?>(2)?.invoke(redirectId)
                 redirectId
@@ -587,12 +586,12 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             var redirectId = ""
             var queuedId = ""
             var historyHasCorrection = false
-            every { HermesWsClient.sendRedirect(sessionId, any(), any()) } answers {
+            every { wsClient.sendRedirect(sessionId, any(), any()) } answers {
                 redirectId = "redirect-for-history"
                 arg<((String) -> Unit)?>(2)?.invoke(redirectId)
                 redirectId
             }
-            every { HermesWsClient.sendMessage(sessionId, "Correction", any(), true) } answers {
+            every { wsClient.sendMessage(sessionId, "Correction", any(), true) } answers {
                 queuedId = "queued-for-history"
                 arg<((String) -> Unit)?>(2)?.invoke(queuedId)
                 queuedId
@@ -677,11 +676,11 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                     .single()
                     .state,
             )
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Next turn", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Next turn", any(), any()) }
 
             mockEventsFlow.emit(WsEvent.MessageComplete("Done", sessionId))
             advanceUntilIdle()
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Next turn", any(), true) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Next turn", any(), true) }
         }
 
     @Test
@@ -696,7 +695,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             assertTrue(viewModel.sendMessage("Late queue tap", BusySendMode.QUEUE))
             advanceUntilIdle()
 
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Late queue tap", any(), false) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Late queue tap", any(), false) }
             assertFalse(
                 viewModel.uiState.value.pendingSends
                     .any { it.text == "Late queue tap" && it.state == PendingSendState.QUEUED },
@@ -736,8 +735,8 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             assertEquals(1, preparationsBeforeRelease)
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "FIFO first", any(), true) }
-            verify(exactly = 0) { HermesWsClient.sendMessage(sessionId, "FIFO second", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "FIFO first", any(), true) }
+            verify(exactly = 0) { wsClient.sendMessage(sessionId, "FIFO second", any(), any()) }
         }
 
     @Test
@@ -754,11 +753,11 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                     .single()
                     .state,
             )
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "after tools", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "after tools", any(), any()) }
 
             mockEventsFlow.emit(WsEvent.MessageComplete("Done", sessionId))
             advanceUntilIdle()
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "after tools", any(), true) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "after tools", any(), true) }
         }
 
     @Test
@@ -786,7 +785,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                 anyConstructed<android.util.Base64OutputStream>().write(any<ByteArray>(), any(), any())
             } returns Unit
             every { anyConstructed<android.util.Base64OutputStream>().close() } returns Unit
-            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns
+            every { wsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns
                 CompletableDeferred<Any?>(mapOf("attached" to true))
 
             mockEventsFlow.emit(WsEvent.MessageStart(sessionId))
@@ -811,11 +810,11 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                     .single()
                     .uri,
             )
-            verify(exactly = 0) { HermesWsClient.sendRedirect(any(), any(), any()) }
+            verify(exactly = 0) { wsClient.sendRedirect(any(), any(), any()) }
 
             mockEventsFlow.emit(WsEvent.MessageComplete("Done", sessionId))
             advanceUntilIdle()
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "See photo", any(), true) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "See photo", any(), true) }
         }
 
     @Test
@@ -853,7 +852,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             every { anyConstructed<android.util.Base64OutputStream>().write(any<ByteArray>(), any(), any()) } returns
                 Unit
             every { anyConstructed<android.util.Base64OutputStream>().close() } returns Unit
-            every { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) } returns
+            every { wsClient.request(WsMethods.FILE_ATTACH, any(), any()) } returns
                 CompletableDeferred<Any?>(mapOf("ref_text" to "@file:overlap.txt"))
             mockEventsFlow.emit(WsEvent.MessageStart(sessionId))
             advanceUntilIdle()
@@ -876,12 +875,12 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             assertEquals(1, preparationsBeforeRelease)
             assertEquals(1, store.all().size)
             assertEquals(PendingSendState.SENDING, store.all().single().state)
-            verify(exactly = 1) { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) }
+            verify(exactly = 1) { wsClient.request(WsMethods.FILE_ATTACH, any(), any()) }
             verify(exactly = 1) {
-                HermesWsClient.sendMessage(sessionId, "@file:overlap.txt\n\nQueued attachment", any(), true)
+                wsClient.sendMessage(sessionId, "@file:overlap.txt\n\nQueued attachment", any(), true)
             }
             verify(exactly = 0) {
-                HermesWsClient.sendMessage(sessionId, "@file:overlap.txt\n\nQueued attachment", any(), false)
+                wsClient.sendMessage(sessionId, "@file:overlap.txt\n\nQueued attachment", any(), false)
             }
         }
 
@@ -909,7 +908,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             every { anyConstructed<android.util.Base64OutputStream>().write(any<ByteArray>(), any(), any()) } returns
                 Unit
             every { anyConstructed<android.util.Base64OutputStream>().close() } returns Unit
-            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns
+            every { wsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns
                 CompletableDeferred<Any?>(mapOf("attached" to true))
 
             viewModel.addAttachment("content://idle/photo", "photo.png", "image/png", 3)
@@ -927,7 +926,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                     .single()
                     .uri,
             )
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Idle attachment", any(), false) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Idle attachment", any(), false) }
         }
 
     @Test
@@ -955,9 +954,9 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             every { anyConstructed<android.util.Base64OutputStream>().write(any<ByteArray>(), any(), any()) } returns
                 Unit
             every { anyConstructed<android.util.Base64OutputStream>().close() } returns Unit
-            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns
+            every { wsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns
                 CompletableDeferred<Any?>(mapOf("attached" to true))
-            every { HermesWsClient.sendMessage(sessionId, "Retire me", any(), any()) } answers {
+            every { wsClient.sendMessage(sessionId, "Retire me", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("retire-submit")
                 "retire-submit"
             }
@@ -1024,8 +1023,8 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                     .single()
                     .uri,
             )
-            verify(exactly = 1) { HermesWsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Replace with file", any(), any()) }
+            verify(exactly = 1) { wsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Replace with file", any(), any()) }
         }
 
     @Test
@@ -1055,7 +1054,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             every { anyConstructed<android.util.Base64OutputStream>().write(any<ByteArray>(), any(), any()) } returns
                 Unit
             every { anyConstructed<android.util.Base64OutputStream>().close() } returns Unit
-            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns
+            every { wsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns
                 CompletableDeferred<Any?>(mapOf("attached" to true))
 
             viewModel.addAttachment("content://slow/first", "first.png", "image/png", 3)
@@ -1066,8 +1065,8 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             assertTrue(store.all().zipWithNext().all { (a, b) -> a.createdAt < b.createdAt })
             assertEquals(PendingSendState.SENDING, store.all()[0].state)
             assertEquals(PendingSendState.QUEUED, store.all()[1].state)
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "First attachment", any(), false) }
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Later text", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "First attachment", any(), false) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Later text", any(), any()) }
         }
 
     @Test
@@ -1101,7 +1100,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                 viewModel.uiState.value.messages
                     .any { it.content == "Keep my draft" },
             )
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Keep my draft", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Keep my draft", any(), any()) }
         }
 
     @Test
@@ -1154,7 +1153,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                 viewModel.uiState.value.pendingSends
                     .isEmpty(),
             )
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Old session queued", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Old session queued", any(), any()) }
         }
 
     @Test
@@ -1163,8 +1162,8 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             val (viewModel, sessionId) = createViewModelWithSession()
             assertTrue(viewModel.sendMessage("Idle", BusySendMode.GUIDE))
             advanceUntilIdle()
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Idle", any(), false) }
-            verify(exactly = 0) { HermesWsClient.send(WsMethods.SESSION_STEER, any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Idle", any(), false) }
+            verify(exactly = 0) { wsClient.send(WsMethods.SESSION_STEER, any(), any()) }
         }
 
     @Test
@@ -1181,8 +1180,8 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             advanceUntilIdle()
             viewModel.sendMessage("Main prompt", BusySendMode.GUIDE)
             advanceUntilIdle()
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Main prompt", any(), false) }
-            verify(exactly = 0) { HermesWsClient.send(WsMethods.SESSION_STEER, any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Main prompt", any(), false) }
+            verify(exactly = 0) { wsClient.send(WsMethods.SESSION_STEER, any(), any()) }
         }
 
     @Test
@@ -1193,8 +1192,8 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             advanceUntilIdle()
             viewModel.sendMessage("Guide", BusySendMode.GUIDE)
             advanceUntilIdle()
-            verify(exactly = 1) { HermesWsClient.send(WsMethods.SESSION_STEER, any(), any()) }
-            verify(exactly = 0) { HermesWsClient.sendMessage(sessionId, "Guide", any(), any()) }
+            verify(exactly = 1) { wsClient.send(WsMethods.SESSION_STEER, any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(sessionId, "Guide", any(), any()) }
         }
 
     @Test
@@ -1220,7 +1219,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             assertFalse(viewModel.sendMessage("One tap"))
             advanceUntilIdle()
             assertEquals(1, viewModel.uiState.value.pendingSends.size)
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "One tap", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "One tap", any(), any()) }
         }
 
     @Test
@@ -1230,7 +1229,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             val sendStore = ChatSendStore()
             val (viewModel, sessionId) = createViewModelWithSession(sendStore = sendStore)
             val requestId = "old-prompt"
-            every { HermesWsClient.sendMessage(sessionId, "Old session", any(), any()) } answers {
+            every { wsClient.sendMessage(sessionId, "Old session", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke(requestId)
                 requestId
             }
@@ -1248,7 +1247,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             // The exact old RPC ACK belongs to its original receipt, not the new chat.
             assertEquals(PendingSendState.ACCEPTED, sendStore.all().single().state)
             assertTrue(sendStore.all().single().requiresExactReconciliation)
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Old session", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Old session", any(), any()) }
         }
 
     @Test
@@ -1256,7 +1255,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
         runTest {
             val store = ChatSendStore()
             val (viewModel, sessionId) = createViewModelWithSession(sendStore = store)
-            every { HermesWsClient.sendMessage(sessionId, "Retry me", any(), any()) } answers {
+            every { wsClient.sendMessage(sessionId, "Retry me", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("attempt-one")
                 "attempt-one"
             }
@@ -1276,7 +1275,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
         runTest {
             val store = ChatSendStore()
             val (viewModel, sessionId) = createViewModelWithSession(sendStore = store)
-            every { HermesWsClient.sendMessage(sessionId, "Replaced ACK", any(), any()) } answers {
+            every { wsClient.sendMessage(sessionId, "Replaced ACK", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("old-ack")
                 "old-ack"
             }
@@ -1297,7 +1296,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                     .single { it.id == original.id }
                     .serverRowId,
             )
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Replaced ACK", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Replaced ACK", any(), any()) }
         }
 
     @Test
@@ -1305,7 +1304,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
         runTest {
             val store = ChatSendStore()
             val (viewModel, sessionId) = createViewModelWithSession(sendStore = store)
-            every { HermesWsClient.sendMessage(sessionId, "Replaced error", any(), any()) } answers {
+            every { wsClient.sendMessage(sessionId, "Replaced error", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("old-error")
                 "old-error"
             }
@@ -1323,7 +1322,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             assertEquals(replacement, store.all().single())
             assertEquals(messages, viewModel.uiState.value.messages)
             assertEquals(errorMessage, viewModel.uiState.value.errorMessage)
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Replaced error", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Replaced error", any(), any()) }
         }
 
     @Test
@@ -1331,7 +1330,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
         runTest {
             val store = ChatSendStore()
             val (viewModel, sessionId) = createViewModelWithSession(sendStore = store)
-            every { HermesWsClient.sendMessage(sessionId, "Replaced timeout", any(), any()) } answers {
+            every { wsClient.sendMessage(sessionId, "Replaced timeout", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("old-timeout")
                 "old-timeout"
             }
@@ -1347,7 +1346,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
 
             assertEquals(replacement, store.all().single())
             assertEquals(messages, viewModel.uiState.value.messages)
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Replaced timeout", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Replaced timeout", any(), any()) }
         }
 
     @Test
@@ -1370,7 +1369,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
 
             assertEquals(replacement, store.all().single())
             assertEquals(messages, viewModel.uiState.value.messages)
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Replaced interrupt", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Replaced interrupt", any(), any()) }
         }
 
     @Test
@@ -1396,7 +1395,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             assertEquals(before.messages, viewModel.uiState.value.messages)
             assertEquals(before, viewModel.uiState.value)
             assertEquals(streamBefore, viewModel.streamingState.value)
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Interrupt replacement", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Interrupt replacement", any(), any()) }
         }
 
     @Test
@@ -1422,7 +1421,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             assertEquals(before.messages, viewModel.uiState.value.messages)
             assertEquals(before, viewModel.uiState.value)
             assertEquals(streamBefore, viewModel.streamingState.value)
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Interrupt replacement", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Interrupt replacement", any(), any()) }
         }
 
     @Test
@@ -1451,7 +1450,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             assertEquals(before.messages, viewModel.uiState.value.messages)
             assertEquals(before, viewModel.uiState.value)
             assertEquals(streamBefore, viewModel.streamingState.value)
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Interrupt replacement", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Interrupt replacement", any(), any()) }
         }
 
     @Test
@@ -1480,7 +1479,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             assertEquals(before.messages, viewModel.uiState.value.messages)
             assertEquals(before, viewModel.uiState.value)
             assertEquals(streamBefore, viewModel.streamingState.value)
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Interrupt replacement", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Interrupt replacement", any(), any()) }
         }
 
     @Test
@@ -1489,7 +1488,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             stubSession456Rests(success = true)
             val store = ChatSendStore()
             val (viewModel, sessionId) = createViewModelWithSession(sendStore = store)
-            every { HermesWsClient.sendMessage(sessionId, "Old session error", any(), any()) } answers {
+            every { wsClient.sendMessage(sessionId, "Old session error", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("old-error")
                 "old-error"
             }
@@ -1510,7 +1509,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
         runTest {
             val sendStore = ChatSendStore()
             val (viewModel, sessionId) = createViewModelWithSession(sendStore = sendStore)
-            every { HermesWsClient.sendMessage(sessionId, "Durable", any(), any()) } answers {
+            every { wsClient.sendMessage(sessionId, "Durable", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("durable-submit")
                 "durable-submit"
             }
@@ -1593,7 +1592,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
         runTest {
             val sendStore = ChatSendStore()
             val (viewModel, sessionId) = createViewModelWithSession(sendStore = sendStore)
-            every { HermesWsClient.sendMessage(sessionId, "Legacy", any(), any()) } answers {
+            every { wsClient.sendMessage(sessionId, "Legacy", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("legacy-submit")
                 "legacy-submit"
             }
@@ -1630,14 +1629,14 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                     .single()
                     .state,
             )
-            verify(exactly = 0) { HermesWsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
+            verify(exactly = 0) { wsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
         }
 
     @Test
     fun interruptWithUnknownDeliverySubmitsWithoutReplayingEarlierPrompt() =
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()
-            every { HermesWsClient.sendMessage(sessionId, "Uncertain", any(), false) } answers {
+            every { wsClient.sendMessage(sessionId, "Uncertain", any(), false) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("uncertain-submit")
                 "uncertain-submit"
             }
@@ -1661,16 +1660,16 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                     .single { it.text == "Uncertain" }
                     .state,
             )
-            verify(exactly = 0) { HermesWsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
-            verify(exactly = 1) { HermesWsClient.sendMessage(any(), "Replacement", any(), any()) }
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Uncertain", any(), any()) }
+            verify(exactly = 0) { wsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(any(), "Replacement", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Uncertain", any(), any()) }
         }
 
     @Test
     fun interruptWithAcceptedDeliverySubmitsWithoutReplayingEarlierPrompt() =
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()
-            every { HermesWsClient.sendMessage(sessionId, "Accepted", any(), false) } answers {
+            every { wsClient.sendMessage(sessionId, "Accepted", any(), false) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("accepted-submit")
                 "accepted-submit"
             }
@@ -1694,9 +1693,9 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                     .single { it.text == "Accepted" }
                     .state,
             )
-            verify(exactly = 0) { HermesWsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
-            verify(exactly = 1) { HermesWsClient.sendMessage(any(), "Replacement", any(), any()) }
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Accepted", any(), any()) }
+            verify(exactly = 0) { wsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(any(), "Replacement", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Accepted", any(), any()) }
         }
 
     @Test
@@ -1710,8 +1709,8 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             viewModel.sendMessage("Fresh turn", BusySendMode.INTERRUPT)
             advanceUntilIdle()
 
-            verify(exactly = 0) { HermesWsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Fresh turn", any(), false) }
+            verify(exactly = 0) { wsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Fresh turn", any(), false) }
         }
 
     @Test
@@ -1758,11 +1757,11 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
 
             viewModel.sendMessage("Urgent", BusySendMode.INTERRUPT)
             advanceUntilIdle()
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Urgent", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Urgent", any(), any()) }
             val id = sentRequestMethods.last { it.first == WsMethods.SESSION_INTERRUPT }.second
             mockEventsFlow.emit(WsEvent.RpcResult(id, mapOf("status" to "interrupted")))
             advanceUntilIdle()
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Urgent", any(), true) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Urgent", any(), true) }
         }
 
     @Test
@@ -1781,7 +1780,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             mockEventsFlow.emit(WsEvent.RpcResult(interruptId, mapOf("status" to "not_interrupted")))
             advanceUntilIdle()
 
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Replacement", any(), true) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Replacement", any(), true) }
             assertEquals(
                 PendingSendState.SENDING,
                 viewModel.uiState.value.pendingSends
@@ -1818,11 +1817,11 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                     .single { it.text == "Replacement" }
                     .state,
             )
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Replacement", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Replacement", any(), any()) }
 
             mockEventsFlow.emit(WsEvent.MessageComplete("Done", sessionId))
             advanceUntilIdle()
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Replacement", any(), true) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Replacement", any(), true) }
         }
 
     @Test
@@ -1853,11 +1852,11 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                     .single { it.text == "Replacement" }
                     .state,
             )
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Replacement", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Replacement", any(), any()) }
 
             mockEventsFlow.emit(WsEvent.MessageComplete("Done", sessionId))
             advanceUntilIdle()
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Replacement", any(), true) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Replacement", any(), true) }
         }
 
     @Test
@@ -1887,7 +1886,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             every { anyConstructed<android.util.Base64OutputStream>().write(any<ByteArray>(), any(), any()) } returns
                 Unit
             every { anyConstructed<android.util.Base64OutputStream>().close() } returns Unit
-            every { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) } returns
+            every { wsClient.request(WsMethods.FILE_ATTACH, any(), any()) } returns
                 CompletableDeferred<Any?>(mapOf("ref_text" to "@file:slow.txt"))
 
             mockEventsFlow.emit(WsEvent.MessageStart(sessionId))
@@ -1899,14 +1898,14 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             val receipt = store.all().single()
             assertEquals(PendingSendState.QUEUED, receipt.state)
             assertEquals(BusySendMode.QUEUE, receipt.mode)
-            verify(exactly = 0) { HermesWsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { wsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
 
             mockEventsFlow.emit(WsEvent.MessageComplete("Done", sessionId))
             advanceUntilIdle()
             verify(
                 exactly = 1,
-            ) { HermesWsClient.sendMessage(sessionId, "@file:slow.txt\n\nCaptured turn", any(), true) }
+            ) { wsClient.sendMessage(sessionId, "@file:slow.txt\n\nCaptured turn", any(), true) }
         }
 
     @Test
@@ -1933,18 +1932,18 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             val stopId = sentRequestMethods.last { it.first == WsMethods.SESSION_INTERRUPT }.second
             mockEventsFlow.emit(WsEvent.RpcResult(stopId, mapOf("status" to "interrupted")))
             advanceUntilIdle()
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Later", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Later", any(), any()) }
 
             viewModel.sendQueuedNow(queuedId)
             advanceUntilIdle()
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Later", any(), true) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Later", any(), true) }
         }
 
     @Test
     fun acceptedReceiptReleasesNextQueuedSubmissionWithoutWaitingForHistory() =
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()
-            every { HermesWsClient.sendMessage(sessionId, "First", any(), true) } answers {
+            every { wsClient.sendMessage(sessionId, "First", any(), true) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("first-queued-submit")
                 "first-queued-submit"
             }
@@ -1971,8 +1970,8 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                     .single { it.id == second.id }
                     .state,
             )
-            verify(exactly = 0) { HermesWsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
-            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Second", any(), true) }
+            verify(exactly = 0) { wsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(sessionId, "Second", any(), true) }
         }
 
     @Test
@@ -2005,7 +2004,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             every { anyConstructed<android.util.Base64OutputStream>().write(any<ByteArray>(), any(), any()) } returns
                 Unit
             every { anyConstructed<android.util.Base64OutputStream>().close() } returns Unit
-            every { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) } returns
+            every { wsClient.request(WsMethods.FILE_ATTACH, any(), any()) } returns
                 CompletableDeferred<Any?>(mapOf("ref_text" to "@file:note.txt"))
             store.put(
                 PendingSend(
@@ -2046,7 +2045,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             )
             assertFalse(store.all().single().requiresAttachmentRecovery)
             verify(exactly = 1) {
-                HermesWsClient.sendMessage(sessionId, "@file:note.txt\n\nRetry attachment", any(), false)
+                wsClient.sendMessage(sessionId, "@file:note.txt\n\nRetry attachment", any(), false)
             }
         }
 
@@ -2081,10 +2080,10 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                 Unit
             every { anyConstructed<android.util.Base64OutputStream>().close() } returns Unit
             val attachmentRequest = slot<Map<String, Any>>()
-            every { HermesWsClient.request(WsMethods.FILE_ATTACH, capture(attachmentRequest), any()) } returns
+            every { wsClient.request(WsMethods.FILE_ATTACH, capture(attachmentRequest), any()) } returns
                 CompletableDeferred<Any?>(mapOf("ref_text" to "@file:retry-ack.txt"))
             var submittedRequestId: String? = null
-            every { HermesWsClient.sendMessage(session, any(), any(), any()) } answers {
+            every { wsClient.sendMessage(session, any(), any(), any()) } answers {
                 "attachment-retry-submit".also { id ->
                     submittedRequestId = id
                     arg<((String) -> Unit)?>(2)?.invoke(id)
@@ -2104,10 +2103,10 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             )
             vm.sendQueuedNow("attachment-ack")
             advanceUntilIdle()
-            verify(exactly = 1) { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) }
+            verify(exactly = 1) { wsClient.request(WsMethods.FILE_ATTACH, any(), any()) }
             assertEquals(session, (attachmentRequest.captured["session_id"] as JsonPrimitive).content)
             verify(exactly = 1) {
-                HermesWsClient.sendMessage(session, "@file:retry-ack.txt\n\nagain", any(), false)
+                wsClient.sendMessage(session, "@file:retry-ack.txt\n\nagain", any(), false)
             }
             assertEquals("attachment-retry-submit", submittedRequestId)
             assertEquals(1, store.all().single().attempts)
@@ -2154,7 +2153,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             // uncertain receipt and complete the interrupt to reach prompt.submit.
             val attemptsAfterInterruptTimeout = store.all().single().attempts
             var submittedRequestId: String? = null
-            every { HermesWsClient.sendMessage(session, "busy retry", any(), true) } answers {
+            every { wsClient.sendMessage(session, "busy retry", any(), true) } answers {
                 "busy-retry-submit".also { id ->
                     submittedRequestId = id
                     arg<((String) -> Unit)?>(2)?.invoke(id)
@@ -2166,11 +2165,11 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             assertTrue(retryInterruptId != interruptId)
             assertEquals(attemptsAfterInterruptTimeout + 1, store.all().single().attempts)
             assertEquals(false, store.all().single().userOrderingReleased)
-            verify(exactly = 0) { HermesWsClient.sendMessage(session, "busy retry", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(session, "busy retry", any(), any()) }
 
             mockEventsFlow.emit(WsEvent.RpcResult(retryInterruptId, mapOf("status" to "interrupted")))
             advanceUntilIdle()
-            verify(exactly = 1) { HermesWsClient.sendMessage(session, "busy retry", any(), true) }
+            verify(exactly = 1) { wsClient.sendMessage(session, "busy retry", any(), true) }
             assertEquals("busy-retry-submit", submittedRequestId)
             assertEquals(PendingSendState.SENDING, store.all().single().state)
             vm.expireOutgoingRequest(requireNotNull(submittedRequestId))
@@ -2247,8 +2246,8 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                     ?.en()
                     ?.contains("too large") == true,
             )
-            verify(exactly = 0) { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) }
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Keep recovery receipt", any(), any()) }
+            verify(exactly = 0) { wsClient.request(WsMethods.FILE_ATTACH, any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Keep recovery receipt", any(), any()) }
         }
 
     @Test
@@ -2298,8 +2297,8 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
 
             assertEquals(listOf(original), store.all())
             assertTrue("Rollback must retain the original receipt's private bytes", snapshot.exists())
-            verify(exactly = 0) { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) }
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { wsClient.request(WsMethods.FILE_ATTACH, any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
         }
 
     @Test
@@ -2339,8 +2338,8 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             assertEquals(listOf(original), store.all())
-            verify(exactly = 0) { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) }
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { wsClient.request(WsMethods.FILE_ATTACH, any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
         }
 
     @Test
@@ -2376,7 +2375,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
 
             mockEventsFlow.emit(WsEvent.MessageComplete("Done", sessionId))
             advanceUntilIdle()
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Needs attachment recovery", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Needs attachment recovery", any(), any()) }
         }
 
     @Test
@@ -2420,7 +2419,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             assertEquals("content://retry/session", preserved.attachments.single().uri)
             assertEquals(PendingSendState.REJECTED, preserved.state)
             assertTrue(preserved.requiresAttachmentRecovery)
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Keep old session receipt", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Keep old session receipt", any(), any()) }
         }
 
     @Test
@@ -2466,7 +2465,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             assertEquals("content://retry/profile", preserved.attachments.single().uri)
             assertEquals(PendingSendState.REJECTED, preserved.state)
             assertTrue(preserved.requiresAttachmentRecovery)
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Keep old profile receipt", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), "Keep old profile receipt", any(), any()) }
         }
 
     @Test
@@ -2480,7 +2479,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             val sentPrompts = mutableListOf<String>()
-            every { HermesWsClient.sendMessage(any(), capture(sentPrompts), any(), any()) } returns "req-send-1"
+            every { wsClient.sendMessage(any(), capture(sentPrompts), any(), any()) } returns "req-send-1"
 
             vm.sendMessage("My super important long prompt")
             advanceUntilIdle()
@@ -2538,7 +2537,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                     ),
                 )
             }
-            every { HermesWsClient.sendMessage(any(), any(), any(), any()) } answers {
+            every { wsClient.sendMessage(any(), any(), any(), any()) } answers {
                 events += "submit"
                 reqCount++
                 val id = "req-msg-$reqCount"
@@ -2564,7 +2563,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             coEvery { api.getSessionMessages(any(), any(), any(), any(), any(), any()) } returns
                 retrofit2.Response.error(500, "boom".toResponseBody())
             var submits = 0
-            every { HermesWsClient.sendMessage(any(), any(), any(), any()) } answers {
+            every { wsClient.sendMessage(any(), any(), any(), any()) } answers {
                 submits++
                 reqCount++
                 val id = "req-msg-$reqCount"
@@ -2601,7 +2600,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                 )
             }
             var submits = 0
-            every { HermesWsClient.sendMessage(any(), any(), any(), any()) } answers {
+            every { wsClient.sendMessage(any(), any(), any(), any()) } answers {
                 submits++
                 reqCount++
                 val id = "req-msg-$reqCount"
@@ -2643,7 +2642,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                 )
             }
             var submits = 0
-            every { HermesWsClient.sendMessage(any(), any(), any(), any()) } answers {
+            every { wsClient.sendMessage(any(), any(), any(), any()) } answers {
                 submits++
                 reqCount++
                 val id = "req-msg-$reqCount"
@@ -2685,7 +2684,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                 )
             }
             var submits = 0
-            every { HermesWsClient.sendMessage(any(), any(), any(), any()) } answers {
+            every { wsClient.sendMessage(any(), any(), any(), any()) } answers {
                 submits++
                 reqCount++
                 val id = "req-msg-$reqCount"
@@ -2715,7 +2714,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             val (viewModel, sessionId) = createViewModelWithSession()
             val api = mockk<io.wutz.apollo.data.remote.HermesApiService>(relaxed = true)
             every { ApiClient.hermesApi } returns api
-            every { HermesWsClient.sendMessage(any(), any(), any(), any()) } answers {
+            every { wsClient.sendMessage(any(), any(), any(), any()) } answers {
                 reqCount++
                 val id = "req-msg-$reqCount"
                 arg<((String) -> Unit)?>(2)?.invoke(id)
@@ -2746,7 +2745,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             val (viewModel, _) = createViewModelWithSession()
 
             val submittedTexts = mutableListOf<String>()
-            every { HermesWsClient.sendMessage(any(), any(), any(), any()) } answers {
+            every { wsClient.sendMessage(any(), any(), any(), any()) } answers {
                 reqCount++
                 val id = "req-msg-$reqCount"
                 submittedTexts += arg<String>(1)
@@ -2799,7 +2798,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
 
             // Back in the input field, not sent: the clip may belong to another chat.
             assertEquals("said once", viewModel.uiState.value.composerTextToRestore)
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
             assertEquals(0, viewModel.uiState.value.keptVoiceNotes)
             assertEquals(emptyList<java.io.File>(), VoiceNoteStore(attachmentFilesDir).list(null))
         }
@@ -2853,7 +2852,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                 UiText.res(io.wutz.apollo.R.string.chat_msg_voice_note_empty),
                 viewModel.uiState.value.errorMessage,
             )
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
         }
 
     @Test
@@ -2911,7 +2910,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                 UiText.res(io.wutz.apollo.R.string.chat_msg_voice_note_unsent),
                 viewModel.uiState.value.errorMessage,
             )
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
             assertFalse(viewModel.uiState.value.isTranscribingVoiceNote)
             assertFalse(voiceFile.exists())
         }
@@ -2941,7 +2940,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                 UiText.res(io.wutz.apollo.R.string.chat_msg_voice_note_unsent),
                 viewModel.uiState.value.errorMessage,
             )
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
         }
 
     @Test
@@ -2956,7 +2955,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             val (viewModel, _) = createViewModelWithSession()
 
             val submittedTexts = mutableListOf<String>()
-            every { HermesWsClient.sendMessage(any(), any(), any(), any()) } answers {
+            every { wsClient.sendMessage(any(), any(), any(), any()) } answers {
                 reqCount++
                 val id = "req-msg-$reqCount"
                 submittedTexts += arg<String>(1)
@@ -3047,7 +3046,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             // The transcript must not become the initial prompt of the new
             // scope; it stays in the composer instead (review, PR #1250).
             verify(exactly = 0) {
-                HermesWsClient.sendMessage(any(), "do not send this to the new server", any(), any())
+                wsClient.sendMessage(any(), "do not send this to the new server", any(), any())
             }
             assertEquals(
                 "do not send this to the new server",
@@ -3113,7 +3112,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             verify(exactly = 0) {
-                HermesWsClient.sendMessage(any(), "profile-scoped transcript", any(), any())
+                wsClient.sendMessage(any(), "profile-scoped transcript", any(), any())
             }
             assertEquals(
                 "profile-scoped transcript",
@@ -3132,7 +3131,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
         runTest {
             val store = ChatSendStore()
             val (vm, session) = createViewModelWithSession(sendStore = store)
-            every { HermesWsClient.sendMessage(session, "live-prompt", any(), any()) } answers {
+            every { wsClient.sendMessage(session, "live-prompt", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("live-submit")
                 "live-submit"
             }
@@ -3188,7 +3187,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
         runTest {
             val store = ChatSendStore()
             val (vm, session) = createViewModelWithSession(sendStore = store)
-            every { HermesWsClient.sendMessage(session, "probe-first", any(), any()) } answers {
+            every { wsClient.sendMessage(session, "probe-first", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("probe-submit")
                 "probe-submit"
             }
@@ -3236,8 +3235,8 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             )
             assertEquals(PendingSendState.SENDING, store.all().single { it.text == "probe-second" }.state)
             assertNull(vm.uiState.value.errorMessage)
-            verify(exactly = 1) { HermesWsClient.sendMessage(session, "probe-second", any(), any()) }
-            verify(exactly = 1) { HermesWsClient.sendMessage(session, "probe-first", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(session, "probe-second", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(session, "probe-first", any(), any()) }
             assertEquals(PendingSendState.ACCEPTED, store.all().single { it.text == "probe-first" }.state)
             // The accepted row 10 remains visible separately from the unrelated history row 20.
             assertEquals(
@@ -3271,7 +3270,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             val resumeId = sentRequestMethods.last { it.first == WsMethods.SESSION_RESUME }.second
             mockEventsFlow.emit(WsEvent.RpcResult(resumeId, mapOf("session_id" to "runtime-456", "resumed" to session)))
             advanceUntilIdle()
-            every { HermesWsClient.sendMessage(any(), "hello", any(), any()) } answers {
+            every { wsClient.sendMessage(any(), "hello", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("hello-submit")
                 "hello-submit"
             }
@@ -3323,7 +3322,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
         runTest {
             val store = ChatSendStore()
             val (vm, session) = createViewModelWithSession(sendStore = store)
-            every { HermesWsClient.sendMessage(session, "uncertain-first", any(), any()) } answers {
+            every { wsClient.sendMessage(session, "uncertain-first", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("uncertain-submit")
                 "uncertain-submit"
             }
@@ -3336,8 +3335,8 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             assertEquals(PendingSendState.UNKNOWN, store.all().single { it.text == "uncertain-first" }.state)
-            verify(exactly = 1) { HermesWsClient.sendMessage(session, "queued-second", any(), true) }
-            verify(exactly = 1) { HermesWsClient.sendMessage(session, "uncertain-first", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(session, "queued-second", any(), true) }
+            verify(exactly = 1) { wsClient.sendMessage(session, "uncertain-first", any(), any()) }
         }
 
     @Test
@@ -3361,7 +3360,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                 assertEquals(before, vm.uiState.value.messages)
                 assertTrue(fakeRepo.dao.getMessagesForSession(session).any { it.id == receipt.id })
             }
-            verify(exactly = 1) { HermesWsClient.sendMessage(session, "dismiss-first", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(session, "dismiss-first", any(), any()) }
         }
 
     @Test
@@ -3389,8 +3388,8 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             assertEquals(queued, store.all().first { it.id == queued.id })
             assertEquals(before, vm.uiState.value.messages)
             assertNull(vm.uiState.value.errorMessage)
-            verify(exactly = 1) { HermesWsClient.sendMessage(session, "ack-first", any(), any()) }
-            verify(exactly = 0) { HermesWsClient.sendMessage(session, "queued-after-ack", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(session, "ack-first", any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(session, "queued-after-ack", any(), any()) }
         }
 
     @Test
@@ -3428,7 +3427,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                 UiText.res(io.wutz.apollo.R.string.chat_pending_acknowledge_failed),
                 vm.uiState.value.errorMessage,
             )
-            verify(exactly = 1) { HermesWsClient.sendMessage(session, "ack-failure", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(session, "ack-failure", any(), any()) }
         }
 
     @Test
@@ -3472,7 +3471,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             assertTrue(fakeRepo.dao.getMessagesForSession(session).any { it.id == history.id })
             assertEquals(listOf(attachment), vm.uiState.value.pendingAttachments)
             assertTrue(file.exists())
-            verify(exactly = 1) { HermesWsClient.sendMessage(session, "preserved", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(session, "preserved", any(), any()) }
         }
 
     @Test
@@ -3510,7 +3509,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                 UiText.res(io.wutz.apollo.R.string.chat_pending_remove_failed),
                 vm.uiState.value.errorMessage,
             )
-            verify(exactly = 1) { HermesWsClient.sendMessage(session, "disk-failure", any(), any()) }
+            verify(exactly = 1) { wsClient.sendMessage(session, "disk-failure", any(), any()) }
         }
 
     @Test

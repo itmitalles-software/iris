@@ -144,3 +144,18 @@ internal class FakeWsSessionState : WsSessionState {
         lastActiveSessionId = null
     }
 }
+
+/** Isolated [HermesWsConnection] spy with fake global dependencies for unit tests that stub WS RPCs. */
+internal fun testWsConnectionSpy(scope: kotlinx.coroutines.CoroutineScope): HermesWsConnection =
+    io.mockk.spyk(
+        HermesWsConnection(
+            scope = scope,
+            auth = FakeWsAuthSource(),
+            network = FakeWsNetworkSource(isConnected = true),
+            webSocketFactory = okhttp3.WebSocket.Factory { _, _ -> io.mockk.mockk(relaxed = true) },
+            sessionState = FakeWsSessionState(),
+            onChangeEvent = {},
+            decorateParams = { _, params -> params },
+            logger = NoOpWsLogger,
+        ),
+    )

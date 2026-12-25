@@ -42,7 +42,10 @@ import io.wutz.apollo.data.ws.ConnectionStatus
 import io.wutz.apollo.data.ws.EventParser
 import io.wutz.apollo.data.ws.HermesProjectsSource
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.data.ws.JsonRpcError
+import io.wutz.apollo.data.ws.ModelCatalogStore
+import io.wutz.apollo.data.ws.ModelOptionsRepository
 import io.wutz.apollo.data.ws.ProjectsSource
 import io.wutz.apollo.data.ws.RPC_METHOD_NOT_FOUND
 import io.wutz.apollo.data.ws.SessionMutations
@@ -52,13 +55,13 @@ import io.wutz.apollo.data.ws.contract.CommandDispatchParams
 import io.wutz.apollo.data.ws.contract.CommandsCatalogParams
 import io.wutz.apollo.data.ws.contract.ConfigGetParams
 import io.wutz.apollo.data.ws.contract.ConfigSetParams
+import io.wutz.apollo.data.ws.contract.ConnectionRpcCaller
+import io.wutz.apollo.data.ws.contract.ConnectionRpcSender
 import io.wutz.apollo.data.ws.contract.DESKTOP_SESSION_SOURCE
 import io.wutz.apollo.data.ws.contract.FileAttachParams
-import io.wutz.apollo.data.ws.contract.HermesRpcCaller
 import io.wutz.apollo.data.ws.contract.ImageAttachBytesParams
 import io.wutz.apollo.data.ws.contract.ProcessStopParams
 import io.wutz.apollo.data.ws.contract.PromptBtwParams
-import io.wutz.apollo.data.ws.contract.QuietHermesRpcCaller
 import io.wutz.apollo.data.ws.contract.RpcMethod
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SessionBranchParams
@@ -73,6 +76,7 @@ import io.wutz.apollo.data.ws.contract.SessionResumeParams
 import io.wutz.apollo.data.ws.contract.SlashExecParams
 import io.wutz.apollo.data.ws.contract.SubagentSteerParams
 import io.wutz.apollo.data.ws.contract.SubagentTailParams
+import io.wutz.apollo.data.ws.contract.TimeoutHermesRpcCaller
 import io.wutz.apollo.data.ws.contract.TypedRpcSender
 import io.wutz.apollo.data.ws.toAny
 import io.wutz.apollo.data.ws.toJsonElement
@@ -503,9 +507,14 @@ class ChatViewModel(
     private val sendStore: ChatSendStore = ChatSendStore(application),
     private val voiceNoteRepository: VoiceNoteRepository = VoiceNoteRepository(),
     internal val onCompressionHistoryReplacedForTest: (() -> Unit)? = null,
-    private val projectsSource: ProjectsSource = HermesProjectsSource(),
     private val timing: ChatTimingConfig = ChatTimingConfig.DEFAULT,
-    private val isAppInForeground: () -> Boolean = { HermesWsClient.isAppInForeground },
+    private val wsClient: HermesWsConnection = HermesWsClient,
+    private val projectsSource: ProjectsSource =
+        HermesProjectsSource(
+            isConnected = { wsClient.connectionStatus.value == ConnectionStatus.CONNECTED },
+            caller = ConnectionRpcCaller(wsClient),
+        ),
+    private val isAppInForeground: () -> Boolean = { wsClient.isAppInForeground },
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(application, startCleanup = true)
 
@@ -513,11 +522,11 @@ class ChatViewModel(
         ChatConnectionOperationDelegate { action ->
             when (action) {
                 is ConnectionOperationRequest.Respond -> {
-                    HermesWsClient.call(RpcMethods.CONNECTION_RESPOND, action.params)
+                    wsClient.call(RpcMethods.CONNECTION_RESPOND, action.params)
                 }
 
                 is ConnectionOperationRequest.Wake -> {
-                    HermesWsClient.call(RpcMethods.CONNECTORS_OPERATION_WAKE, action.params)
+                    wsClient.call(RpcMethods.CONNECTORS_OPERATION_WAKE, action.params)
                 }
             }
         }
@@ -746,6 +755,7 @@ class ChatViewModel(
             loadSessions = ::loadSessions,
             handleSessionInfo = ::handleSessionInfo,
             onServerPresenceConfirmed = { sessionHasServerPresence = true },
+            rpc = TimeoutHermesRpcCaller(COMPRESS_TIMEOUT_MS, quiet = true, wsClient = wsClient),
         )
 
     private val contextUsageDelegate: ChatContextUsageDelegate =
@@ -757,6 +767,7 @@ class ChatViewModel(
             runtimeSessionId = { runtimeSessionId },
             isModelSwitchPending = { modelSwitchDelegate.isSwitchPending() },
             applyModelInfo = { info -> modelSwitchDelegate.applyModelInfo(info, AuthManager.currentDataScope()) },
+            rpc = ConnectionRpcCaller(wsClient, suppressErrorEvent = true),
         )
 
     /** `@` context completion for the composer (`complete.path`), see [ChatAtContextDelegate]. */
@@ -766,13 +777,12 @@ class ChatViewModel(
             ioDispatcher = ioDispatcher,
             sessionGeneration = { sessionGeneration },
             runtimeSessionId = { runtimeSessionId },
+            rpc = ConnectionRpcCaller(wsClient, suppressErrorEvent = true),
         )
     internal val atContextState: StateFlow<AtContextState> = atContextDelegate.state
 
     /** The composer's cursor entered, left or moved inside an `@` token ([word] is the whole token). */
     fun onAtWordChanged(word: String?) = atContextDelegate.onWordChanged(word)
-
-    private val wsClient = HermesWsClient
 
     /** True when UI-only refreshes arrived while the app was backgrounded and should run on resume. */
     private var deferredForegroundRefresh: Boolean = false
@@ -834,6 +844,9 @@ class ChatViewModel(
                 requestTracker.trackBranchWhole(id, PendingBranchRequest(generation, params))
                 trackSessionRequest(id, WsMethods.SESSION_BRANCH_WHOLE, generation)
             },
+            rpc = ConnectionRpcCaller(wsClient),
+            quietRpc = ConnectionRpcCaller(wsClient, suppressErrorEvent = true),
+            rpcSender = ConnectionRpcSender(wsClient),
         )
     private val searchDelegate =
         ChatSearchDelegate(
@@ -858,6 +871,16 @@ class ChatViewModel(
 
     private val reloginAuthenticator = ChatReloginAuthenticator(ioDispatcher = ioDispatcher)
 
+    private val modelCatalogStore: ModelCatalogStore =
+        if (wsClient === HermesWsClient) {
+            ModelCatalogStore.shared
+        } else {
+            ModelCatalogStore(
+                repository = ModelOptionsRepository(wsClient = wsClient),
+                scope = viewModelScope,
+            )
+        }
+
     private val modelSwitchDelegate =
         ChatModelSwitchDelegate(
             scope = viewModelScope,
@@ -870,6 +893,7 @@ class ChatViewModel(
             handleSlashCommand = { cmd -> slashCommandsDelegate.handleSlashCommand(cmd) },
             fetchContextUsage = { fetchContextUsage() },
             onModelSwitchInitiated = { onModelSwitchInitiated() },
+            getModelOptionsCall = { refresh -> modelCatalogStore.ensureLoaded(forceRefresh = refresh) },
             wsRequest = { params -> wsClient.call(RpcMethods.CONFIG_SET, params) },
         ).apply {
             attachScopeObserver(viewModelScope)
@@ -891,14 +915,7 @@ class ChatViewModel(
             ioDispatcher = ioDispatcher,
             uiState = _uiState,
             runtimeSessionId = { runtimeSessionId },
-            rpc =
-                object : TypedRpcSender {
-                    override fun <P> send(
-                        method: RpcMethod<P, *>,
-                        params: P,
-                        onSent: ((String) -> Unit)?,
-                    ): String = wsClient.send(method, params, onSent)
-                },
+            rpc = ConnectionRpcSender(wsClient),
             trackRequest = { id, method -> trackRequest(id, method) },
             addSystemMessage = { text -> addSystemMessage(text) },
             respondToServerRequest = { id, result -> wsClient.respondToServerRequest(id, result) },
@@ -911,7 +928,7 @@ class ChatViewModel(
             ioDispatcher = ioDispatcher,
             uiState = _uiState,
             runtimeSessionId = { runtimeSessionId },
-            rpc = HermesRpcCaller,
+            rpc = ConnectionRpcCaller(wsClient),
         )
 
     private val noticesDelegate = ChatGatewayNoticesDelegate(viewModelScope, { isCurrentSession(it) })
@@ -937,6 +954,7 @@ class ChatViewModel(
             scope = viewModelScope,
             ioDispatcher = ioDispatcher,
             runtimeSessionId = { sessionContext.effectiveSessionId },
+            wsClient = wsClient,
         )
 
     private val processesDelegate =
@@ -945,6 +963,7 @@ class ChatViewModel(
             scope = viewModelScope,
             ioDispatcher = ioDispatcher,
             runtimeSessionId = { sessionContext.effectiveSessionId },
+            rpc = ConnectionRpcCaller(wsClient, suppressErrorEvent = true),
         )
 
     private val streamingController =
@@ -2737,7 +2756,8 @@ class ChatViewModel(
         viewModelScope.launch {
             val branchedId =
                 try {
-                    SessionMutations(QuietHermesRpcCaller).branch(params.sessionId, params.name)
+                    SessionMutations(ConnectionRpcCaller(wsClient, suppressErrorEvent = true))
+                        .branch(params.sessionId, params.name)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

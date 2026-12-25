@@ -9,7 +9,6 @@ import io.wutz.apollo.data.model.SessionMessagesResponse
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.ws.ConnectionStatus
-import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.WsMethods
 import io.wutz.apollo.ui.chat.fakes.FakeSlashUsageStore
@@ -34,7 +33,7 @@ class ChatCheckpointRewindTest {
 
     @Before
     fun setUp() {
-        every { HermesWsClient.send(any(), any(), any()) } answers {
+        every { harness.wsClient.send(any(), any(), any()) } answers {
             harness.reqCount++
             val id = "req-id-${harness.reqCount}"
             if (arg<String>(0) == WsMethods.SESSION_CREATE) sessionCreateRequestId = id
@@ -55,6 +54,7 @@ class ChatCheckpointRewindTest {
                 historyDispatcher = harness.testDispatcher,
                 sendStore = ChatSendStore(),
                 timing = ChatTimingConfig.TEST,
+                wsClient = harness.wsClient,
             )
         advanceUntilIdle()
         harness.mockConnectionStatus.value = ConnectionStatus.CONNECTED

@@ -7,6 +7,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
+import io.mockk.spyk
 import io.mockk.unmockkAll
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.DataScope
@@ -17,7 +18,11 @@ import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.ConnectionStatus
-import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.FakeWsAuthSource
+import io.wutz.apollo.data.ws.FakeWsNetworkSource
+import io.wutz.apollo.data.ws.FakeWsSessionState
+import io.wutz.apollo.data.ws.HermesWsConnection
+import io.wutz.apollo.data.ws.NoOpWsLogger
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.WsMethods
 import io.wutz.apollo.data.ws.contract.ProcessStopResult
@@ -27,12 +32,16 @@ import io.wutz.apollo.ui.chat.fakes.FakeChatPersistenceRepository
 import io.wutz.apollo.ui.chat.fakes.FakeSlashUsageStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import okhttp3.WebSocket
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
@@ -59,6 +68,10 @@ class ChatViewModelHarness : TestRule {
 
     /** Relaxed `ApiClient.hermesApi` mock; model options are stubbed so the GatewayReady preload is safe. */
     lateinit var mockApi: HermesApiService
+
+    /** Isolated per-test [HermesWsConnection] spy injected into every [ChatViewModel] built by this harness. */
+    lateinit var wsClient: HermesWsConnection
+    private lateinit var wsScope: CoroutineScope
 
     /** Counter used to generate unique WS request IDs. */
     var reqCount = 0
@@ -96,26 +109,27 @@ class ChatViewModelHarness : TestRule {
 
         mockkObject(AuthManager)
         every { AuthManager.getPinnedModels() } returns emptyList()
-        mockkObject(HermesWsClient)
-        // Catch-all for unstubbed request() calls: the real implementation
-        // registers a pending call and launches a 120s timeout job on the
-        // singleton's real-IO wsScope. The timer outlives the test class,
-        // fires after unmockkAll and crashes an unrelated later test with
-        // MockK's "can't find stub" (UncaughtExceptionsBeforeTest). Mirror
-        // the real request()'s send() delegation (tests verify send calls)
-        // but skip the timer. Must COMPLETE (Unit): a never-completing
-        // deferred freezes the VM's event collector at the SESSION_CREATE
-        // session.usage await and lets its late completion race per-test
-        // capture stubs (slash-focus flake, CI 31137581335 on 4645a2b).
-        // All four parameters: a three-matcher stub only covers suppressErrorEvent = false, so slash.exec
-        // and process calls (suppressErrorEvent = true) reached the real transport, which queued the request,
-        // opened a real socket on Dispatchers.IO and crashed a later test on the unstubbed AuthManager.
-        every { HermesWsClient.request(any(), any(), any(), any()) } answers {
-            HermesWsClient.send(arg(0), arg(1)) {}
+        wsScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        wsClient =
+            spyk(
+                HermesWsConnection(
+                    scope = wsScope,
+                    auth = FakeWsAuthSource(),
+                    network = FakeWsNetworkSource(isConnected = true),
+                    webSocketFactory = WebSocket.Factory { _, _ -> mockk(relaxed = true) },
+                    sessionState = FakeWsSessionState(),
+                    onChangeEvent = {},
+                    decorateParams = { _, params -> params },
+                    logger = NoOpWsLogger,
+                ),
+            )
+        // Catch-all for unstubbed request() calls: skip the 120s timeout job so no timer outlives the test.
+        every { wsClient.request(any(), any(), any(), any()) } answers {
+            wsClient.send(arg(0), arg(1)) {}
             CompletableDeferred<Any?>(Unit)
         }
         // /stop also fires process.stop; default to "nothing to kill" so unrelated /stop tests never hit the socket.
-        coEvery { HermesWsClient.call(RpcMethods.PROCESS_STOP, any(), any(), any()) } returns
+        coEvery { wsClient.call(RpcMethods.PROCESS_STOP, any(), any(), any()) } returns
             ProcessStopResult(killed = 0)
         mockkObject(ApiClient)
         mockkObject(HermesDatabase)
@@ -173,40 +187,40 @@ class ChatViewModelHarness : TestRule {
         every { AuthManager.getLastOpenedSessionId() } returns null
         every { AuthManager.setLastOpenedSessionId(any()) } returns Unit
         every { AuthManager.clearLastOpenedSessionId() } returns Unit
-        every { HermesWsClient.events } returns mockEventsFlow
-        every { HermesWsClient.connectionStatus } returns mockConnectionStatus
-        every { HermesWsClient.isAppInForeground } returns true
-        every { HermesWsClient.isConnected } answers { mockConnectionStatus.value == ConnectionStatus.CONNECTED }
-        every { HermesWsClient.pendingReply } returns false
-        every { HermesWsClient.connect() } answers {
+        every { wsClient.events } returns mockEventsFlow
+        every { wsClient.connectionStatus } returns mockConnectionStatus
+        every { wsClient.isAppInForeground } returns true
+        every { wsClient.isConnected } answers { mockConnectionStatus.value == ConnectionStatus.CONNECTED }
+        every { wsClient.pendingReply } returns false
+        every { wsClient.connect() } answers {
             mockConnectionStatus.value = ConnectionStatus.CONNECTING
         }
-        every { HermesWsClient.disconnect() } returns Unit
+        every { wsClient.disconnect() } returns Unit
 
         // Default send stub: generates unique IDs and invokes onSent callback
-        every { HermesWsClient.send(any(), any(), any()) } answers {
+        every { wsClient.send(any(), any(), any()) } answers {
             reqCount++
             val id = "req-id-$reqCount"
             sentRequestMethods += arg<String>(0) to id
             arg<((String) -> Unit)?>(2)?.invoke(id)
             id
         }
-        every { HermesWsClient.sendMessage(any(), any(), any(), any()) } answers {
+        every { wsClient.sendMessage(any(), any(), any(), any()) } answers {
             reqCount++
             val id = "req-msg-$reqCount"
             arg<((String) -> Unit)?>(2)?.invoke(id)
             id
         }
-        // Typed redirects bypass send(); keep this fixture off the real singleton transport.
-        every { HermesWsClient.sendRedirect(any(), any(), any()) } answers {
+        // Typed redirects bypass send(); keep this fixture off the real transport.
+        every { wsClient.sendRedirect(any(), any(), any()) } answers {
             reqCount++
             val id = "req-redirect-$reqCount"
             sentRequestMethods += WsMethods.SESSION_REDIRECT to id
             arg<((String) -> Unit)?>(2)?.invoke(id)
             id
         }
-        every { HermesWsClient.respondToServerRequest(any(), any()) } returns true
-        every { HermesWsClient.respondToServerRequestError(any(), any(), any()) } returns true
+        every { wsClient.respondToServerRequest(any(), any()) } returns true
+        every { wsClient.respondToServerRequestError(any(), any(), any()) } returns true
 
         // Stub model-options so preloadModelOptions() (fired at GatewayReady) is safe.
         mockApi = mockk(relaxed = true)
@@ -234,6 +248,7 @@ class ChatViewModelHarness : TestRule {
     }
 
     private fun tearDown() {
+        if (::wsScope.isInitialized) wsScope.cancel()
         if (::attachmentCacheDir.isInitialized) attachmentCacheDir.deleteRecursively()
         if (::attachmentFilesDir.isInitialized) attachmentFilesDir.deleteRecursively()
         unmockkAll()
@@ -261,6 +276,7 @@ class ChatViewModelHarness : TestRule {
             sendStore,
             onCompressionHistoryReplacedForTest = onCompressionHistoryReplaced,
             timing = timing,
+            wsClient = wsClient,
         )
 
     /**

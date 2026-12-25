@@ -6,7 +6,7 @@ import io.mockk.every
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.ws.ConnectionStatus
-import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.ui.chat.fakes.FakeChatPersistenceRepository
 import io.wutz.apollo.ui.chat.fakes.FakeSlashUsageStore
@@ -43,6 +43,7 @@ abstract class ChatViewModelTestBase {
     protected val fakeSlashUsageStore: FakeSlashUsageStore get() = harness.fakeSlashUsageStore
     protected val attachmentCacheDir: File get() = harness.attachmentCacheDir
     protected val attachmentFilesDir: File get() = harness.attachmentFilesDir
+    protected val wsClient: HermesWsConnection get() = harness.wsClient
     protected val sentRequestMethods: MutableList<Pair<String, String>> get() = harness.sentRequestMethods
     protected var reqCount: Int
         get() = harness.reqCount
@@ -78,7 +79,7 @@ abstract class ChatViewModelTestBase {
 
     protected fun captureSends(): MutableList<Pair<String, String>> {
         val captured = mutableListOf<Pair<String, String>>()
-        every { HermesWsClient.send(any(), any(), any()) } answers {
+        every { wsClient.send(any(), any(), any()) } answers {
             reqCount++
             val id = "req-id-$reqCount"
             captured.add(arg<String>(0) to id)

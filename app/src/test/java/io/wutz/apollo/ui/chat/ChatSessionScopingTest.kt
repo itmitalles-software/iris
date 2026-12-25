@@ -74,6 +74,7 @@ class ChatSessionScopingTest {
                 ioDispatcher = testDispatcher,
                 sendStore = ChatSendStore(),
                 timing = ChatTimingConfig.TEST,
+                wsClient = harness.wsClient,
             )
         advanceUntilIdle()
         mockConnectionStatus.value = ConnectionStatus.CONNECTED

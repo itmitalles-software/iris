@@ -17,6 +17,8 @@ import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.GroupChatSyncDocument
 import io.wutz.apollo.data.ws.GroupChatSyncRepository
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
+import io.wutz.apollo.data.ws.contract.ConnectionRpcCaller
 import io.wutz.apollo.data.ws.contract.ProfilesConfigureParams
 import io.wutz.apollo.data.ws.contract.ProfilesListParams
 import io.wutz.apollo.data.ws.contract.RpcMethods
@@ -213,7 +215,8 @@ data class BotsUiState(
 class BotsViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     autoLoad: Boolean = true,
-    private val groupSync: GroupChatSyncRepository = GroupChatSyncRepository(),
+    private val wsClient: HermesWsConnection = HermesWsClient,
+    private val groupSync: GroupChatSyncRepository = GroupChatSyncRepository(ConnectionRpcCaller(wsClient)),
 ) : ViewModel(),
     ToastHost {
     private val _uiState = MutableStateFlow(BotsUiState())
@@ -241,7 +244,7 @@ class BotsViewModel(
                 // First try fetching profiles via WebSocket RPC (profiles.list) which includes ui_meta (groups, custom avatars).
                 var profilesWithMeta: List<ProfileInfo>? = null
                 try {
-                    val jsonElement = HermesWsClient.call(RpcMethods.PROFILES_LIST, ProfilesListParams)
+                    val jsonElement = wsClient.call(RpcMethods.PROFILES_LIST, ProfilesListParams)
                     if (jsonElement !is JsonNull) {
                         val resp = OkHttpProvider.json.decodeFromJsonElement<ProfilesResponse>(jsonElement)
                         if (!resp.profiles.isNullOrEmpty()) {
@@ -543,7 +546,7 @@ class BotsViewModel(
     ): UiText? =
         try {
             val result =
-                HermesWsClient.call(
+                wsClient.call(
                     RpcMethods.PROFILES_CONFIGURE,
                     ProfilesConfigureParams(name = name, uiMeta = uiMeta, soul = soul),
                 )

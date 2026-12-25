@@ -1,13 +1,16 @@
 package io.wutz.apollo.data.ws
 
 import io.mockk.every
-import io.mockk.mockkObject
-import io.mockk.unmockkObject
 import io.wutz.apollo.data.model.ConnectorConnectResult
 import io.wutz.apollo.data.model.ConnectorError
 import io.wutz.apollo.data.model.ConnectorListResult
+import io.wutz.apollo.data.ws.contract.ConnectionRpcCaller
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -344,13 +347,14 @@ class ConnectorRepositoryTest {
     @Test
     fun `default rpcRequest cancels underlying deferred on caller cancellation for listConnectors`() =
         runBlocking {
-            mockkObject(HermesWsClient)
+            val wsScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
             try {
+                val mockWs = testWsConnectionSpy(wsScope)
                 val deferred = CompletableDeferred<Any?>()
-                every { HermesWsClient.request(WsMethods.CONNECTORS_LIST, any(), any()) } returns deferred
-                every { HermesWsClient.request(WsMethods.CONNECTORS_LIST, any()) } returns deferred
+                every { mockWs.request(WsMethods.CONNECTORS_LIST, any(), any()) } returns deferred
+                every { mockWs.request(WsMethods.CONNECTORS_LIST, any(), any(), any()) } returns deferred
 
-                val repo = HermesConnectorRepository()
+                val repo = HermesConnectorRepository(caller = ConnectionRpcCaller(mockWs))
                 val job =
                     launch {
                         repo.listConnectors("sess-cancel-test")
@@ -364,20 +368,21 @@ class ConnectorRepositoryTest {
 
                 assertTrue("Deferred must be cancelled when caller coroutine is cancelled", deferred.isCancelled)
             } finally {
-                unmockkObject(HermesWsClient)
+                wsScope.cancel()
             }
         }
 
     @Test
     fun `default rpcRequest cancels underlying deferred on caller cancellation for connect`() =
         runBlocking {
-            mockkObject(HermesWsClient)
+            val wsScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
             try {
+                val mockWs = testWsConnectionSpy(wsScope)
                 val deferred = CompletableDeferred<Any?>()
-                every { HermesWsClient.request(WsMethods.CONNECTORS_CONNECT, any(), any()) } returns deferred
-                every { HermesWsClient.request(WsMethods.CONNECTORS_CONNECT, any()) } returns deferred
+                every { mockWs.request(WsMethods.CONNECTORS_CONNECT, any(), any()) } returns deferred
+                every { mockWs.request(WsMethods.CONNECTORS_CONNECT, any(), any(), any()) } returns deferred
 
-                val repo = HermesConnectorRepository()
+                val repo = HermesConnectorRepository(caller = ConnectionRpcCaller(mockWs))
                 val job =
                     launch {
                         repo.connect("sess-cancel-test", listOf("linear"))
@@ -391,7 +396,7 @@ class ConnectorRepositoryTest {
 
                 assertTrue("Deferred must be cancelled when caller coroutine is cancelled", deferred.isCancelled)
             } finally {
-                unmockkObject(HermesWsClient)
+                wsScope.cancel()
             }
         }
 }

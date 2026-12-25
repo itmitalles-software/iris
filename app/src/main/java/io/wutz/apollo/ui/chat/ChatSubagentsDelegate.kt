@@ -3,6 +3,8 @@ package io.wutz.apollo.ui.chat
 import android.util.Log
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.SubagentListItem
+import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.data.ws.SubagentRepository
 import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CancellationException
@@ -26,6 +28,7 @@ class ChatSubagentsDelegate(
     private val runtimeSessionId: () -> String?,
     private val subagentRepository: SubagentRepository = SubagentRepository,
     private val pollingIntervalMs: Long = 1500L,
+    private val wsClient: HermesWsConnection = HermesWsClient,
 ) {
     companion object {
         private const val TAG = "ChatSubagentsDelegate"
@@ -48,7 +51,7 @@ class ChatSubagentsDelegate(
         hydrationJob =
             scope.launch(ioDispatcher) {
                 try {
-                    val response = subagentRepository.listSubagents(targetSession) ?: return@launch
+                    val response = subagentRepository.listSubagents(targetSession, wsClient = wsClient) ?: return@launch
                     uiState.update { current ->
                         // The chat may have been switched or reset while the request was in flight.
                         if ((runtimeSessionId() ?: current.currentSessionId)?.trim() != targetSession) {
@@ -135,6 +138,7 @@ class ChatSubagentsDelegate(
                     subagentRepository.tailSubagent(
                         sessionId = sessionId,
                         subagentId = subagentId,
+                        wsClient = wsClient,
                     )
 
                 if (tailResponse != null) {

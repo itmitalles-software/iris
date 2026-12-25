@@ -40,7 +40,6 @@ import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.ConnectionOperationParser
 import io.wutz.apollo.data.ws.ConnectionStatus
-import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.JsonRpcError
 import io.wutz.apollo.data.ws.ModelCatalogStore
 import io.wutz.apollo.data.ws.WsEvent
@@ -104,7 +103,7 @@ class ChatViewModelEventsTest : ChatViewModelTestBase() {
             createViewModel()
             advanceUntilIdle()
 
-            verify { HermesWsClient.connect() }
+            verify { wsClient.connect() }
         }
 
     @Test
@@ -115,8 +114,8 @@ class ChatViewModelEventsTest : ChatViewModelTestBase() {
             createViewModel()
             advanceUntilIdle()
 
-            verify { HermesWsClient.send(WsMethods.SESSION_LIST, any(), any()) }
-            verify { HermesWsClient.send(WsMethods.SESSION_CREATE, any(), any()) }
+            verify { wsClient.send(WsMethods.SESSION_LIST, any(), any()) }
+            verify { wsClient.send(WsMethods.SESSION_CREATE, any(), any()) }
         }
 
     @Test
@@ -129,8 +128,8 @@ class ChatViewModelEventsTest : ChatViewModelTestBase() {
             mockEventsFlow.emit(WsEvent.GatewayReady(null))
             advanceUntilIdle()
 
-            verify { HermesWsClient.send(WsMethods.SESSION_LIST, any(), any()) }
-            verify { HermesWsClient.send(WsMethods.SESSION_CREATE, any(), any()) }
+            verify { wsClient.send(WsMethods.SESSION_LIST, any(), any()) }
+            verify { wsClient.send(WsMethods.SESSION_CREATE, any(), any()) }
             assertTrue(viewModel.uiState.value.isConnected)
         }
 
@@ -164,7 +163,7 @@ class ChatViewModelEventsTest : ChatViewModelTestBase() {
 
             assertEquals("session-from-notification", viewModel.uiState.value.currentSessionId)
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.SESSION_RESUME,
                     JsonObject(
                         mapOf(
@@ -177,7 +176,7 @@ class ChatViewModelEventsTest : ChatViewModelTestBase() {
                 )
             }
             // Should NOT create a new session
-            verify(inverse = true) { HermesWsClient.send(WsMethods.SESSION_CREATE, any(), any()) }
+            verify(inverse = true) { wsClient.send(WsMethods.SESSION_CREATE, any(), any()) }
         }
 
     // ── RPC result tests ─────────────────────────────────────────────────────
@@ -333,7 +332,7 @@ class ChatViewModelEventsTest : ChatViewModelTestBase() {
             viewModel.dismissReplyFailure(failure.id)
             advanceUntilIdle()
             assertNull(viewModel.uiState.value.replyFailure)
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
         }
 
     @Test
@@ -684,7 +683,7 @@ class ChatViewModelEventsTest : ChatViewModelTestBase() {
             assertEquals(2, viewModel.uiState.value.messages.size)
 
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     method = WsMethods.CLARIFY_RESPOND,
                     params =
                         mapOf(
@@ -731,7 +730,7 @@ class ChatViewModelEventsTest : ChatViewModelTestBase() {
 
             assertNull(viewModel.uiState.value.clarifyRequest)
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     method = WsMethods.CLARIFY_RESPOND,
                     params =
                         mapOf(
@@ -792,7 +791,7 @@ class ChatViewModelEventsTest : ChatViewModelTestBase() {
 
             assertNull(viewModel.uiState.value.clarifyRequest)
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     method = WsMethods.CLARIFY_RESPOND,
                     params =
                         mapOf(
@@ -807,7 +806,7 @@ class ChatViewModelEventsTest : ChatViewModelTestBase() {
                 )
             }
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     method = WsMethods.CLARIFY_RESPOND,
                     params =
                         mapOf(
@@ -856,7 +855,7 @@ class ChatViewModelEventsTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             verify {
-                HermesWsClient.respondToServerRequest(
+                wsClient.respondToServerRequest(
                     "srq-clarify-replay",
                     withArg { result ->
                         val answers = result.jsonObject["answers"]?.jsonObject
@@ -953,7 +952,7 @@ class ChatViewModelEventsTest : ChatViewModelTestBase() {
             )
 
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.CLARIFY_RESPOND,
                     params =
                         mapOf(
@@ -1001,7 +1000,7 @@ class ChatViewModelEventsTest : ChatViewModelTestBase() {
             assertTrue(messages[1].content.contains("dismissed", ignoreCase = true))
 
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.CLARIFY_RESPOND,
                     params =
                         mapOf(
@@ -1047,7 +1046,7 @@ class ChatViewModelEventsTest : ChatViewModelTestBase() {
 
             assertNull(viewModel.uiState.value.clarifyRequest)
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     method = WsMethods.CLARIFY_RESPOND,
                     params =
                         mapOf(
@@ -1178,10 +1177,10 @@ class ChatViewModelEventsTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             // On reconnect, an unpersisted session triggers createNewSession to mint a valid session on the new socket
-            verify(atLeast = 2) { HermesWsClient.send(WsMethods.SESSION_CREATE, any(), any()) }
+            verify(atLeast = 2) { wsClient.send(WsMethods.SESSION_CREATE, any(), any()) }
 
             val sentPrompts = mutableListOf<String>()
-            every { HermesWsClient.sendMessage(any(), capture(sentPrompts), any(), any()) } returns "req-send-2"
+            every { wsClient.sendMessage(any(), capture(sentPrompts), any(), any()) } returns "req-send-2"
 
             val createReqId = sentRequestMethods.last { it.first == WsMethods.SESSION_CREATE }.second
             vm.sendMessage("Prompt typed during reconnect")

@@ -1,6 +1,7 @@
 package io.wutz.apollo.data.ws.contract
 
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.data.ws.WsMethods
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonElement
@@ -24,6 +25,26 @@ interface TypedRpcCaller {
         method: RpcMethod<P, R>,
         params: P,
     ): R
+}
+
+class ConnectionRpcSender(
+    private val wsClient: HermesWsConnection = HermesWsClient,
+) : TypedRpcSender {
+    override fun <P> send(
+        method: RpcMethod<P, *>,
+        params: P,
+        onSent: ((String) -> Unit)?,
+    ): String = wsClient.send(method, params, onSent)
+}
+
+class ConnectionRpcCaller(
+    private val wsClient: HermesWsConnection = HermesWsClient,
+    private val suppressErrorEvent: Boolean = false,
+) : TypedRpcCaller {
+    override suspend fun <P, R> call(
+        method: RpcMethod<P, R>,
+        params: P,
+    ): R = wsClient.call(method, params, suppressErrorEvent = suppressErrorEvent)
 }
 
 object HermesRpcCaller : TypedRpcCaller {
@@ -55,11 +76,12 @@ object QuietHermesRpcCaller : TypedRpcCaller {
 class TimeoutHermesRpcCaller(
     private val timeoutMs: Long,
     private val quiet: Boolean = false,
+    private val wsClient: HermesWsConnection = HermesWsClient,
 ) : TypedRpcCaller {
     override suspend fun <P, R> call(
         method: RpcMethod<P, R>,
         params: P,
-    ): R = HermesWsClient.call(method, params, timeoutMs = timeoutMs, suppressErrorEvent = quiet)
+    ): R = wsClient.call(method, params, timeoutMs = timeoutMs, suppressErrorEvent = quiet)
 }
 
 object RpcMethods {
