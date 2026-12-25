@@ -494,6 +494,7 @@ class ChatViewModel(
     internal val onCompressionHistoryReplacedForTest: (() -> Unit)? = null,
     private val projectsSource: ProjectsSource = HermesProjectsSource(),
     private val timing: ChatTimingConfig = ChatTimingConfig.DEFAULT,
+    private val isAppInForeground: () -> Boolean = { HermesWsClient.isAppInForeground },
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(application, startCleanup = true)
 
@@ -761,6 +762,9 @@ class ChatViewModel(
     fun onAtWordChanged(word: String?) = atContextDelegate.onWordChanged(word)
 
     private val wsClient = HermesWsClient
+
+    /** True when UI-only refreshes arrived while the app was backgrounded and should run on resume. */
+    private var deferredForegroundRefresh: Boolean = false
 
     // ── Session persistence ──────────────────────────────────────────────
     private val repo: ChatPersistenceRepository = repo
@@ -1181,6 +1185,14 @@ class ChatViewModel(
         // even when the route looks already active).
         _uiState.update { it.copy(isLoading = false, resumeError = null, isResumeRetrying = false) }
         cancelResumeRetry()
+        if (!isAppInForeground()) {
+            deferredForegroundRefresh = true
+            val currentId = _uiState.value.currentSessionId
+            if (wsClient.pendingReply && currentId != null && (sessionHasServerPresence || mayHaveReachedGateway(currentId))) {
+                resumeSession(currentId, sessionGeneration)
+            }
+            return
+        }
         loadSessions()
         fetchCommandCatalog()
         modelSwitchDelegate.preloadModelOptions()
@@ -1399,7 +1411,11 @@ class ChatViewModel(
             }
 
             is WsEvent.SessionUpdated -> {
-                loadSessions()
+                if (isAppInForeground()) {
+                    loadSessions()
+                } else {
+                    deferredForegroundRefresh = true
+                }
             }
 
             is WsEvent.SessionReclaimed -> {
@@ -1718,17 +1734,29 @@ class ChatViewModel(
                 }
 
                 is ReducerEffect.LoadSessions -> {
-                    loadSessions()
+                    if (isAppInForeground()) {
+                        loadSessions()
+                    } else {
+                        deferredForegroundRefresh = true
+                    }
                 }
 
                 is ReducerEffect.RefreshSessions -> {
-                    loadSessions()
+                    if (isAppInForeground()) {
+                        loadSessions()
+                    } else {
+                        deferredForegroundRefresh = true
+                    }
                 }
 
                 is ReducerEffect.RefreshContextUsage -> {
-                    // Streaming finished — refresh the context meter now rather
-                    // than waiting up to 5s for the next session-sync poll.
-                    viewModelScope.launch { fetchContextUsage() }
+                    if (isAppInForeground()) {
+                        // Streaming finished — refresh the context meter now rather
+                        // than waiting up to 5s for the next session-sync poll.
+                        viewModelScope.launch { fetchContextUsage() }
+                    } else {
+                        deferredForegroundRefresh = true
+                    }
                 }
 
                 is ReducerEffect.DeleteLocalMessage -> {
@@ -4837,6 +4865,22 @@ class ChatViewModel(
                     _uiState.update { it.copy(isLoading = false) }
                 }
             }
+        }
+    }
+
+    /** Flushes UI-only refreshes that were deferred while the app was backgrounded. */
+    fun onForegroundResume() {
+        if (!deferredForegroundRefresh || !isAppInForeground()) return
+        deferredForegroundRefresh = false
+        if (wsClient.isConnected) {
+            loadSessions()
+            fetchContextUsage()
+            val currentId = _uiState.value.currentSessionId
+            if (currentId != null && !_uiState.value.isSessionReady) {
+                resumeSession(currentId, sessionGeneration)
+            }
+        } else {
+            connectWebSocket(setLoading = false)
         }
     }
 

@@ -136,6 +136,8 @@ internal class WsTransport(
 
     val isConnected: Boolean get() = connected.get()
 
+    val isAppInForeground: Boolean get() = appInForeground.get()
+
     fun setAppForeground(foreground: Boolean) {
         appInForeground.set(foreground)
         if (!foreground) {
