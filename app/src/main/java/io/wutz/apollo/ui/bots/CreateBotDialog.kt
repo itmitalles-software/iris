@@ -1,23 +1,12 @@
 package io.wutz.apollo.ui.bots
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -26,37 +15,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
-import io.wutz.apollo.data.model.BotAvatarMeta
-import io.wutz.apollo.theme.parseHexColor
-import io.wutz.apollo.ui.common.BotAvatar
 import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.TextButton
-
-private val AVAILABLE_SHAPES = listOf("circle", "square", "rounded", "hexagon")
-private val PALETTE_COLORS =
-    listOf(
-        "#4F46E5", // Indigo
-        "#2563EB", // Blue
-        "#0D9488", // Teal
-        "#16A34A", // Green
-        "#D97706", // Amber
-        "#EA580C", // Orange
-        "#DC2626", // Red
-        "#DB2777", // Pink
-        "#9333EA", // Purple
-        "#4B5563", // Gray
-    )
 
 @Composable
 fun CreateBotDialog(
@@ -66,10 +31,10 @@ fun CreateBotDialog(
     var name by rememberSaveable { mutableStateOf("") }
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
-    var selectedShape by rememberSaveable { mutableStateOf("circle") }
-    var selectedColor by rememberSaveable { mutableStateOf(PALETTE_COLORS[0]) }
+    var selectedShape by rememberSaveable { mutableStateOf(BotFormDefaults.AVAILABLE_SHAPES[0]) }
+    var selectedColor by rememberSaveable { mutableStateOf(BotFormDefaults.PALETTE_COLORS[0]) }
 
-    val isValid = name.isNotBlank() && name.trim().matches(Regex("^[a-zA-Z0-9_-]+$"))
+    val isValid = BotFormDefaults.isValidBotName(name)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -87,29 +52,16 @@ fun CreateBotDialog(
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState()),
             ) {
-                // Live Avatar Preview Header
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BotAvatar(
-                        name = name.ifBlank { "bot" },
-                        avatar =
-                            BotAvatarMeta(
-                                shape = selectedShape,
-                                color = selectedColor,
-                            ),
-                        size = 64.dp,
-                        showPresence = false,
-                    )
-                }
+                BotFormAvatarPreview(
+                    name = name.ifBlank { "bot" },
+                    shape = selectedShape,
+                    color = selectedColor,
+                    verticalPadding = 8.dp,
+                )
 
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it.filter { c -> c.isLetterOrDigit() || c == '_' || c == '-' } },
+                    onValueChange = { name = BotFormDefaults.sanitizeBotName(it) },
                     label = { Text(stringResource(R.string.bots_create_name_label)) },
                     placeholder = { Text(stringResource(R.string.bots_create_name_placeholder)) },
                     singleLine = true,
@@ -140,97 +92,12 @@ fun CreateBotDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Text(
-                    text = stringResource(R.string.bots_create_avatar_shape),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                BotFormAvatarPickers(
+                    selectedShape = selectedShape,
+                    onShapeSelected = { selectedShape = it },
+                    selectedColor = selectedColor,
+                    onColorSelected = { selectedColor = it },
                 )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AVAILABLE_SHAPES.forEach { shape ->
-                        FilterChip(
-                            selected = selectedShape == shape,
-                            onClick = { selectedShape = shape },
-                            label = { Text(shape.replaceFirstChar { it.uppercase() }) },
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = stringResource(R.string.bots_create_avatar_color),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    PALETTE_COLORS.take(5).forEach { hex ->
-                        val color = parseHexColor(hex, Color.Unspecified)
-                        val colorName = botColorName(hex)?.let { stringResource(it) } ?: hex
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(color)
-                                    .semantics { contentDescription = colorName }
-                                    .selectable(selected = selectedColor == hex, role = Role.RadioButton) {
-                                        selectedColor =
-                                            hex
-                                    }.then(
-                                        if (selectedColor == hex) {
-                                            Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                        } else {
-                                            Modifier
-                                        },
-                                    ),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    PALETTE_COLORS.drop(5).forEach { hex ->
-                        val color = parseHexColor(hex, Color.Unspecified)
-                        val colorName = botColorName(hex)?.let { stringResource(it) } ?: hex
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(color)
-                                    .semantics { contentDescription = colorName }
-                                    .selectable(selected = selectedColor == hex, role = Role.RadioButton) {
-                                        selectedColor =
-                                            hex
-                                    }.then(
-                                        if (selectedColor == hex) {
-                                            Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                        } else {
-                                            Modifier
-                                        },
-                                    ),
-                        )
-                    }
-                }
             }
         },
         confirmButton = {
