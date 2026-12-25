@@ -1,11 +1,11 @@
 package io.wutz.apollo.data.remote
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -307,10 +307,13 @@ class PersistentCookieJarTest {
             val fakeStore = FakeEncryptedCookieStore()
             fakeStore.save("cold-server", listOf(sessionCookie("dash.local", "cold-cookie-xyz")))
 
+            val loadStarted = CompletableDeferred<Unit>()
+            val releaseLoad = CompletableDeferred<Unit>()
             val store =
                 object : CookieStore by fakeStore {
                     override suspend fun load(serverId: String): List<Cookie> {
-                        delay(50)
+                        loadStarted.complete(Unit)
+                        releaseLoad.await()
                         return fakeStore.load(serverId)
                     }
                 }
@@ -329,20 +332,24 @@ class PersistentCookieJarTest {
                         jar.useStore("cold-server")
                     }
 
-                // Wait for useStore to complete hydration
+                withTimeout(5_000) { loadStarted.await() }
+                releaseLoad.complete(Unit)
                 job.join()
 
                 val loaded = jar.loadForRequest("http://dash.local/api/status".toHttpUrl())
                 assertEquals(1, loaded.size)
                 assertEquals("cold-cookie-xyz", loaded[0].value)
             } finally {
+                releaseLoad.complete(Unit)
                 testScope.cancel()
             }
         }
 
-    /** Records the last saved set; the first save is slow so an unordered writer would land it last. */
+    /** Records the last saved set; the first save is gated so an unordered writer would land it last. */
     private class SlowFirstSaveStore : CookieStore {
         private val saves = AtomicInteger(0)
+        val firstSaveStarted = CompletableDeferred<Unit>()
+        val releaseFirstSave = CompletableDeferred<Unit>()
 
         @Volatile var saved: List<Cookie> = emptyList()
 
@@ -350,7 +357,10 @@ class PersistentCookieJarTest {
             serverId: String,
             cookies: List<Cookie>,
         ) {
-            if (saves.incrementAndGet() == 1) delay(200)
+            if (saves.incrementAndGet() == 1) {
+                firstSaveStarted.complete(Unit)
+                releaseFirstSave.await()
+            }
             saved = cookies
         }
 
@@ -382,8 +392,13 @@ class PersistentCookieJarTest {
             jar.useStore("server-a")
             val url = "http://dashboard.local/".toHttpUrl()
 
-            jar.saveFromResponse(url, listOf(plainCookie("dashboard.local", "old")))
-            jar.saveFromResponse(url, listOf(plainCookie("dashboard.local", "new")))
+            try {
+                jar.saveFromResponse(url, listOf(plainCookie("dashboard.local", "old")))
+                withTimeout(5_000) { store.firstSaveStarted.await() }
+                jar.saveFromResponse(url, listOf(plainCookie("dashboard.local", "new")))
+            } finally {
+                store.releaseFirstSave.complete(Unit)
+            }
             withTimeout(5_000) { storeScope.coroutineContext[Job]!!.children.forEach { it.join() } }
 
             assertEquals(listOf("new"), store.saved.map { it.value })
