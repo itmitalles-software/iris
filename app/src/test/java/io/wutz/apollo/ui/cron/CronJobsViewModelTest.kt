@@ -28,6 +28,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -956,6 +957,7 @@ class CronJobsViewModelTest {
                 enabled = false,
                 no_agent = true,
                 runContinuity = true,
+                contextFrom = listOf("other", "self"),
                 monitorMode = "script",
                 monitor_script = "script.sh",
                 monitor_url = "https://example.com/status",
@@ -1021,5 +1023,46 @@ class CronJobsViewModelTest {
 
         vm.closeEditor()
         assertFalse(vm.uiState.value.editorHasChanges)
+    }
+
+    // ── Links to other jobs ──
+
+    private fun savedContextFrom(
+        stored: List<String>?,
+        edit: CronJobsViewModel.() -> Unit,
+    ): JsonElement? {
+        val vm = createViewModel()
+        coEvery { mockApi.getCronJob("j1") } returns
+            Response.success(job("j1", "Digest").copy(context_from = stored))
+        val updates = mutableListOf<UpdateCronJobRequest>()
+        coEvery { mockApi.updateCronJob("j1", capture(updates)) } returns Response.success(job("j1", "Digest"))
+        vm.openEditJobDialog("j1")
+        settle()
+        vm.edit()
+        vm.saveEditor()
+        settle()
+        return updates.single().updates["context_from"]
+    }
+
+    private fun ids(vararg ids: String) = JsonArray(ids.map(::JsonPrimitive))
+
+    @Test
+    fun `saving a job keeps its links to other jobs`() {
+        assertEquals(
+            ids("news", "self", "mail"),
+            savedContextFrom(listOf("news", "self", "mail")) { updateEditorField("name", "Renamed") },
+        )
+    }
+
+    @Test
+    fun `run continuity only adds or removes the job itself`() {
+        assertEquals(
+            ids("news"),
+            savedContextFrom(listOf("self", "news")) { updateEditorField("run_continuity", "false") },
+        )
+        assertEquals(
+            ids("news", "self"),
+            savedContextFrom(listOf("news")) { updateEditorField("run_continuity", "true") },
+        )
     }
 }

@@ -12,5 +12,7 @@ import kotlinx.serialization.json.JsonObject
 data class ProfilesConfigureParams(
     @SerialName("name") val name: String? = null,
     @SerialName("ui_meta") val uiMeta: JsonObject? = null,
+    /** Revision per ui_meta key this write is based on; the server refuses the write when another one came first. */
+    @SerialName("ui_meta_expected_revisions") val uiMetaExpectedRevisions: Map<String, Int>? = null,
     @SerialName("soul") val soul: String? = null,
 )

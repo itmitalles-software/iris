@@ -22,10 +22,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
+import io.wutz.apollo.data.model.HookEntry
 import io.wutz.apollo.theme.LocalSpacing
 import io.wutz.apollo.ui.chat.MediaImageStore
 import io.wutz.apollo.ui.common.ActionProgressDialog
@@ -42,6 +44,7 @@ import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.system.components.HookCreateDialog
 import io.wutz.apollo.ui.system.components.actionLogSection
 import io.wutz.apollo.ui.system.components.checkpointsSection
+import io.wutz.apollo.ui.system.components.countRemovedWith
 import io.wutz.apollo.ui.system.components.credentialsSection
 import io.wutz.apollo.ui.system.components.curatorSection
 import io.wutz.apollo.ui.system.components.gatewaySection
@@ -155,6 +158,36 @@ fun SystemScreen(
                 credToRemove = null
             },
             onDismiss = { credToRemove = null },
+            confirmText = stringResource(R.string.action_delete),
+            isDestructive = true,
+            icon = Icons.Filled.Delete,
+        )
+    }
+
+    // Shell hook delete confirmation
+    var hookToDelete by remember { mutableStateOf<HookEntry?>(null) }
+    hookToDelete?.let { hook ->
+        val removed =
+            state.hooks
+                ?.hooks
+                .orEmpty()
+                .countRemovedWith(hook)
+                .coerceAtLeast(1)
+        ConfirmDialog(
+            title = stringResource(R.string.system_hooks_delete_confirm_title),
+            message =
+                pluralStringResource(
+                    R.plurals.system_hooks_delete_confirm_desc,
+                    removed,
+                    removed,
+                    hook.event.orEmpty(),
+                    hook.command.orEmpty(),
+                ),
+            onConfirm = {
+                resolvedViewModel.deleteHook(hook.event.orEmpty(), hook.command.orEmpty())
+                hookToDelete = null
+            },
+            onDismiss = { hookToDelete = null },
             confirmText = stringResource(R.string.action_delete),
             isDestructive = true,
             icon = Icons.Filled.Delete,
@@ -337,7 +370,7 @@ fun SystemScreen(
                     checkpointsSection(state, spacing) { pruneConfirm = it }
 
                     // ── 9. Shell Hooks ──
-                    shellHooksSection(state, spacing, resolvedViewModel)
+                    shellHooksSection(state, spacing, resolvedViewModel, onDeleteHook = { hookToDelete = it })
 
                     // ── 10. Action Log ──
                     if (state.activeAction != null) {

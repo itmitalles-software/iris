@@ -39,6 +39,7 @@ data class GroupChatMessage(
 )
 
 const val STOPPED_SYSTEM_TEXT = "Discussion stopped"
+const val LED_ELSEWHERE_SYSTEM_TEXT = "Another device is leading this discussion. Send again once it has finished."
 const val CAPPED_SYSTEM_TEXT = "Discussion paused (turn limit reached) — reply to continue"
 
 /**

@@ -46,7 +46,6 @@
     <string name="error_unknown">未知错误</string>
     <string name="billing_free_plan">免费</string>
     <string name="billing_usage">用量</string>
-    <string name="billing_cancel">取消</string>
     <string name="billing_renews">续费：%1$s</string>
     <string name="billing_feature_unavailable">此服务器不支持计费功能（方法不可用）</string>
     <string name="billing_no_active_plan">无有效套餐——你当前处于免费档。</string>

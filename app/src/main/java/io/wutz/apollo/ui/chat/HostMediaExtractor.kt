@@ -32,32 +32,61 @@ internal object HostMediaExtractor {
             RegexOption.IGNORE_CASE,
         )
 
+    private val LEADING_BLANK_LINES_RE = Regex("""^(?:[ \t]*\n)+""")
+
     /** Extract every `MEDIA:<path>` directive from [text] as a normalized item. */
-    fun extract(text: String): List<Item> {
-        if (!text.contains("MEDIA:")) return emptyList()
-        val total = strip(text).length
-        // Text kept so far, with every directive (valid or not) removed exactly as strip() does.
-        val kept = StringBuilder()
-        var cursor = 0
-        return MEDIA_TAG_RE
-            .findAll(text)
-            .mapNotNull { m ->
-                kept.append(text, cursor, m.range.first)
-                cursor = m.range.last + 1
-                val raw = m.groupValues.drop(1).firstOrNull { it.isNotBlank() } ?: return@mapNotNull null
-                val path = normalizePath(raw) ?: return@mapNotNull null
-                Item(match = m.value, path = path, offset = strip(kept.toString()).length.coerceAtMost(total))
-            }.toList()
-    }
+    fun extract(text: String): List<Item> = split(text).second
 
     /** Remove all `MEDIA:<path>` directives from [text] (leaves other content). */
-    fun strip(text: String): String {
-        if (!text.contains("MEDIA:")) return text
-        return MEDIA_TAG_RE
-            .replace(text) { "" }
-            .replace(Regex("""[ \t]+"""), " ")
-            .replace(Regex("""\n{3,}"""), "\n\n")
-            .trim()
+    fun strip(text: String): String = split(text).first
+
+    /**
+     * The text without its directives, and the directives with their position in that text. Only the gap a removed
+     * directive leaves is closed. All other whitespace stays, because it carries meaning in code blocks and lists.
+     */
+    private fun split(text: String): Pair<String, List<Item>> {
+        if (!text.contains("MEDIA:")) return text to emptyList()
+        val kept = StringBuilder()
+        val items = mutableListOf<Item>()
+        var cursor = 0
+        for (m in MEDIA_TAG_RE.findAll(text)) {
+            // A gap already closed after the previous directive may reach up to this one.
+            if (m.range.first > cursor) kept.append(text, cursor, m.range.first)
+            cursor = closeGap(kept, text, m.range.last + 1)
+            val path =
+                m.groupValues
+                    .drop(1)
+                    .firstOrNull { it.isNotBlank() }
+                    ?.let(::normalizePath) ?: continue
+            items += Item(match = m.value, path = path, offset = kept.trimEnd().length)
+        }
+        kept.append(text, cursor, text.length)
+        val leading = LEADING_BLANK_LINES_RE.find(kept)?.value?.length ?: 0
+        val stripped = kept.substring(leading).trimEnd()
+        return stripped to items.map { it.copy(offset = (it.offset - leading).coerceIn(0, stripped.length)) }
+    }
+
+    /**
+     * Joins [kept] and the rest of [text] from [end] on: one blank between words, none at a line end, and at most
+     * one empty line. Returns where the rest continues.
+     */
+    private fun closeGap(
+        kept: StringBuilder,
+        text: String,
+        end: Int,
+    ): Int {
+        val isBlank = { c: Char -> c == ' ' || c == '\t' }
+        var next = end
+        while (next < text.length && isBlank(text[next])) next++
+        if (next < text.length && text[next] != '\n') {
+            val separated = kept.isEmpty() || kept.last() == '\n' || isBlank(kept.last())
+            return if (separated) next else end
+        }
+        while (kept.isNotEmpty() && isBlank(kept.last())) kept.setLength(kept.length - 1)
+        val before = kept.length - kept.trimEnd('\n').length
+        var after = 0
+        while (next + after < text.length && text[next + after] == '\n') after++
+        return next + (before + after - 2).coerceIn(0, after)
     }
 
     /** Expand ~/ and verify the path is absolute. Null if not an absolute path. */

@@ -274,7 +274,10 @@ fun KanbanScreen(
                         arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*"),
                     )
                 },
-                onOrchestrationSettings = { showOrchestrationDialog = true },
+                onOrchestrationSettings = {
+                    viewModel.loadOrchestration()
+                    showOrchestrationDialog = true
+                },
                 onToggleMultiSelect = {
                     isMultiSelectMode = !isMultiSelectMode
                     if (!isMultiSelectMode) selectedTaskIds = emptySet()
@@ -570,8 +573,10 @@ fun KanbanScreen(
 
                     if (showOrchestrationDialog) {
                         KanbanOrchestrationDialog(
-                            settings = state.orchestration,
+                            settings = state.editableOrchestration,
+                            loadFailed = state.orchestrationLoadFailed,
                             profiles = state.profiles,
+                            onRetry = viewModel::loadOrchestration,
                             onSaveSettings = viewModel::updateOrchestration,
                             onSaveProfileDescription = viewModel::updateProfileDescription,
                             onAutoDescribe = viewModel::autoDescribeProfile,

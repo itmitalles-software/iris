@@ -46,7 +46,6 @@
 <string name="error_unknown">خطأ غير معروف</string>
 <string name="billing_free_plan">مجاني</string>
 <string name="billing_usage">الاستخدام</string>
-<string name="billing_cancel">إلغاء</string>
 <string name="billing_renews">يتجدد في: %1$s</string>
 <string name="billing_feature_unavailable">الفوترة غير متوفرة على هذا الخادم (الطريقة غير مدعومة)</string>
 <string name="billing_no_active_plan">لا توجد خطة نشطة — أنت على الفئة المجانية.</string>

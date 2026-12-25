@@ -94,7 +94,7 @@ class WsTransportTest {
                 },
                 removeQueuedMessage = { id ->
                     rpcRemovedQueueIds.add(id)
-                    transportRef?.removeQueuedMessage(id)
+                    transportRef?.removeQueuedMessage(id) == true
                 },
                 onIdleCheck = {
                     rpcIdleChecks++

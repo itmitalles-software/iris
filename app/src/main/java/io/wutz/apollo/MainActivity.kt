@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,7 +15,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -30,21 +28,15 @@ import io.wutz.apollo.data.update.UpdateNoticeManager
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.notification.NotificationHelper
 import io.wutz.apollo.notification.NotificationReplyReceiver
-import io.wutz.apollo.share.ShareInbox
-import io.wutz.apollo.share.ShareIntentParser
 import io.wutz.apollo.shortcuts.AppShortcuts
-import io.wutz.apollo.shortcuts.SessionShortcuts
-import io.wutz.apollo.shortcuts.ShortcutRequest
 import io.wutz.apollo.theme.HermesControlTheme
 import io.wutz.apollo.theme.SystemBarsForTheme
 import io.wutz.apollo.theme.resolvesToDark
 import io.wutz.apollo.ui.common.InitFailedScreen
 import io.wutz.apollo.ui.common.LoadingState
 import io.wutz.apollo.util.LocaleContextWrapper
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -256,49 +248,13 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    /**
-     * Stage share-sheet content in a new chat (never sent automatically).
-     * Signed-out users get a hint instead, so content cannot linger and
-     * surface in an unrelated chat later.
-     */
+    /** Hands share-sheet content over to [LaunchIntentDelivery]; the cleared action keeps it from arriving twice. */
     private fun consumeShareIntent(intent: Intent?) {
         if (intent == null) return
         if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return
         val shared = Intent(intent)
         intent.action = null
-        lifecycleScope.launch {
-            // Provider queries can be slow (cloud documents, many items): keep them off the main thread.
-            val content =
-                withContext(Dispatchers.IO) {
-                    ShareIntentParser.parse(
-                        intent = shared,
-                        ownAuthority = "$packageName.fileprovider",
-                        resolver = ShareIntentParser.contentResolverDescriber(contentResolver),
-                    )
-                }
-            if (content == null) {
-                Toast.makeText(this@MainActivity, R.string.share_nothing_usable, Toast.LENGTH_LONG).show()
-                return@launch
-            }
-            AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
-            // A direct share to a conversation shortcut goes into that chat, if it belongs to the
-            // current connection and profile; otherwise it falls back to a new chat.
-            val targetSession =
-                AppShortcuts
-                    .sessionIdFromShortcutId(shared.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID))
-                    ?.takeIf { SessionShortcuts.isCurrent(this@MainActivity, it, AuthManager.currentDataScope()) }
-            ShareInbox.offer(content, targetSession)
-            if (AuthManager.isGatedMode() || !AuthManager.getToken().isNullOrBlank()) {
-                if (targetSession != null) {
-                    NavigationController.openChatSession(targetSession)
-                } else {
-                    NavigationController.openNewChat()
-                }
-            } else {
-                ShareInbox.clear()
-                Toast.makeText(this@MainActivity, R.string.share_sign_in_first, Toast.LENGTH_LONG).show()
-            }
-        }
+        LaunchIntentDelivery.deliverShare(applicationContext, shared)
     }
 
     /**
@@ -309,39 +265,7 @@ class MainActivity : ComponentActivity() {
     private fun consumeShortcutIntent(intent: Intent?) {
         val request = intent?.let(AppShortcuts::parse) ?: return
         intent.action = null
-        lifecycleScope.launch {
-            AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
-            if (!AuthManager.isGatedMode() && AuthManager.getToken().isNullOrBlank()) return@launch
-            when (request) {
-                ShortcutRequest.NewChat -> {
-                    NavigationController.openNewChat()
-                }
-
-                ShortcutRequest.VoiceChat -> {
-                    NavigationController.openNewVoiceChat()
-                }
-
-                ShortcutRequest.History -> {
-                    NavigationController.requestScreen(HistoryScreen)
-                }
-
-                is ShortcutRequest.Session -> {
-                    if (SessionShortcuts.matchesScope(request.scopeKey, AuthManager.currentDataScope())) {
-                        ShortcutManagerCompat.reportShortcutUsed(
-                            this@MainActivity,
-                            AppShortcuts.SESSION_SHORTCUT_PREFIX + request.sessionId,
-                        )
-                        NavigationController.openChatSession(request.sessionId)
-                    } else {
-                        // Another connection or profile: its session id means nothing here.
-                        Toast
-                            .makeText(this@MainActivity, R.string.shortcut_session_other_scope, Toast.LENGTH_LONG)
-                            .show()
-                        NavigationController.requestScreen(HistoryScreen)
-                    }
-                }
-            }
-        }
+        LaunchIntentDelivery.deliverShortcut(applicationContext, request)
     }
 
     private fun applyRecentsPrivacy(appLockEnabled: Boolean) {

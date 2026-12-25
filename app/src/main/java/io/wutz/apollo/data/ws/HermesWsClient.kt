@@ -17,10 +17,12 @@ enum class ConnectionStatus {
  * All behavior lives in [HermesWsConnection]; this object is the production instance.
  */
 object HermesWsClient : HermesWsConnection() {
+    /** [deliveryUnknown]: the request went out but was never answered, so the server may have executed it. */
     class HermesRpcException(
         message: String,
         val code: Int = 0,
         val data: JsonElement? = null,
+        val deliveryUnknown: Boolean = false,
     ) : Exception(message)
 
     const val REQUEST_TIMEOUT_MS: Long = 120_000L

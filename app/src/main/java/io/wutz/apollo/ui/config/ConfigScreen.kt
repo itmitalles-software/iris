@@ -49,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -972,7 +973,7 @@ private fun NumberField(
  * invalid input shows an error but is never sent. Multi-line + monospace.
  */
 @Composable
-private fun JsonField(
+internal fun JsonField(
     key: String,
     value: JsonElement?,
     label: String,
@@ -981,6 +982,9 @@ private fun JsonField(
     val textFieldState = remember(key) { TextFieldState(value?.let(::jsonText) ?: "") }
     var hasFocus by remember { mutableStateOf(false) }
     var invalid by remember { mutableStateOf(false) }
+    // The collector below outlives this composition's parameters.
+    val currentValue by rememberUpdatedState(value)
+    val currentOnChange by rememberUpdatedState(onChange)
 
     LaunchedEffect(value, hasFocus) {
         if (!hasFocus) {
@@ -998,8 +1002,8 @@ private fun JsonField(
             .collect { newText ->
                 val parsed = runCatching { Json.parseToJsonElement(newText) }.getOrNull()
                 invalid = newText.isNotBlank() && parsed == null
-                if (parsed != null && newText.isNotBlank() && parsed != value) {
-                    onChange(parsed)
+                if (parsed != null && newText.isNotBlank() && parsed != currentValue) {
+                    currentOnChange(parsed)
                 }
             }
     }

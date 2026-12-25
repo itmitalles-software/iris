@@ -21,8 +21,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.SerializationException
+import java.util.concurrent.TimeUnit
 
 open class NotificationReplyReceiver : BroadcastReceiver() {
     companion object {
@@ -30,8 +31,14 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
         const val EXTRA_SESSION_ID = "extra_session_id"
         private const val REPLY_TIMEOUT_MS = 5_000L
 
-        /** Overall deadline for persisting and submitting one notification reply. */
+        /** Deadline for preparing and submitting one notification reply. */
         private const val PERSISTENCE_TIMEOUT_MS = 5_000L
+
+        /** The acknowledgement gets at least this long, even when the preparation used up the deadline. */
+        private const val MIN_SUBMIT_TIMEOUT_MS = 2_000L
+
+        /** Local copy and confirmation of a sent reply; all steps together stay below the 10s broadcast limit. */
+        private const val STORE_TIMEOUT_MS = 2_000L
 
         /**
          * Turn-boundary read budget inside the reply deadline. Deliberately tight:
@@ -185,6 +192,61 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
         }
     }
 
+    /**
+     * Replaces the inline-reply spinner when the reply went out but was never acknowledged. It keeps the typed text
+     * and opens the chat, but has no reply action: sending the same text again could run it twice. Overridable for
+     * tests.
+     */
+    internal open fun buildReplyUncertainNotification(
+        context: Context,
+        replyText: String,
+        sessionId: String,
+    ): Notification {
+        val text =
+            if (isAppLockEnforced()) {
+                context.getString(R.string.notif_reply_uncertain)
+            } else {
+                context.getString(R.string.notif_reply_uncertain_with_text, replyText)
+            }
+        return NotificationCompat
+            .Builder(context, ChatNotificationService.CHAT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.notif_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            // Stays after the tap, so the text is still there when the chat turns out not to have it.
+            .setAutoCancel(false)
+            .setContentIntent(
+                ChatNotificationService.buildContentIntent(
+                    context,
+                    sessionId,
+                    ReplyNotificationTracker.replyTag(sessionId),
+                ),
+            ).addExtras(
+                android.os.Bundle().apply {
+                    putString(ReplyNotificationTracker.EXTRA_NOTIF_KIND, ReplyNotificationTracker.KIND_ACTION)
+                },
+            ).build()
+    }
+
+    private fun postReplyUncertain(
+        context: Context,
+        replyText: String,
+        sessionId: String,
+    ) {
+        try {
+            ReplyNotificationTracker.postActionNotification(
+                context,
+                buildReplyUncertainNotification(context, replyText, sessionId),
+                sessionId,
+            )
+        } catch (e: Exception) {
+            android.util.Log.e("NotificationReply", "Failed to post uncertain reply notification", e)
+        }
+    }
+
     override fun onReceive(
         context: Context,
         intent: Intent,
@@ -208,88 +270,133 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
         replyScope.launch {
             // Once prompt.submit succeeded the reply is on the server: a later
             // local failure must not tell the user it was not sent.
+            var submitting = false
             var submitted = false
             try {
-                withTimeout(persistenceTimeoutMs) {
-                    withContext(Dispatchers.IO) {
-                        val db =
-                            io.wutz.apollo.data.local.HermesDatabase
-                                .get(context)
-                        val dao = db.chatMessageDao()
-                        if (!dao.sessionExists(sessionId)) {
-                            android.util.Log.w(
-                                "NotificationReply",
-                                "Ignoring reply for unknown session: $sessionId",
-                            )
-                            // No retry action: replying to a deleted session would fail again.
-                            postReplyFailed(context, replyText, sessionId, retrySessionId = null)
-                            return@withContext
-                        }
-
-                        // Mobile-originated follow-up turn: arm its durable
-                        // boundary BEFORE prompt.submit. Budgeted tighter
-                        // than the chat composer's — this receiver has its
-                        // own 5s deadline and a failed capture must only
-                        // make the reply uncorrelatable, never lose it.
-                        captureTurnBoundary(
-                            scopeId = correlationScopeId(),
-                            sessionId = sessionId,
-                            timeoutMs = BOUNDARY_TIMEOUT_MS,
-                        )
-
-                        val runtimeSessionId =
-                            ActiveSessionHolder.resolveRuntimeSessionId(sessionId)
-                                ?: resumeSession(sessionId)
-                        HermesWsClient.call(
-                            method = RpcMethods.PROMPT_SUBMIT,
-                            params = PromptSubmitParams(sessionId = runtimeSessionId, text = replyText),
-                            timeoutMs = REPLY_TIMEOUT_MS,
-                        )
-                        submitted = true
-
-                        val entity =
-                            io.wutz.apollo.data.local.ChatMessageEntity(
-                                id =
-                                    java.util.UUID
-                                        .randomUUID()
-                                        .toString(),
-                                sessionId = sessionId,
-                                role = "USER",
-                                content = replyText,
-                                timestamp = System.currentTimeMillis(),
-                            )
-                        dao.upsert(entity)
-
-                        val repliedNotification = buildReplyNotification(context)
-                        ReplyNotificationTracker.postRepliedNotification(context, repliedNotification, sessionId)
-
-                        // The follow-up turn is now pending — keep the
-                        // foreground service alive if it retired after the
-                        // previous reply completed, so the next
-                        // MessageComplete still notifies while backgrounded
-                        // (issue #794). No-op when the app is foreground.
-                        if (!NotificationHelper.isAppInForeground()) {
-                            NotificationHelper.start(context)
-                        }
-                    }
-                }
+                val startedAt = System.nanoTime()
+                val runtimeSessionId =
+                    withTimeout(persistenceTimeoutMs) { prepareReply(context, sessionId, replyText) } ?: return@launch
+                val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+                // Outside the deadline above: cancelling a prompt that is already on the wire would lose its outcome.
+                submitting = true
+                submitReply(
+                    runtimeSessionId = runtimeSessionId,
+                    replyText = replyText,
+                    timeoutMs = (persistenceTimeoutMs - elapsedMs).coerceAtLeast(MIN_SUBMIT_TIMEOUT_MS),
+                )
+                submitted = true
+                withTimeout(
+                    minOf(persistenceTimeoutMs, STORE_TIMEOUT_MS),
+                ) { persistReply(context, sessionId, replyText) }
             } catch (e: Exception) {
                 android.util.Log.e("NotificationReply", "Failed to process reply", e)
-                if (submitted) {
-                    runCatching {
-                        ReplyNotificationTracker.postRepliedNotification(
-                            context,
-                            buildReplyNotification(context),
-                            sessionId,
-                        )
+                when {
+                    submitted -> {
+                        runCatching {
+                            ReplyNotificationTracker.postRepliedNotification(
+                                context,
+                                buildReplyNotification(context),
+                                sessionId,
+                            )
+                        }
                     }
-                } else {
-                    postReplyFailed(context, replyText, sessionId)
+
+                    submitting && e is HermesWsClient.HermesRpcException && e.deliveryUnknown -> {
+                        postReplyUncertain(context, replyText, sessionId)
+                        // The turn may be running, so its completion must still be able to notify.
+                        runCatching { keepConnectedForReply(context) }
+                    }
+
+                    else -> {
+                        postReplyFailed(context, replyText, sessionId)
+                    }
                 }
             } finally {
                 pendingResult.finish()
             }
         }
+    }
+
+    /** Everything before the prompt goes out. Returns the runtime session, or null when the session is gone. */
+    private suspend fun prepareReply(
+        context: Context,
+        sessionId: String,
+        replyText: String,
+    ): String? {
+        val dao =
+            io.wutz.apollo.data.local.HermesDatabase
+                .get(context)
+                .chatMessageDao()
+        if (!dao.sessionExists(sessionId)) {
+            android.util.Log.w("NotificationReply", "Ignoring reply for unknown session: $sessionId")
+            // No retry action: replying to a deleted session would fail again.
+            postReplyFailed(context, replyText, sessionId, retrySessionId = null)
+            return null
+        }
+
+        // Mobile-originated follow-up turn: arm its durable
+        // boundary BEFORE prompt.submit. Budgeted tighter
+        // than the chat composer's — this receiver has its
+        // own 5s deadline and a failed capture must only
+        // make the reply uncorrelatable, never lose it.
+        captureTurnBoundary(
+            scopeId = correlationScopeId(),
+            sessionId = sessionId,
+            timeoutMs = BOUNDARY_TIMEOUT_MS,
+        )
+        return ActiveSessionHolder.resolveRuntimeSessionId(sessionId) ?: resumeSession(sessionId)
+    }
+
+    private suspend fun submitReply(
+        runtimeSessionId: String,
+        replyText: String,
+        timeoutMs: Long,
+    ) {
+        try {
+            HermesWsClient.call(
+                method = RpcMethods.PROMPT_SUBMIT,
+                params = PromptSubmitParams(sessionId = runtimeSessionId, text = replyText),
+                timeoutMs = timeoutMs,
+            )
+        } catch (e: SerializationException) {
+            // The server accepted the prompt; only its acknowledgement has an unknown shape.
+            android.util.Log.w("NotificationReply", "Unexpected prompt.submit result", e)
+        }
+    }
+
+    private suspend fun persistReply(
+        context: Context,
+        sessionId: String,
+        replyText: String,
+    ) {
+        val entity =
+            io.wutz.apollo.data.local.ChatMessageEntity(
+                id =
+                    java.util.UUID
+                        .randomUUID()
+                        .toString(),
+                sessionId = sessionId,
+                role = "USER",
+                content = replyText,
+                timestamp = System.currentTimeMillis(),
+            )
+        io.wutz.apollo.data.local.HermesDatabase
+            .get(context)
+            .chatMessageDao()
+            .upsert(entity)
+
+        val repliedNotification = buildReplyNotification(context)
+        ReplyNotificationTracker.postRepliedNotification(context, repliedNotification, sessionId)
+        keepConnectedForReply(context)
+    }
+
+    /**
+     * The follow-up turn is now pending — keep the foreground service alive if it retired after the previous reply
+     * completed, so the next MessageComplete still notifies while backgrounded (issue #794). No-op when the app is
+     * foreground.
+     */
+    private fun keepConnectedForReply(context: Context) {
+        if (!NotificationHelper.isAppInForeground()) NotificationHelper.start(context)
     }
 
     private suspend fun resumeSession(storedSessionId: String): String {

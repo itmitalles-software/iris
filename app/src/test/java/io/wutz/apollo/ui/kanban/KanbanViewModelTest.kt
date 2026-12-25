@@ -14,6 +14,7 @@ import io.wutz.apollo.data.model.KanbanBoardResponse
 import io.wutz.apollo.data.model.KanbanBoardsResponse
 import io.wutz.apollo.data.model.KanbanColumn
 import io.wutz.apollo.data.model.KanbanTask
+import io.wutz.apollo.data.model.OrchestrationSettings
 import io.wutz.apollo.data.model.UpdateTaskResponse
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.KanbanApiService
@@ -517,5 +518,30 @@ class KanbanViewModelTest {
         vm.loadBoards()
         settle()
         verify(exactly = 2) { mockEventsClient.connect(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `orchestration settings are editable only after the server answered`() {
+        val stored = OrchestrationSettings(orchestratorProfile = "lead", autoDecompose = false)
+        coEvery { mockApi.getOrchestration() } returns Response.error(500, "boom".toResponseBody())
+        val vm = createViewModel()
+
+        vm.loadOrchestration()
+        assertNull(vm.uiState.value.editableOrchestration)
+        assertFalse(vm.uiState.value.orchestrationLoadFailed)
+        settle()
+        assertNull(vm.uiState.value.editableOrchestration)
+        assertTrue(vm.uiState.value.orchestrationLoadFailed)
+
+        coEvery { mockApi.getOrchestration() } returns Response.success(stored)
+        vm.loadOrchestration()
+        settle()
+        assertEquals(stored, vm.uiState.value.editableOrchestration)
+
+        // Values of an earlier load may be outdated or belong to another server.
+        coEvery { mockApi.getOrchestration() } returns Response.error(500, "boom".toResponseBody())
+        vm.loadOrchestration()
+        settle()
+        assertNull(vm.uiState.value.editableOrchestration)
     }
 }
