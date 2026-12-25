@@ -1,14 +1,15 @@
 package io.wutz.apollo
 
+import android.content.Context
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import io.mockk.verify
+import io.wutz.apollo.applock.AppLock
 import io.wutz.apollo.notification.NotificationHelper
 import org.junit.After
 import org.junit.Test
-import java.lang.reflect.InvocationTargetException
 
 class MainActivityLifecycleTest {
     @After
@@ -22,54 +23,39 @@ class MainActivityLifecycleTest {
         mockkObject(NotificationHelper)
         every { NotificationHelper.start(any()) } returns Unit
         every { NotificationHelper.setAppForeground(any(), any()) } returns Unit
-        val activity = mockk<MainActivity>(relaxed = true)
-        every { activity invoke "onPause" withArguments emptyList() } answers { callOriginal() }
+        val context = mockk<Context>(relaxed = true)
 
-        invokeLifecycle(activity, "onPause")
+        MainActivity.handleHostPause(context)
 
-        verify(exactly = 1) { NotificationHelper.start(activity) }
-        verify(exactly = 0) { NotificationHelper.setAppForeground(activity, false) }
+        verify(exactly = 1) { NotificationHelper.start(context) }
+        verify(exactly = 0) { NotificationHelper.setAppForeground(context, false) }
     }
 
     @Test
     fun `configuration stop keeps the shared connection foregrounded`() {
         mockkObject(NotificationHelper)
+        mockkObject(AppLock)
         every { NotificationHelper.setAppForeground(any(), any()) } returns Unit
-        val activity = mockk<MainActivity>(relaxed = true)
-        every { activity.isChangingConfigurations } returns true
-        every { activity invoke "onStop" withArguments emptyList() } answers { callOriginal() }
+        every { AppLock.onBackground() } returns Unit
+        val context = mockk<Context>(relaxed = true)
 
-        invokeLifecycle(activity, "onStop")
+        MainActivity.handleHostStop(context, isChangingConfigurations = true)
 
-        verify(exactly = 0) { NotificationHelper.setAppForeground(activity, false) }
+        verify(exactly = 0) { NotificationHelper.setAppForeground(context, false) }
+        verify(exactly = 0) { AppLock.onBackground() }
     }
 
     @Test
     fun `real background stop still enables idle socket cleanup`() {
         mockkObject(NotificationHelper)
+        mockkObject(AppLock)
         every { NotificationHelper.setAppForeground(any(), any()) } returns Unit
-        val activity = mockk<MainActivity>(relaxed = true)
-        every { activity.isChangingConfigurations } returns false
-        every { activity invoke "onStop" withArguments emptyList() } answers { callOriginal() }
+        every { AppLock.onBackground() } returns Unit
+        val context = mockk<Context>(relaxed = true)
 
-        invokeLifecycle(activity, "onStop")
+        MainActivity.handleHostStop(context, isChangingConfigurations = false)
 
-        verify(exactly = 1) { NotificationHelper.setAppForeground(activity, false) }
-    }
-
-    private fun invokeLifecycle(
-        activity: MainActivity,
-        method: String,
-    ) {
-        try {
-            MainActivity::class.java
-                .getDeclaredMethod(method)
-                .apply { isAccessible = true }
-                .invoke(activity)
-        } catch (error: InvocationTargetException) {
-            // Execute real app code; only the trailing Android framework stub is unavailable on the JVM.
-            val expected = "Method $method in android.app.Activity not mocked."
-            if (error.targetException.message?.startsWith(expected) != true) throw error
-        }
+        verify(exactly = 1) { NotificationHelper.setAppForeground(context, false) }
+        verify(exactly = 1) { AppLock.onBackground() }
     }
 }
