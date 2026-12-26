@@ -138,12 +138,7 @@ class ChatViewModelReconnectTest : ChatViewModelTestBase() {
             assertTrue(viewModel.uiState.value.hasOlderMessages)
 
             viewModel.searchOlderMessages()
-            // The scan itself runs on Dispatchers.Default.
-            val deadline = System.nanoTime() + 5_000_000_000L
-            while (viewModel.searchState.isSearchingOlder && System.nanoTime() < deadline) {
-                advanceUntilIdle()
-                Thread.sleep(5)
-            }
+            advanceUntilIdle()
 
             assertEquals(1, viewModel.searchState.matchTotal)
             assertEquals(3, viewModel.uiState.value.messages.size)
@@ -266,11 +261,7 @@ class ChatViewModelReconnectTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             viewModel.searchOlderMessages()
-            val deadline = System.nanoTime() + 5_000_000_000L
-            while (viewModel.searchState.isSearchingOlder && System.nanoTime() < deadline) {
-                advanceUntilIdle()
-                Thread.sleep(5)
-            }
+            advanceUntilIdle()
 
             assertEquals(1, viewModel.searchState.matchTotal)
         }
