@@ -162,7 +162,7 @@ class ChatCheckpointsContentTest {
 
         compose.onNodeWithText("Restore all files?").assertIsDisplayed()
         compose.onNode(hasText("src/app.py") and hasAnyAncestor(isDialog())).assertIsDisplayed()
-        compose.onNodeWithText("Newer Hermes versions keep files you edited yourself", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("keep files you edited yourself since", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Newer Hermes versions delete files the agent created", substring = true).assertExists()
         compose.onNodeWithText("The chat can be rewound by one turn", substring = true).assertExists()
         compose.onNodeWithTag("checkpoints_confirm_restore").performClick()
