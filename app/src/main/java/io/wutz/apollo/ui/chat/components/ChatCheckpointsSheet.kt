@@ -1,6 +1,7 @@
 package io.wutz.apollo.ui.chat.components
 
 import android.text.format.DateUtils
+import androidx.annotation.PluralsRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -142,7 +143,7 @@ fun ChatCheckpointsContent(
         }
         state.outcome?.let { outcome ->
             CheckpointOutcomeBanner(
-                text = outcome.message.asString(),
+                text = (listOf(outcome.message) + outcome.details).map { it.asString() }.joinToString("\n"),
                 isError = outcome.isError,
                 onDismiss = actions.onDismissOutcome,
             )
@@ -564,9 +565,37 @@ private fun NoteText(text: String) {
 /** How many file names the full-restore confirmation lists before it says "and N more". */
 private const val CONFIRM_FILE_NAMES = 6
 
+/** The files one part of the full-restore confirmation is about; nothing when there are none. */
+@Composable
+private fun ConfirmFileList(
+    @PluralsRes headerRes: Int,
+    paths: List<String>,
+) {
+    if (paths.isEmpty()) return
+    Text(
+        text = pluralStringResource(headerRes, paths.size, paths.size),
+        style = MaterialTheme.typography.labelLarge,
+    )
+    paths.take(CONFIRM_FILE_NAMES).forEach {
+        Text(
+            text = it,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+        )
+    }
+    if (paths.size > CONFIRM_FILE_NAMES) {
+        val more = paths.size - CONFIRM_FILE_NAMES
+        Text(
+            text = pluralStringResource(R.plurals.checkpoints_confirm_files_more, more, more),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
 /**
  * The confirmation every restore waits for. It says exactly what is overwritten: for the whole tree the files known
- * from the diff (and that the chat is rewound by one turn), for one file that file and that the chat stays as is.
+ * from the diff, the files that can be deleted and that the chat can be rewound by one turn; for one file that file
+ * and that the chat stays as is. Hermes changed what a full restore does (0.22.7: keeps the user's own edits, deletes
+ * files the agent created; 0.23.6: rewinds only a turn that belongs to the checkpoint), so the text names the worst case.
  */
 @Composable
 fun CheckpointRestoreDialog(
@@ -622,27 +651,10 @@ fun CheckpointRestoreDialog(
                         checkpointName,
                     ),
                 )
-                val names = changes?.files?.filterNot { it.created }.orEmpty()
-                if (names.isNotEmpty()) {
-                    Text(
-                        text = pluralStringResource(R.plurals.checkpoints_confirm_files_header, names.size, names.size),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    names.take(CONFIRM_FILE_NAMES).forEach {
-                        Text(
-                            text = it.path,
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        )
-                    }
-                    if (names.size > CONFIRM_FILE_NAMES) {
-                        val more = names.size - CONFIRM_FILE_NAMES
-                        Text(
-                            text = pluralStringResource(R.plurals.checkpoints_confirm_files_more, more, more),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-                Text(stringResource(R.string.checkpoints_confirm_keeps))
+                val (created, changed) = changes?.files.orEmpty().partition { it.created }
+                ConfirmFileList(R.plurals.checkpoints_confirm_files_header, changed.map { it.path })
+                ConfirmFileList(R.plurals.checkpoints_confirm_created_header, created.map { it.path })
+                Text(stringResource(R.string.checkpoints_confirm_created))
                 Text(stringResource(R.string.checkpoints_confirm_snapshot))
                 Text(
                     text = stringResource(R.string.checkpoints_confirm_rewind),

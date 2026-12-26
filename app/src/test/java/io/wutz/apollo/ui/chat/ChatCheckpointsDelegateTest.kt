@@ -325,6 +325,63 @@ class ChatCheckpointsDelegateTest {
             assertTrue(delegate.uiState.value.historyRewound)
         }
 
+    private fun outcomeOf(result: RollbackRestoreResult): CheckpointOutcome {
+        coEvery { repo.restore(any(), any(), any()) } returns CheckpointResult.Success(result)
+        testScope.runTest {
+            openAndSelectOldest()
+            delegate.requestRestore(null)
+            delegate.confirmRestore()
+            advanceUntilIdle()
+        }
+        return delegate.uiState.value.outcome!!
+    }
+
+    @Test
+    fun `a full restore names what the server kept and what it could not delete`() {
+        val outcome =
+            outcomeOf(
+                RollbackRestoreResult(
+                    success = true,
+                    restoredFiles = listOf("app.py"),
+                    skippedUserEdits = listOf("notes.md"),
+                    skippedOversize = listOf("model.bin"),
+                    failedDeletes = List(6) { "new$it.txt" },
+                ),
+            )
+
+        assertFalse(outcome.isError)
+        assertEquals(
+            listOf(
+                UiText.plural(R.plurals.checkpoints_kept_user_edits, 1, 1, "notes.md"),
+                UiText.plural(R.plurals.checkpoints_kept_oversize, 1, 1, "model.bin"),
+                UiText.plural(
+                    R.plurals.checkpoints_failed_deletes,
+                    6,
+                    6,
+                    "new0.txt, new1.txt, new2.txt, new3.txt, new4.txt, …",
+                ),
+            ),
+            outcome.details,
+        )
+    }
+
+    @Test
+    fun `a full restore that kept every file does not claim that files were restored`() {
+        val outcome =
+            outcomeOf(
+                RollbackRestoreResult(
+                    success = true,
+                    restoredFiles = emptyList(),
+                    skippedUserEdits = listOf("app.py"),
+                    skippedOversize = emptyList(),
+                    historyRemoved = 0,
+                ),
+            )
+
+        assertEquals(UiText.res(R.string.checkpoints_restored_nothing), outcome.message)
+        assertEquals(1, outcome.details.size)
+    }
+
     @Test
     fun `restoring one file sends its path and leaves the chat alone`() =
         testScope.runTest {

@@ -260,7 +260,7 @@
     <string name="checkpoints_file_no_preview">Keine Vorschau: Der Server hat den Diff vor dieser Datei abgeschnitten.</string>
     <string name="checkpoints_file_preview_cut">Vorschau abgeschnitten.</string>
     <string name="checkpoints_file_binary">Binärdatei, keine Textvorschau.</string>
-    <string name="checkpoints_file_created">Nach diesem Checkpoint erstellt. Beim Wiederherstellen bleibt sie erhalten.</string>
+    <string name="checkpoints_file_created">Nach diesem Checkpoint erstellt. Beim Wiederherstellen aller Dateien kann sie gelöscht werden.</string>
     <string name="checkpoints_file_renamed">Umbenannt. Eine einzelne Datei kann hier nicht wiederhergestellt werden.</string>
     <string name="checkpoints_file_path_shortened">Pfad vom Server gekürzt. Eine einzelne Datei kann hier nicht wiederhergestellt werden.</string>
     <plurals name="checkpoints_file_lines_changed">
@@ -269,20 +269,24 @@
     </plurals>
     <string name="checkpoints_restore_file">Diese Datei wiederherstellen</string>
     <string name="checkpoints_restore_all">Alle Dateien wiederherstellen</string>
-    <string name="checkpoints_restore_all_busy">Warte, bis der Agent fertig ist: Das Wiederherstellen aller Dateien setzt auch den Chat zurück.</string>
+    <string name="checkpoints_restore_all_busy">Warte, bis der Agent fertig ist: Das Wiederherstellen aller Dateien kann auch den Chat zurücksetzen.</string>
     <string name="checkpoints_confirm_all_title">Alle Dateien wiederherstellen?</string>
-    <string name="checkpoints_confirm_all_body">Jede Datei, die sich von Checkpoint %1$s (\u201e%2$s\u201c) unterscheidet, wird mit der damals gespeicherten Version überschrieben, auch deine eigenen Änderungen seitdem.</string>
+    <string name="checkpoints_confirm_all_body">Jede Datei, die sich von Checkpoint %1$s (\u201e%2$s\u201c) unterscheidet, kann mit der damals gespeicherten Version überschrieben werden. Neuere Hermes-Versionen behalten Dateien, die du seitdem selbst bearbeitet hast; ältere überschreiben auch diese.</string>
     <plurals name="checkpoints_confirm_files_header">
-        <item quantity="one">%d Datei wird überschrieben:</item>
-        <item quantity="other">%d Dateien werden überschrieben:</item>
+        <item quantity="one">%d Datei kann überschrieben werden:</item>
+        <item quantity="other">%d Dateien können überschrieben werden:</item>
     </plurals>
     <plurals name="checkpoints_confirm_files_more">
         <item quantity="one">und %d weitere Datei</item>
         <item quantity="other">und %d weitere Dateien</item>
     </plurals>
-    <string name="checkpoints_confirm_keeps">Dateien, die nach dem Checkpoint erstellt wurden, bleiben auf dem Datenträger.</string>
+    <plurals name="checkpoints_confirm_created_header">
+        <item quantity="one">%d Datei wurde seitdem erstellt und kann gelöscht werden:</item>
+        <item quantity="other">%d Dateien wurden seitdem erstellt und können gelöscht werden:</item>
+    </plurals>
+    <string name="checkpoints_confirm_created">Neuere Hermes-Versionen löschen Dateien, die der Agent nach dem Checkpoint erstellt hat; ältere lassen sie auf dem Datenträger.</string>
     <string name="checkpoints_confirm_snapshot">Hermes sichert zuerst den aktuellen Stand, sodass du das Wiederherstellen über diese Liste rückgängig machen kannst.</string>
-    <string name="checkpoints_confirm_rewind">Der Chat wird um einen Durchlauf zurückgesetzt: Deine letzte Nachricht und alles danach wird aus diesem Gespräch entfernt.</string>
+    <string name="checkpoints_confirm_rewind">Der Chat kann um einen Durchlauf zurückgesetzt werden: Deine letzte Nachricht und alles danach wird dann aus diesem Gespräch entfernt.</string>
     <string name="checkpoints_confirm_all_action">Alle wiederherstellen</string>
     <string name="checkpoints_confirm_file_title">Diese Datei wiederherstellen?</string>
     <string name="checkpoints_confirm_file_body">%1$s wird mit der Version aus Checkpoint %2$s überschrieben, auch deine eigenen Änderungen seitdem. Der Chat bleibt unverändert.</string>
@@ -292,6 +296,19 @@
     <plurals name="checkpoints_restored_all_rewound">
         <item quantity="one">Alle Dateien auf Checkpoint %1$s zurückgesetzt. %2$d Nachricht wurde aus diesem Chat entfernt.</item>
         <item quantity="other">Alle Dateien auf Checkpoint %1$s zurückgesetzt. %2$d Nachrichten wurden aus diesem Chat entfernt.</item>
+    </plurals>
+    <string name="checkpoints_restored_nothing">Nichts wurde wiederhergestellt: Du hast alle geänderten Dateien selbst bearbeitet, deshalb hat Hermes sie behalten.</string>
+    <plurals name="checkpoints_kept_user_edits">
+        <item quantity="one">%1$d Datei mit deinen eigenen Änderungen wurde behalten: %2$s</item>
+        <item quantity="other">%1$d Dateien mit deinen eigenen Änderungen wurden behalten: %2$s</item>
+    </plurals>
+    <plurals name="checkpoints_kept_oversize">
+        <item quantity="one">%1$d Datei ist zu groß für Checkpoints und wurde behalten: %2$s</item>
+        <item quantity="other">%1$d Dateien sind zu groß für Checkpoints und wurden behalten: %2$s</item>
+    </plurals>
+    <plurals name="checkpoints_failed_deletes">
+        <item quantity="one">%1$d Datei konnte nicht gelöscht werden: %2$s</item>
+        <item quantity="other">%1$d Dateien konnten nicht gelöscht werden: %2$s</item>
     </plurals>
     <string name="checkpoints_restore_failed">Wiederherstellen fehlgeschlagen: %1$s</string>
     <plurals name="chat_msg_checkpoint_rewound">

@@ -12,9 +12,10 @@ other change. The entries below keep the names used at the time.
 - Undo the agent's file changes from the chat menu (**Checkpoints**, #36): the
   session's checkpoints with time and message, the files that changed since
   one (with diffs; the server sends at most the first 4,000 characters), and
-  restore of one file or of all files. Every restore asks first and says what is
-  overwritten; restoring all files also rewinds the chat by one turn and
-  reloads the history. Needs `checkpoints.enabled: true` on the Hermes server;
+  restore of one file or of all files. Every restore asks first and says what can
+  be overwritten or deleted, and the result names files Hermes kept because you
+  edited them. Restoring all files can also rewind the chat by one turn; the
+  history is then reloaded. Needs `checkpoints.enabled: true` on the Hermes server;
   without it the sheet explains how to switch it on, and on servers without
   `rollback.*` the entry stays hidden.
 - In-chat search can continue into older messages that are not loaded yet

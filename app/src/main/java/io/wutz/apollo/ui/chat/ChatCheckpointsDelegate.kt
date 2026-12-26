@@ -1,5 +1,6 @@
 package io.wutz.apollo.ui.chat
 
+import androidx.annotation.PluralsRes
 import io.wutz.apollo.R
 import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.ws.CHECKPOINT_ERR_BUSY
@@ -74,6 +75,8 @@ data class PendingRestore(
 data class CheckpointOutcome(
     val message: UiText,
     val isError: Boolean,
+    /** What a full restore left alone or could not do, one line each. */
+    val details: List<UiText> = emptyList(),
 )
 
 data class ChatCheckpointsUiState(
@@ -271,6 +274,10 @@ class ChatCheckpointsDelegate(
                     UiText.res(R.string.checkpoints_restored_file, pending.filePath, pending.checkpoint.shortHash)
                 }
 
+                nothingRestored(result) -> {
+                    UiText.res(R.string.checkpoints_restored_nothing)
+                }
+
                 removed > 0 -> {
                     val hash = pending.checkpoint.shortHash
                     UiText.plural(R.plurals.checkpoints_restored_all_rewound, removed, hash, removed)
@@ -281,10 +288,33 @@ class ChatCheckpointsDelegate(
                 }
             }
         finishRestore(
-            CheckpointOutcome(message, false),
+            CheckpointOutcome(message, false, if (pending.filePath == null) restoreDetails(result) else emptyList()),
             rewound = pending.filePath == null && stillThere,
             removed = removed,
         )
+    }
+
+    /** Hermes 0.22.7 and newer keep files the user edited; when that is all of them, nothing is restored. */
+    private fun nothingRestored(result: RollbackRestoreResult): Boolean =
+        result.restoredFiles?.isEmpty() == true &&
+            !result.skippedUserEdits.isNullOrEmpty() &&
+            result.failedDeletes.isNullOrEmpty() &&
+            result.skippedOversize.isNullOrEmpty()
+
+    private fun restoreDetails(result: RollbackRestoreResult): List<UiText> =
+        listOfNotNull(
+            fileDetail(R.plurals.checkpoints_kept_user_edits, result.skippedUserEdits),
+            fileDetail(R.plurals.checkpoints_kept_oversize, result.skippedOversize),
+            fileDetail(R.plurals.checkpoints_failed_deletes, result.failedDeletes),
+        )
+
+    private fun fileDetail(
+        @PluralsRes textRes: Int,
+        files: List<String>?,
+    ): UiText? {
+        if (files.isNullOrEmpty()) return null
+        val names = files.take(MAX_DETAIL_FILES).joinToString(", ") + if (files.size > MAX_DETAIL_FILES) ", …" else ""
+        return UiText.plural(textRes, files.size, files.size, names)
     }
 
     private fun finishRestore(
@@ -401,6 +431,9 @@ class ChatCheckpointsDelegate(
         }
 
     internal companion object {
+        /** How many file names one line of the restore result lists. */
+        const val MAX_DETAIL_FILES = 5
+
         /** The gateway sends git's strict ISO 8601 author date (`%aI`); anything else yields no time. */
         fun parseTimestamp(raw: String): Long? =
             try {
