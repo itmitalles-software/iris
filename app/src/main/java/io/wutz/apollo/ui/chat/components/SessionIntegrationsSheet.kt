@@ -200,6 +200,10 @@ fun mapConnectorErrorMessage(error: ConnectorError): String =
             stringResource(R.string.session_integrations_err_network)
         }
 
+        is ConnectorError.AliasTaken -> {
+            stringResource(R.string.account_connectors_alias_taken)
+        }
+
         is ConnectorError.Other -> {
             stringResource(R.string.session_integrations_err_generic)
         }

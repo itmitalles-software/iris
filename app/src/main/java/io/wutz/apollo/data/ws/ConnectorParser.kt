@@ -274,6 +274,11 @@ object ConnectorParser {
                 ConnectorError.RequestFailed()
             }
 
+            // 4090 alone is not enough: ORG_REQUIRED uses the same code.
+            reason == "ALIAS_TAKEN" -> {
+                ConnectorError.AliasTaken()
+            }
+
             code == -32601 -> {
                 ConnectorError.UnsupportedBackend()
             }
