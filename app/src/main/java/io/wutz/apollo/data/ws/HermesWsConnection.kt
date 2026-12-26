@@ -77,6 +77,7 @@ open class HermesWsConnection internal constructor(
             },
             cancelSocket = { transport.cancelSocket() },
             pendingReply = { transport.pendingReply },
+            isAppInForeground = { transport.isAppInForeground },
             nowMs = nowMs,
             log = { logger.w(it) },
             debugLog = { logger.d(it) },

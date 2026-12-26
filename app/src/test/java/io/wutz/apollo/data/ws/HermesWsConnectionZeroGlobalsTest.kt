@@ -295,4 +295,27 @@ class HermesWsConnectionZeroGlobalsTest {
                 connScope.cancel()
             }
         }
+
+    @Test
+    fun `network change resets reconnect backoff back to initial delay`() =
+        runTest {
+            val connScope = newChildScope(this)
+            val sockets = mutableListOf<FakeWebSocket>()
+            val conn = buildConnection(connScope, sockets = sockets)
+            try {
+                val policyField =
+                    HermesWsConnection::class.java
+                        .getDeclaredField("reconnectPolicy")
+                        .apply { isAccessible = true }
+                val policy = policyField.get(conn) as ReconnectPolicy
+                repeat(10) { policy.advance() }
+                assertEquals(300_000L, policy.currentBackoff)
+
+                conn.transport.reconnectForNetworkChange(networkAvailable = true, openReplacement = {})
+                assertEquals(1_000L, policy.currentBackoff)
+            } finally {
+                conn.disconnect(clearPendingMessages = true)
+                connScope.cancel()
+            }
+        }
 }

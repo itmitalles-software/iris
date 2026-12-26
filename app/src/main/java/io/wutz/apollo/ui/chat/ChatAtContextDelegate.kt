@@ -3,7 +3,7 @@ package io.wutz.apollo.ui.chat
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.contract.CompletePathParams
 import io.wutz.apollo.data.ws.contract.CompletionItem
-import io.wutz.apollo.data.ws.contract.RpcMethod
+import io.wutz.apollo.data.ws.contract.QuietHermesRpcCaller
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.TypedRpcCaller
 import kotlinx.coroutines.CancellationException
@@ -17,17 +17,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-
-/**
- * Completion is advisory: a failure (for example -32601 on a gateway without the method) is handled by the
- * delegate and must not also surface as the shared chat error banner, which the default caller would raise.
- */
-private object QuietRpcCaller : TypedRpcCaller {
-    override suspend fun <P, R> call(
-        method: RpcMethod<P, R>,
-        params: P,
-    ): R = HermesWsClient.call(method, params, suppressErrorEvent = true)
-}
 
 /** The suggestions the gateway last returned for [word]; [items] is empty when there is nothing to show. */
 internal data class AtContextState(
@@ -49,7 +38,7 @@ internal class ChatAtContextDelegate(
     private val ioDispatcher: CoroutineDispatcher,
     private val sessionGeneration: () -> Long,
     private val runtimeSessionId: () -> String?,
-    private val rpc: TypedRpcCaller = QuietRpcCaller,
+    private val rpc: TypedRpcCaller = QuietHermesRpcCaller,
     private val debounceMs: Long = DEBOUNCE_MS,
 ) {
     private val _state = MutableStateFlow(AtContextState())
