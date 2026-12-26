@@ -251,6 +251,16 @@ private fun appEntryProvider(
             )
         }
     }
+
+    // ── Session git review ("Changes", issue #35) ──────────────────────
+    entry<GitReviewKey> { key ->
+        AccentScope(ScreenRegistry.accentSlotFor(key)) {
+            io.wutz.apollo.ui.git.GitReviewScreen(
+                sessionId = key.sessionId,
+                onBack = { NavigationController.goBack() },
+            )
+        }
+    }
 }
 
 private val EXPANDED_WIDTH = 840.dp

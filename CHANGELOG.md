@@ -9,6 +9,13 @@ other change. The entries below keep the names used at the time.
 
 ### New
 
+- Review the agent's code changes from the chat menu (**Changes**, #35): the
+  session's working directory and branch, the changed files with their diffs
+  (long diffs load in steps), stage and unstage single files, commit with a
+  message, push the branch, and discard the changes to a single file. Every
+  action asks first and says what happens; discarding says that the change is
+  lost. Needs a Hermes server with the git routes (`/api/git/*`); on older
+  servers the entry stays hidden.
 - In-chat search can continue into older messages that are not loaded yet
   ("Search older messages"), instead of reporting "0/0" for text that exists.
 

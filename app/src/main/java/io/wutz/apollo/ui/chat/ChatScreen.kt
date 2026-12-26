@@ -706,6 +706,10 @@ fun ChatScreen(
                         },
                         modifier = Modifier.testTag("chat_menu_session_integrations"),
                     )
+                    io.wutz.apollo.ui.git.GitReviewMenuItem(
+                        sessionId = state.currentSessionId,
+                        onDismissMenu = { showSessionMenu = false },
+                    )
                     ChatBackgroundConnectionMenuItem(
                         checked = settingsState.keepConnectedInBackground,
                         onToggle = settingsViewModel::onKeepConnectedInBackgroundChange,

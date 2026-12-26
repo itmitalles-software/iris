@@ -2238,6 +2238,97 @@
         <item quantity="one">%1$d line</item>
         <item quantity="other">%1$d lines</item>
     </plurals>
+    <!-- Session git review ("Changes", issue #35) -->
+    <string name="git_review_menu_item">Changes</string>
+    <string name="git_review_title">Changes</string>
+    <string name="git_review_cwd_label">Working directory</string>
+    <string name="git_review_repo_label">Repository root</string>
+    <string name="git_review_branch_detached">detached HEAD</string>
+    <string name="git_review_default_branch_badge">default branch</string>
+    <plurals name="git_review_changed_count">
+        <item quantity="one">%1$d changed file</item>
+        <item quantity="other">%1$d changed files</item>
+    </plurals>
+    <plurals name="git_review_ahead">
+        <item quantity="one">%1$d commit not pushed</item>
+        <item quantity="other">%1$d commits not pushed</item>
+    </plurals>
+    <plurals name="git_review_behind">
+        <item quantity="one">%1$d commit behind</item>
+        <item quantity="other">%1$d commits behind</item>
+    </plurals>
+    <string name="git_review_clean_title">No uncommitted changes</string>
+    <string name="git_review_clean_desc">The working tree matches the last commit.</string>
+    <string name="git_review_unsupported_title">Not available on this server</string>
+    <string name="git_review_unsupported_desc">This Hermes server has no git review routes. Update Hermes to review changes here.</string>
+    <string name="git_review_no_cwd_title">No working directory</string>
+    <string name="git_review_no_cwd_desc">Hermes has not recorded a working directory for this session.</string>
+    <string name="git_review_not_repo_title">Not a git repository</string>
+    <string name="git_review_not_repo_desc">%1$s is not inside a git repository.</string>
+    <string name="git_review_load_failed">Could not load the changes: %1$s</string>
+    <string name="git_review_diff_loading">Loading diff…</string>
+    <string name="git_review_diff_failed">Could not load the diff: %1$s</string>
+    <string name="git_review_diff_empty">No text diff (binary file or only a mode change).</string>
+    <string name="git_review_diff_folder">New folder: git lists it as one entry. Stage it to see its files one by one.</string>
+    <plurals name="git_review_diff_show_more">
+        <item quantity="one">Show %1$d more line (%2$d left)</item>
+        <item quantity="other">Show %1$d more lines (%2$d left)</item>
+    </plurals>
+    <string name="git_review_status_modified">Modified</string>
+    <string name="git_review_status_added">Added</string>
+    <string name="git_review_status_deleted">Deleted</string>
+    <string name="git_review_status_renamed">Renamed</string>
+    <string name="git_review_status_untracked">New, not tracked yet</string>
+    <string name="git_review_status_conflicted">Merge conflict</string>
+    <string name="git_review_state_staged">Staged</string>
+    <string name="git_review_state_partial">Partly staged</string>
+    <string name="git_review_state_unstaged">Not staged</string>
+    <string name="git_review_stage_file">Stage %1$s</string>
+    <string name="git_review_unstage_file">Unstage %1$s</string>
+    <string name="git_review_action_stage">Stage</string>
+    <string name="git_review_action_unstage">Unstage</string>
+    <string name="git_review_stage_title">Stage file?</string>
+    <string name="git_review_stage_message">The current changes to %1$s are added to the next commit (git add). Nothing is committed or lost, and you can unstage the file again.</string>
+    <string name="git_review_unstage_title">Unstage file?</string>
+    <string name="git_review_unstage_message">%1$s is taken out of the next commit (git reset). Its changes stay in the working tree.</string>
+    <string name="git_review_msg_staged">Staged %1$s</string>
+    <string name="git_review_msg_unstaged">Unstaged %1$s</string>
+    <string name="git_review_msg_stage_failed">Could not stage %1$s: %2$s</string>
+    <string name="git_review_msg_unstage_failed">Could not unstage %1$s: %2$s</string>
+    <string name="git_review_action_discard">Discard changes</string>
+    <string name="git_review_discard_title">Discard changes?</string>
+    <string name="git_review_discard_tracked">%1$s is restored to the last commit (HEAD). Its uncommitted changes, staged or not, are lost. This cannot be undone.</string>
+    <string name="git_review_discard_untracked">%1$s is a new file that was never committed. It is deleted from the disk. This cannot be undone.</string>
+    <string name="git_review_discard_folder">%1$s is a new folder that was never committed. The folder and everything in it are deleted from the disk. This cannot be undone.</string>
+    <string name="git_review_discard_unstage_first">A staged new or renamed file cannot be discarded directly. Unstage it first, then discard it.</string>
+    <string name="git_review_discard_confirm">Discard</string>
+    <string name="git_review_msg_discarded">Discarded the changes to %1$s</string>
+    <string name="git_review_msg_discard_failed">Could not discard %1$s: %2$s</string>
+    <string name="git_review_msg_discard_unconfirmed">Hermes reported success, but %1$s still has changes.</string>
+    <string name="git_review_action_commit">Commit</string>
+    <string name="git_review_commit_title">Commit changes?</string>
+    <plurals name="git_review_commit_staged">
+        <item quantity="one">Commits the %1$d staged file on %2$s. Unstaged changes are not included.</item>
+        <item quantity="other">Commits the %1$d staged files on %2$s. Unstaged changes are not included.</item>
+    </plurals>
+    <plurals name="git_review_commit_all">
+        <item quantity="one">Nothing is staged, so all changes (%1$d file, new files included) are staged and committed on %2$s.</item>
+        <item quantity="other">Nothing is staged, so all changes (%1$d files, new files included) are staged and committed on %2$s.</item>
+    </plurals>
+    <string name="git_review_commit_local_note">The commit stays in the repository on the Hermes server until you push it.</string>
+    <string name="git_review_commit_message_label">Commit message</string>
+    <string name="git_review_msg_committed">Committed on %1$s</string>
+    <string name="git_review_msg_commit_failed">Could not commit: %1$s</string>
+    <string name="git_review_action_push">Push</string>
+    <string name="git_review_push_title">Push branch?</string>
+    <string name="git_review_push_message">Pushes branch %1$s to its upstream remote. Without an upstream, Hermes pushes it to origin and sets that as its upstream. Everyone with access to the remote can see the pushed commits.</string>
+    <plurals name="git_review_push_ahead">
+        <item quantity="one">%1$d local commit is not on the upstream yet.</item>
+        <item quantity="other">%1$d local commits are not on the upstream yet.</item>
+    </plurals>
+    <string name="git_review_push_default_branch">%1$s is the default branch of the repository: the commits go straight to it.</string>
+    <string name="git_review_msg_pushed">Pushed %1$s</string>
+    <string name="git_review_msg_push_failed">Could not push: %1$s</string>
     <string name="reasoning_collapse">Collapse reasoning</string>
     <string name="reasoning_expand">Expand reasoning</string>
     <string name="subagent_task_fallback">Subagent Task</string>

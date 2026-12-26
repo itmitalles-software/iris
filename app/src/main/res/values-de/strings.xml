@@ -2239,6 +2239,97 @@
         <item quantity="one">%1$d Zeile</item>
         <item quantity="other">%1$d Zeilen</item>
     </plurals>
+    <!-- Session git review ("Changes", issue #35) -->
+    <string name="git_review_menu_item">Änderungen</string>
+    <string name="git_review_title">Änderungen</string>
+    <string name="git_review_cwd_label">Arbeitsverzeichnis</string>
+    <string name="git_review_repo_label">Repository-Wurzel</string>
+    <string name="git_review_branch_detached">losgelöster HEAD</string>
+    <string name="git_review_default_branch_badge">Standard-Branch</string>
+    <plurals name="git_review_changed_count">
+        <item quantity="one">%1$d geänderte Datei</item>
+        <item quantity="other">%1$d geänderte Dateien</item>
+    </plurals>
+    <plurals name="git_review_ahead">
+        <item quantity="one">%1$d Commit nicht gepusht</item>
+        <item quantity="other">%1$d Commits nicht gepusht</item>
+    </plurals>
+    <plurals name="git_review_behind">
+        <item quantity="one">%1$d Commit zurück</item>
+        <item quantity="other">%1$d Commits zurück</item>
+    </plurals>
+    <string name="git_review_clean_title">Keine offenen Änderungen</string>
+    <string name="git_review_clean_desc">Das Arbeitsverzeichnis entspricht dem letzten Commit.</string>
+    <string name="git_review_unsupported_title">Auf diesem Server nicht verfügbar</string>
+    <string name="git_review_unsupported_desc">Dieser Hermes-Server bietet keine Git-Review-Routen. Aktualisiere Hermes, um Änderungen hier zu prüfen.</string>
+    <string name="git_review_no_cwd_title">Kein Arbeitsverzeichnis</string>
+    <string name="git_review_no_cwd_desc">Hermes hat für diese Sitzung kein Arbeitsverzeichnis gespeichert.</string>
+    <string name="git_review_not_repo_title">Kein Git-Repository</string>
+    <string name="git_review_not_repo_desc">%1$s liegt in keinem Git-Repository.</string>
+    <string name="git_review_load_failed">Änderungen konnten nicht geladen werden: %1$s</string>
+    <string name="git_review_diff_loading">Diff wird geladen…</string>
+    <string name="git_review_diff_failed">Diff konnte nicht geladen werden: %1$s</string>
+    <string name="git_review_diff_empty">Kein Text-Diff (Binärdatei oder nur geänderte Dateirechte).</string>
+    <string name="git_review_diff_folder">Neuer Ordner: Git führt ihn als einen Eintrag. Merke ihn vor, um seine Dateien einzeln zu sehen.</string>
+    <plurals name="git_review_diff_show_more">
+        <item quantity="one">%1$d weitere Zeile anzeigen (%2$d übrig)</item>
+        <item quantity="other">%1$d weitere Zeilen anzeigen (%2$d übrig)</item>
+    </plurals>
+    <string name="git_review_status_modified">Geändert</string>
+    <string name="git_review_status_added">Hinzugefügt</string>
+    <string name="git_review_status_deleted">Gelöscht</string>
+    <string name="git_review_status_renamed">Umbenannt</string>
+    <string name="git_review_status_untracked">Neu, noch nicht versioniert</string>
+    <string name="git_review_status_conflicted">Merge-Konflikt</string>
+    <string name="git_review_state_staged">Vorgemerkt</string>
+    <string name="git_review_state_partial">Teilweise vorgemerkt</string>
+    <string name="git_review_state_unstaged">Nicht vorgemerkt</string>
+    <string name="git_review_stage_file">%1$s für den Commit vormerken</string>
+    <string name="git_review_unstage_file">Vormerkung für %1$s aufheben</string>
+    <string name="git_review_action_stage">Vormerken</string>
+    <string name="git_review_action_unstage">Vormerkung aufheben</string>
+    <string name="git_review_stage_title">Datei vormerken?</string>
+    <string name="git_review_stage_message">Die aktuellen Änderungen an %1$s kommen in den nächsten Commit (git add). Nichts wird committet oder geht verloren, und du kannst die Vormerkung wieder aufheben.</string>
+    <string name="git_review_unstage_title">Vormerkung aufheben?</string>
+    <string name="git_review_unstage_message">%1$s wird aus dem nächsten Commit genommen (git reset). Die Änderungen bleiben im Arbeitsverzeichnis.</string>
+    <string name="git_review_msg_staged">%1$s vorgemerkt</string>
+    <string name="git_review_msg_unstaged">Vormerkung für %1$s aufgehoben</string>
+    <string name="git_review_msg_stage_failed">%1$s konnte nicht vorgemerkt werden: %2$s</string>
+    <string name="git_review_msg_unstage_failed">Vormerkung für %1$s konnte nicht aufgehoben werden: %2$s</string>
+    <string name="git_review_action_discard">Änderungen verwerfen</string>
+    <string name="git_review_discard_title">Änderungen verwerfen?</string>
+    <string name="git_review_discard_tracked">%1$s wird auf den letzten Commit (HEAD) zurückgesetzt. Die nicht committeten Änderungen, vorgemerkt oder nicht, gehen verloren. Das lässt sich nicht rückgängig machen.</string>
+    <string name="git_review_discard_untracked">%1$s ist eine neue Datei, die nie committet wurde. Sie wird von der Festplatte gelöscht. Das lässt sich nicht rückgängig machen.</string>
+    <string name="git_review_discard_folder">%1$s ist ein neuer Ordner, der nie committet wurde. Der Ordner und sein gesamter Inhalt werden von der Festplatte gelöscht. Das lässt sich nicht rückgängig machen.</string>
+    <string name="git_review_discard_unstage_first">Eine vorgemerkte neue oder umbenannte Datei lässt sich nicht direkt verwerfen. Hebe zuerst die Vormerkung auf und verwirf sie dann.</string>
+    <string name="git_review_discard_confirm">Verwerfen</string>
+    <string name="git_review_msg_discarded">Änderungen an %1$s verworfen</string>
+    <string name="git_review_msg_discard_failed">%1$s konnte nicht verworfen werden: %2$s</string>
+    <string name="git_review_msg_discard_unconfirmed">Hermes meldet Erfolg, aber %1$s hat noch Änderungen.</string>
+    <string name="git_review_action_commit">Committen</string>
+    <string name="git_review_commit_title">Änderungen committen?</string>
+    <plurals name="git_review_commit_staged">
+        <item quantity="one">Committet die %1$d vorgemerkte Datei auf %2$s. Nicht vorgemerkte Änderungen bleiben außen vor.</item>
+        <item quantity="other">Committet die %1$d vorgemerkten Dateien auf %2$s. Nicht vorgemerkte Änderungen bleiben außen vor.</item>
+    </plurals>
+    <plurals name="git_review_commit_all">
+        <item quantity="one">Nichts ist vorgemerkt, daher werden alle Änderungen (%1$d Datei, neue Dateien eingeschlossen) vorgemerkt und auf %2$s committet.</item>
+        <item quantity="other">Nichts ist vorgemerkt, daher werden alle Änderungen (%1$d Dateien, neue Dateien eingeschlossen) vorgemerkt und auf %2$s committet.</item>
+    </plurals>
+    <string name="git_review_commit_local_note">Der Commit bleibt im Repository auf dem Hermes-Server, bis du ihn pushst.</string>
+    <string name="git_review_commit_message_label">Commit-Nachricht</string>
+    <string name="git_review_msg_committed">Auf %1$s committet</string>
+    <string name="git_review_msg_commit_failed">Commit fehlgeschlagen: %1$s</string>
+    <string name="git_review_action_push">Pushen</string>
+    <string name="git_review_push_title">Branch pushen?</string>
+    <string name="git_review_push_message">Pusht den Branch %1$s zu seinem Upstream-Remote. Ohne Upstream pusht Hermes nach origin und setzt das als Upstream. Alle mit Zugriff auf das Remote sehen die gepushten Commits.</string>
+    <plurals name="git_review_push_ahead">
+        <item quantity="one">%1$d lokaler Commit ist noch nicht im Upstream.</item>
+        <item quantity="other">%1$d lokale Commits sind noch nicht im Upstream.</item>
+    </plurals>
+    <string name="git_review_push_default_branch">%1$s ist der Standard-Branch des Repositorys: Die Commits landen direkt dort.</string>
+    <string name="git_review_msg_pushed">%1$s gepusht</string>
+    <string name="git_review_msg_push_failed">Push fehlgeschlagen: %1$s</string>
     <string name="reasoning_collapse">Reasoning einklappen</string>
     <string name="reasoning_expand">Reasoning ausklappen</string>
     <string name="subagent_task_fallback">Subagent-Aufgabe</string>
