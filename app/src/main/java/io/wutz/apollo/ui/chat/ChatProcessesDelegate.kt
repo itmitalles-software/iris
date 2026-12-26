@@ -2,10 +2,11 @@ package io.wutz.apollo.ui.chat
 
 import android.util.Log
 import io.wutz.apollo.data.model.ProcessInfo
-import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.contract.ProcessKillParams
+import io.wutz.apollo.data.ws.contract.QuietHermesRpcCaller
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SessionIdParams
+import io.wutz.apollo.data.ws.contract.TypedRpcCaller
 import io.wutz.apollo.data.ws.toAny
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -32,8 +33,14 @@ class ChatProcessesDelegate(
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher,
     private val runtimeSessionId: () -> String?,
-    private val listProcesses: suspend (String) -> List<ProcessInfo> = ::listViaGateway,
-    private val killProcess: suspend (String, String) -> Unit = ::killViaGateway,
+    private val rpc: TypedRpcCaller = QuietHermesRpcCaller,
+    private val listProcesses: suspend (String) -> List<ProcessInfo> = { sessionId ->
+        val result = rpc.call(RpcMethods.PROCESS_LIST, SessionIdParams(sessionId))
+        parseProcessList(result.toAny())
+    },
+    private val killProcess: suspend (String, String) -> Unit = { sessionId, processId ->
+        rpc.call(RpcMethods.PROCESS_KILL, ProcessKillParams(sessionId, processId))
+    },
 ) {
     private var refreshJob: Job? = null
 
@@ -115,27 +122,6 @@ class ChatProcessesDelegate(
 
         internal fun pollIntervalMs(state: ChatUiState): Long =
             if (state.isMainTurnBusy || state.backgroundProcesses.isNotEmpty()) ACTIVE_POLL_MS else IDLE_POLL_MS
-
-        private suspend fun listViaGateway(sessionId: String): List<ProcessInfo> {
-            val result =
-                HermesWsClient.call(
-                    RpcMethods.PROCESS_LIST,
-                    SessionIdParams(sessionId),
-                    suppressErrorEvent = true,
-                )
-            return parseProcessList(result.toAny())
-        }
-
-        private suspend fun killViaGateway(
-            sessionId: String,
-            processId: String,
-        ) {
-            HermesWsClient.call(
-                RpcMethods.PROCESS_KILL,
-                ProcessKillParams(sessionId, processId),
-                suppressErrorEvent = true,
-            )
-        }
 
         /** Parse the `process.list` result (`{ "processes": [ {…} ] }`) into [ProcessInfo]s. */
         internal fun parseProcessList(result: Any?): List<ProcessInfo> {

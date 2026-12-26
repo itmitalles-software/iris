@@ -9,10 +9,8 @@ import io.wutz.apollo.util.SharedJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.util.Locale
 import kotlin.math.ceil
 
@@ -49,7 +47,7 @@ object McpJsonParser {
         // 2. Check if the root object itself is a single server definition (has "command" or "url" directly)
         if (isServerObject(rootElement)) {
             val name =
-                rootElement["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                (rootElement["name"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
                     ?: inferName(rootElement)
             val req = parseSingleServer(name, rootElement)
             return if (req != null) listOf(req) else emptyList()
@@ -88,25 +86,20 @@ object McpJsonParser {
         if (cleanName.isEmpty()) return null
 
         val url =
-            obj["url"]
-                ?.jsonPrimitive
+            (obj["url"] as? JsonPrimitive)
                 ?.contentOrNull
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
-        val command =
-            obj["command"]
-                ?.jsonPrimitive
-                ?.contentOrNull
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
+        val commandLine = commandLine(obj)
+        val command = commandLine.firstOrNull()
 
         if (url == null && command == null) return null
 
-        val args: List<String>? =
+        val listedArgs: List<String>? =
             when (val argsElement = obj["args"]) {
                 is JsonArray -> {
                     argsElement.mapNotNull {
-                        (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+                        (it as? JsonPrimitive)?.contentOrNull
                     }
                 }
 
@@ -115,12 +108,15 @@ object McpJsonParser {
                 }
             }
 
+        // Some clients put the arguments into the command list instead of (or in addition to) "args".
+        val args = if (commandLine.size > 1) commandLine.drop(1) + listedArgs.orEmpty() else listedArgs
+
         val env: Map<String, String>? =
             when (val envElement = obj["env"]) {
                 is JsonObject -> {
                     envElement.entries
                         .mapNotNull { (k, v) ->
-                            (v as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.let { k to it }
+                            (v as? JsonPrimitive)?.contentOrNull?.let { k to it }
                         }.toMap()
                         .takeIf { it.isNotEmpty() }
                 }
@@ -131,14 +127,14 @@ object McpJsonParser {
             }
 
         // Auth detection from "auth" or "headers"
-        var auth = (obj["auth"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.lowercase()
-        var bearerToken = (obj["bearerToken"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+        var auth = (obj["auth"] as? JsonPrimitive)?.contentOrNull?.lowercase()
+        var bearerToken = (obj["bearerToken"] as? JsonPrimitive)?.contentOrNull
 
         val headers = obj["headers"]
         if (headers is JsonObject) {
             val authHeader =
-                (headers["Authorization"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
-                    ?: (headers["authorization"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+                (headers["Authorization"] as? JsonPrimitive)?.contentOrNull
+                    ?: (headers["authorization"] as? JsonPrimitive)?.contentOrNull
             if (authHeader != null) {
                 auth = "header"
                 if (authHeader.startsWith("Bearer ", ignoreCase = true)) {
@@ -167,19 +163,35 @@ object McpJsonParser {
         )
     }
 
+    /** `command` as executable plus leading arguments; empty when it is missing or neither a string nor a string list. */
+    private fun commandLine(obj: JsonObject): List<String> {
+        val parts =
+            when (val element = obj["command"]) {
+                is JsonPrimitive -> listOf(element.contentOrNull)
+                is JsonArray -> element.map { (it as? JsonPrimitive)?.contentOrNull }
+                else -> emptyList()
+            }
+        val executable = parts.firstOrNull()?.trim()
+        if (executable.isNullOrEmpty() || parts.any { it == null }) return emptyList()
+        return listOf(executable) + parts.drop(1).filterNotNull()
+    }
+
     private fun inferName(obj: JsonObject): String {
-        val command = (obj["command"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim()
+        val commandLine = commandLine(obj)
+        val command = commandLine.firstOrNull()
         val args = obj["args"]
         if (!command.isNullOrEmpty()) {
-            if (args is JsonArray && args.isNotEmpty()) {
-                val firstArg = (args[0] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+            if (commandLine.size > 1 || (args is JsonArray && args.isNotEmpty())) {
+                val firstArg =
+                    commandLine.getOrNull(1)
+                        ?: ((args as? JsonArray)?.firstOrNull() as? JsonPrimitive)?.contentOrNull
                 if (firstArg != null && !firstArg.startsWith("-")) {
                     return sanitizeName(firstArg.split("/").last())
                 }
             }
             return sanitizeName(command.split("/").last())
         }
-        val url = (obj["url"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim()
+        val url = (obj["url"] as? JsonPrimitive)?.contentOrNull?.trim()
         if (!url.isNullOrEmpty()) {
             return try {
                 val host = java.net.URI(url).host ?: "server"

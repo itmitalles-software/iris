@@ -4,7 +4,12 @@ import android.content.Context
 import io.mockk.mockk
 import io.mockk.verify
 import io.wutz.apollo.data.ws.ConnectionStatus
+import io.wutz.apollo.data.ws.DroppedPendingTurn
 import io.wutz.apollo.data.ws.WsEvent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -265,7 +270,7 @@ class MessageCompleteRouteTest {
                         appInForeground = false,
                         isDeparting = false,
                         keepConnectedOptIn = false,
-                        pendingReply = true,
+                        pendingReply = false,
                         isEligibleForConnection = true,
                         status = ConnectionStatus.CONNECTED,
                         isAutoReconnect = true,
@@ -277,4 +282,170 @@ class MessageCompleteRouteTest {
         controller.onReplyCompleted(7L)
         assertEquals(7L, completedGeneration)
     }
+}
+
+class AnnouncedEventTest {
+    @Test
+    fun `completion saved from a truncated replay is announced like a live one`() {
+        val completion = WsEvent.MessageComplete(text = "done", sessionId = "rt1", storedSessionId = "stored-1")
+        assertEquals(completion, announcedEvent(WsEvent.TranscriptResyncRequired("rt1", completion)))
+        assertEquals(completion, announcedEvent(completion))
+
+        val withoutCompletion = WsEvent.TranscriptResyncRequired("rt1")
+        assertEquals(withoutCompletion, announcedEvent(withoutCompletion))
+    }
+}
+
+class AnnounceRequestTest {
+    private val steps = mutableListOf<String>()
+
+    private suspend fun announce(
+        runtimeSessionId: String?,
+        known: String? = null,
+        lookUp: suspend (String) -> String? = { error("must not ask the gateway") },
+    ) = announceRequest(
+        runtimeSessionId = runtimeSessionId,
+        knownSessionId = { known },
+        lookUpSessionId = lookUp,
+        post = { sessionId, chatUnknown -> steps += "post $sessionId unknown=$chatUnknown" },
+        complete = { sessionId -> steps += "complete $sessionId" },
+    )
+
+    @Test
+    fun `a known chat is opened by the tap right away`() =
+        runTest {
+            announce("rt1", known = "stored-1")
+            assertEquals(listOf("post stored-1 unknown=false"), steps)
+        }
+
+    @Test
+    fun `an unknown chat is posted before the lookup answers and completed after it`() =
+        runTest {
+            val answer = CompletableDeferred<String?>()
+            val job =
+                launch {
+                    announce("rt1") { id ->
+                        steps += "look up $id"
+                        answer.await()
+                    }
+                }
+            runCurrent()
+            assertEquals(listOf("post null unknown=true", "look up rt1"), steps)
+
+            answer.complete("stored-1")
+            job.join()
+            assertEquals("complete stored-1", steps.last())
+        }
+
+    @Test
+    fun `a failed lookup keeps the posted notification`() =
+        runTest {
+            announce("rt1") { null }
+            announce(null)
+            assertEquals(listOf("post null unknown=true", "post null unknown=true"), steps)
+        }
+}
+
+class RecoverDroppedTurnNotificationsTest {
+    private data class PostedReply(
+        val sessionId: String,
+        val preview: String,
+        val completionId: String,
+        val serverMessageId: Int,
+    )
+
+    @Test
+    fun `posts recovered reply with deterministic id and single-line preview when backgrounded`() =
+        runTest {
+            val posted = mutableListOf<PostedReply>()
+            val longText = "Line 1\nLine 2 " + "x".repeat(120)
+
+            recoverDroppedTurnNotifications(
+                dropped = listOf(DroppedPendingTurn("rt1", "stored-1")),
+                isAppInForeground = { false },
+                recover = { RecoveredTurnReply(serverMessageId = 42, text = longText) },
+                isAlreadyPosted = { _, _ -> false },
+                newMessageText = "New message",
+                postReply = { sid, preview, cid, mid -> posted += PostedReply(sid, preview, cid, mid) },
+            )
+
+            assertEquals(1, posted.size)
+            val reply = posted.single()
+            assertEquals("stored-1", reply.sessionId)
+            assertEquals("rest-recovery:stored-1:42", reply.completionId)
+            assertEquals(42, reply.serverMessageId)
+            assertFalse(reply.preview.contains("\n"))
+            assertEquals(100, reply.preview.length)
+        }
+
+    @Test
+    fun `skips posting when app returns to foreground before or during recovery`() =
+        runTest {
+            var foreground = true
+            var recoverCalls = 0
+            val posted = mutableListOf<PostedReply>()
+
+            recoverDroppedTurnNotifications(
+                dropped = listOf(DroppedPendingTurn("rt1", "stored-1")),
+                isAppInForeground = { foreground },
+                recover = {
+                    recoverCalls++
+                    RecoveredTurnReply(serverMessageId = 42, text = "Done")
+                },
+                isAlreadyPosted = { _, _ -> false },
+                newMessageText = "New message",
+                postReply = { sid, preview, cid, mid -> posted += PostedReply(sid, preview, cid, mid) },
+            )
+            assertEquals(0, recoverCalls)
+            assertTrue(posted.isEmpty())
+
+            foreground = false
+            recoverDroppedTurnNotifications(
+                dropped = listOf(DroppedPendingTurn("rt1", "stored-1")),
+                isAppInForeground = { foreground },
+                recover = {
+                    foreground = true
+                    RecoveredTurnReply(serverMessageId = 42, text = "Done")
+                },
+                isAlreadyPosted = { _, _ -> false },
+                newMessageText = "New message",
+                postReply = { sid, preview, cid, mid -> posted += PostedReply(sid, preview, cid, mid) },
+            )
+            assertTrue(posted.isEmpty())
+        }
+
+    @Test
+    fun `fails closed when recovery returns null throws or session id is missing`() =
+        runTest {
+            val posted = mutableListOf<PostedReply>()
+            recoverDroppedTurnNotifications(
+                dropped =
+                    listOf(
+                        DroppedPendingTurn("rt0", null),
+                        DroppedPendingTurn("rt1", "stored-1"),
+                        DroppedPendingTurn("rt2", "stored-2"),
+                    ),
+                isAppInForeground = { false },
+                recover = { sid -> if (sid == "stored-2") error("boom") else null },
+                isAlreadyPosted = { _, _ -> false },
+                newMessageText = "New message",
+                postReply = { sid, preview, cid, mid -> posted += PostedReply(sid, preview, cid, mid) },
+            )
+            assertTrue(posted.isEmpty())
+        }
+
+    @Test
+    fun `skips duplicate notification when serverMessageId is already posted`() =
+        runTest {
+            val posted = mutableListOf<PostedReply>()
+            recoverDroppedTurnNotifications(
+                dropped = listOf(DroppedPendingTurn("rt1", "stored-1")),
+                isAppInForeground = { false },
+                recover = { RecoveredTurnReply(serverMessageId = 42, text = "Done") },
+                isAlreadyPosted = { sid, mid -> sid == "stored-1" && mid == 42 },
+                newMessageText = "New message",
+                postReply = { sid, preview, cid, mid -> posted += PostedReply(sid, preview, cid, mid) },
+            )
+            assertTrue(posted.isEmpty())
+        }
 }

@@ -1,6 +1,6 @@
 package io.wutz.apollo.data.voice
 
-import io.wutz.apollo.data.remote.ServerEndpoint
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.util.SharedJson
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject

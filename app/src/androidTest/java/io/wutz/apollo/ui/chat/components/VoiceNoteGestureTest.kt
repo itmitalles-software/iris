@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -29,6 +31,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import io.wutz.apollo.data.ws.CommandCatalog
@@ -74,6 +78,7 @@ class VoiceNoteGestureTest {
     private fun setComposer(
         initiallyLocked: Boolean = false,
         draft: String = "",
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
         // The lock-hint tooltip hides after the first successful lock and
         // persists that; start every run from a clean slate so the rendered
@@ -88,37 +93,39 @@ class VoiceNoteGestureTest {
             var recording by remember { mutableStateOf(initiallyLocked) }
             // Bottom-anchor the bar like the real chat screen, so floating
             // overlays above the card render inside the captured frame.
-            Column(modifier = Modifier.fillMaxSize()) {
-                Spacer(modifier = Modifier.weight(1f))
-                ChatInputBar(
-                    inputState = rememberTextFieldState(initialText = draft),
-                    onSend = { sendCount++ },
-                    onMicTap = { micTaps++ },
-                    isListening = false,
-                    isAgentTyping = false,
-                    isConnected = true,
-                    commandCatalog = CommandCatalog(),
-                    isSessionReady = true,
-                    onMicHoldStart = {
-                        holdStarts++
-                        recording = true
-                    },
-                    onMicHoldEnd = {
-                        holdEnds++
-                        recording = false
-                    },
-                    onMicHoldCancel = {
-                        holdCancels++
-                        locked = false
-                        recording = false
-                    },
-                    onMicLock = {
-                        locks++
-                        locked = true
-                    },
-                    isVoiceNoteLocked = locked,
-                    isRecordingVoice = recording,
-                )
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    ChatInputBar(
+                        inputState = rememberTextFieldState(initialText = draft),
+                        onSend = { sendCount++ },
+                        onMicTap = { micTaps++ },
+                        isListening = false,
+                        isAgentTyping = false,
+                        isConnected = true,
+                        commandCatalog = CommandCatalog(),
+                        isSessionReady = true,
+                        onMicHoldStart = {
+                            holdStarts++
+                            recording = true
+                        },
+                        onMicHoldEnd = {
+                            holdEnds++
+                            recording = false
+                        },
+                        onMicHoldCancel = {
+                            holdCancels++
+                            locked = false
+                            recording = false
+                        },
+                        onMicLock = {
+                            locks++
+                            locked = true
+                        },
+                        isVoiceNoteLocked = locked,
+                        isRecordingVoice = recording,
+                    )
+                }
             }
         }
     }
@@ -182,6 +189,22 @@ class VoiceNoteGestureTest {
             assertEquals("sliding left must cancel the recording", 1, holdCancels)
             assertEquals("a cancelled hold must not submit", 0, holdEnds)
             assertEquals("a cancelled hold must not start dictation", 0, micTaps)
+        }
+    }
+
+    @Test
+    fun holdSlideAwayInRtl_cancelsTowardTheRight() {
+        setComposer(layoutDirection = LayoutDirection.Rtl)
+
+        composeTestRule.onNodeWithTag("mic_button").performTouchInput { down(center) }
+        composeTestRule.mainClock.advanceTimeBy(600)
+        composeTestRule.onNodeWithTag("mic_button").performTouchInput { moveBy(Offset(140.dp.toPx(), 0f)) }
+        composeTestRule.onNodeWithTag("mic_button").performTouchInput { up() }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.runOnIdle {
+            assertEquals("sliding right must cancel the recording in RTL", 1, holdCancels)
+            assertEquals("a cancelled hold must not submit", 0, holdEnds)
         }
     }
 

@@ -43,6 +43,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class HermesWsClientBillingVaultTest {
+    private lateinit var ws: TestWsConnection
+    private val client: HermesWsConnection get() = ws.client
+
     private lateinit var mockWebServer: MockWebServer
 
     @Before
@@ -72,23 +75,23 @@ class HermesWsClientBillingVaultTest {
         coEvery { DashboardSessionTokenRefresher.refreshAsync() } returns null
         every { DashboardSessionTokenRefresher.refresh() } returns null
 
-        HermesWsClient.disconnect(clearPendingMessages = true)
-        HermesWsClient.releaseExternalActivityConnectionLease()
-        HermesWsClient.releaseBackgroundConnectionLease()
-        HermesWsClient.setAppForeground(true)
+        ws = TestWsConnection()
+        client.disconnect(clearPendingMessages = true)
+        client.releaseExternalActivityConnectionLease()
+        client.releaseBackgroundConnectionLease()
+        client.setAppForeground(true)
         AuthManager.resetAuthStateForTest()
     }
 
     @After
     fun tearDown() {
         AuthManager.resetAuthStateForTest()
-        HermesWsClient.releaseExternalActivityConnectionLease()
-        HermesWsClient.releaseBackgroundConnectionLease()
-        HermesWsClient.disconnect(clearPendingMessages = true)
-        awaitWsHandshakeForTest()
+        client.releaseExternalActivityConnectionLease()
+        client.releaseBackgroundConnectionLease()
+        ws.close()
         runBlocking {
             withTimeoutOrNull(5000) {
-                HermesWsClient.connectionStatus.first { it == ConnectionStatus.DISCONNECTED }
+                client.connectionStatus.first { it == ConnectionStatus.DISCONNECTED }
             }
         }
         runCatching { mockWebServer.shutdown() }
@@ -96,9 +99,9 @@ class HermesWsClientBillingVaultTest {
     }
 
     private fun connectClient() {
-        HermesWsClient.connect()
+        client.connect()
         runBlocking {
-            withTimeout(5000) { HermesWsClient.connectionStatus.first { it == ConnectionStatus.CONNECTED } }
+            withTimeout(5000) { client.connectionStatus.first { it == ConnectionStatus.CONNECTED } }
         }
     }
 
@@ -147,7 +150,7 @@ class HermesWsClientBillingVaultTest {
 
         val result: JsonElement =
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     RpcMethods.SUBSCRIPTION_CHANGE,
                     SubscriptionChangeParams(
                         subscriptionTypeId = null,
@@ -217,7 +220,7 @@ class HermesWsClientBillingVaultTest {
 
         val result: JsonElement =
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     RpcMethods.VAULT_UNLOCK,
                     VaultUnlockParams(
                         name = "op-work",
@@ -285,7 +288,7 @@ class HermesWsClientBillingVaultTest {
 
         val result: JsonElement =
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     RpcMethods.VAULT_LOCK,
                     VaultLockParams(name = "op-work"),
                 )
@@ -348,7 +351,7 @@ class HermesWsClientBillingVaultTest {
 
         val result: JsonElement =
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     RpcMethods.VAULT_LOCK,
                     VaultLockParams(name = null),
                 )
@@ -412,7 +415,7 @@ class HermesWsClientBillingVaultTest {
 
         val result: JsonElement =
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     RpcMethods.SUBSCRIPTION_STATE,
                     EmptyParams,
                 )

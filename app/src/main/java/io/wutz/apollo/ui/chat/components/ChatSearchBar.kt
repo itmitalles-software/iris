@@ -4,13 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -23,12 +23,18 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
+import io.wutz.apollo.ui.common.TextButton
 
 @Composable
 fun CompactSearchInput(
@@ -49,11 +55,11 @@ fun CompactSearchInput(
                 .heightIn(min = 40.dp)
                 .background(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.large,
                 ).border(
                     width = 1.dp,
                     color = outlineColor,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.large,
                 ).padding(horizontal = 12.dp),
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = textColor),
@@ -106,73 +112,97 @@ fun SearchBarRow(
     onNavigateUp: () -> Unit,
     onNavigateDown: () -> Unit,
     onClose: () -> Unit,
+    hasOlderMessages: Boolean = false,
+    isSearchingOlder: Boolean = false,
+    onSearchOlder: () -> Unit = {},
 ) {
-    val isError = searchQuery.isNotEmpty() && searchMatchCount == 0
+    // Unloaded history may still hold a match, so "0/0" is only an error once everything is loaded.
+    val isError = searchQuery.isNotEmpty() && searchMatchCount == 0 && !hasOlderMessages
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        // Opening the search means typing; after a rotation the finished query stays as it is.
+        if (searchQuery.isEmpty()) focusRequester.requestFocus()
+    }
 
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CompactSearchInput(
-            value = searchQuery,
-            onValueChange = onQueryChange,
-            modifier = Modifier.weight(1f),
-            isError = isError,
-        )
-        if (searchQuery.isNotEmpty()) {
-            val countText =
-                if (searchMatchCount > 0) {
-                    // `500+` when the exact total exceeded the stored cap.
-                    val total = if (searchMatchCapped) "$searchMatchCount+" else "$searchMatchCount"
-                    "${currentMatchIndex + 1}/$total"
-                } else {
-                    "0/0"
-                }
-            Text(
-                text = countText,
-                style =
-                    MaterialTheme.typography.bodySmall.copy(
-                        color =
-                            if (isError) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+    Column {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CompactSearchInput(
+                value = searchQuery,
+                onValueChange = onQueryChange,
+                modifier = Modifier.weight(1f).focusRequester(focusRequester),
+                isError = isError,
+            )
+            if (searchQuery.isNotEmpty()) {
+                val countText =
+                    if (searchMatchCount > 0) {
+                        // `500+` when the exact total exceeded the stored cap.
+                        val total = if (searchMatchCapped) "$searchMatchCount+" else "$searchMatchCount"
+                        "${currentMatchIndex + 1}/$total"
+                    } else {
+                        "0/0"
+                    }
+                Text(
+                    text = countText,
+                    style =
+                        MaterialTheme.typography.bodySmall.copy(
+                            color =
+                                if (isError) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                        ),
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+            IconButton(
+                onClick = onNavigateUp,
+                enabled = searchMatchCount > 0,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    Icons.Filled.KeyboardArrowUp,
+                    contentDescription = stringResource(R.string.chat_prev_match_desc),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(
+                onClick = onNavigateDown,
+                enabled = searchMatchCount > 0,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.chat_next_match_desc),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.chat_close_search_desc),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        if (searchQuery.isNotBlank() && hasOlderMessages) {
+            TextButton(
+                onClick = onSearchOlder,
+                enabled = !isSearchingOlder,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("chat_search_older"),
+            ) {
+                Text(
+                    stringResource(
+                        if (isSearchingOlder) R.string.chat_search_older_running else R.string.chat_search_older,
                     ),
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-        }
-        IconButton(
-            onClick = onNavigateUp,
-            enabled = searchMatchCount > 0,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(
-                Icons.Filled.KeyboardArrowUp,
-                contentDescription = stringResource(R.string.chat_prev_match_desc),
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        IconButton(
-            onClick = onNavigateDown,
-            enabled = searchMatchCount > 0,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(
-                Icons.Filled.KeyboardArrowDown,
-                contentDescription = stringResource(R.string.chat_next_match_desc),
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
-            Icon(
-                Icons.Filled.Close,
-                contentDescription = stringResource(R.string.chat_close_search_desc),
-                modifier = Modifier.size(20.dp),
-            )
+                )
+            }
         }
     }
 }

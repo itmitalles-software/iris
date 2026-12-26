@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +49,7 @@ fun KanbanModelOverrideEditor(
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    var showPickerDialog by remember { mutableStateOf(false) }
+    var showPickerDialog by rememberSaveable { mutableStateOf(false) }
     val resources = LocalResources.current
     val effortLabels =
         remember(resources, LocalConfiguration.current) {

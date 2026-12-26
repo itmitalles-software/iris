@@ -7,6 +7,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.BoardExportResult
 import io.wutz.apollo.data.model.BoardImportResult
@@ -14,6 +16,7 @@ import io.wutz.apollo.data.model.ImportBoardBody
 import io.wutz.apollo.data.model.KanbanBoard
 import io.wutz.apollo.data.model.ManagedFileActionResponse
 import io.wutz.apollo.data.model.ManagedFileDelete
+import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.GatewayFile
 import io.wutz.apollo.data.remote.GatewayFileResult
 import io.wutz.apollo.data.remote.HermesApiService
@@ -23,14 +26,11 @@ import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.repository.KanbanRepository
 import io.wutz.apollo.data.repository.KanbanRepositoryImpl
 import io.wutz.apollo.data.ws.KanbanEventsClient
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
@@ -38,6 +38,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
 import java.io.ByteArrayOutputStream
@@ -48,7 +49,9 @@ import java.nio.file.Files
 /** Kanban board export/import I/O, owned by [KanbanViewModel] instead of the screen (code-health H9). */
 @OptIn(ExperimentalCoroutinesApi::class)
 class KanbanBoardTransferTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
     private val mockRepository = mockk<KanbanRepository>(relaxed = true)
     private val contentResolver = mockk<ContentResolver>(relaxed = true)
     private val source = mockk<Uri>(relaxed = true)
@@ -69,7 +72,8 @@ class KanbanBoardTransferTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(testDispatcher)
+        mockkObject(ApiClient)
+        every { ApiClient.hermesApi } returns mockk(relaxed = true)
         // No display name or size from the picker: the defaults apply.
         every { contentResolver.query(any(), any(), any(), any(), any()) } returns null
     }
@@ -78,7 +82,8 @@ class KanbanBoardTransferTest {
     fun tearDown() {
         createdViewModels.forEach { it.viewModelScope.cancel() }
         createdViewModels.clear()
-        Dispatchers.resetMain()
+        testDispatcher.scheduler.advanceUntilIdle()
+        unmockkObject(ApiClient)
         tempDir.deleteRecursively()
     }
 

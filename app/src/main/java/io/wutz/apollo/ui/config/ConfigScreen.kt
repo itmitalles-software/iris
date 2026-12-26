@@ -1,6 +1,5 @@
 package io.wutz.apollo.ui.config
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -28,7 +26,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Badge
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,19 +38,18 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -71,13 +67,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.ConfigSchemaResponse
+import io.wutz.apollo.theme.flatCardBorder
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.ExposedDropdownField
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.NavIcon
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.SearchBar
 import io.wutz.apollo.ui.common.SkeletonListState
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
+import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.common.rememberSyncedTextFieldState
 import kotlinx.serialization.json.Json
@@ -141,6 +142,7 @@ fun ConfigScreen(
                     onSave = viewModel::saveConfig,
                     onYamlTextChange = viewModel::setYamlText,
                     onYamlSave = viewModel::saveYamlConfig,
+                    onYamlRetry = viewModel::loadYaml,
                     onResetCategory = viewModel::resetCategoryToDefaults,
                     modifier = Modifier,
                 )
@@ -161,6 +163,7 @@ private fun ConfigContent(
     onSave: () -> Unit,
     onYamlTextChange: (String) -> Unit,
     onYamlSave: () -> Unit,
+    onYamlRetry: () -> Unit,
     onResetCategory: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -267,11 +270,13 @@ private fun ConfigContent(
         // ── Scrollable content ──
         if (state.yamlMode) {
             YAMLEditor(
-                yamlText = state.yamlText ?: "",
+                yamlText = state.yamlText,
                 onYamlTextChange = onYamlTextChange,
                 isSaving = state.yamlIsSaving,
                 isLoading = state.yamlIsLoading,
+                errorMessage = state.yamlErrorMessage,
                 onSave = onYamlSave,
+                onRetry = onYamlRetry,
             )
         } else {
             FormEditor(
@@ -296,14 +301,24 @@ private fun ConfigContent(
 
 @Composable
 private fun YAMLEditor(
-    yamlText: String,
+    yamlText: String?,
     onYamlTextChange: (String) -> Unit,
     isSaving: Boolean,
     isLoading: Boolean,
+    errorMessage: UiText?,
     onSave: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     if (isLoading) {
         SkeletonListState()
+        return
+    }
+    if (yamlText == null) {
+        // Saving replaces the whole server config, so there is no editor (and no Save) without the loaded text.
+        ErrorState(
+            message = errorMessage?.asString() ?: stringResource(R.string.error_unknown),
+            onRetry = onRetry,
+        )
         return
     }
 
@@ -620,6 +635,7 @@ private fun ConfigFieldCard(
                         MaterialTheme.colorScheme.surfaceContainer
                     },
             ),
+        border = if (isModified) null else flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             // ── Header row: category chip (searching), label, actions ──
@@ -629,7 +645,7 @@ private fun ConfigFieldCard(
             ) {
                 if (showCategoryChip) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = MaterialTheme.colorScheme.surfaceVariant,
                     ) {
                         Text(
@@ -660,7 +676,7 @@ private fun ConfigFieldCard(
                     ) {
                         Surface(
                             modifier = Modifier.fillMaxSize(),
-                            shape = RoundedCornerShape(4.dp),
+                            shape = MaterialTheme.shapes.extraSmall,
                             color = MaterialTheme.colorScheme.primary,
                         ) {}
                     }
@@ -783,7 +799,7 @@ private fun ConfigFieldCard(
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text(description) },
                         singleLine = true,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = MaterialTheme.shapes.small,
                     )
                 }
             }
@@ -791,23 +807,21 @@ private fun ConfigFieldCard(
     }
 }
 
-/** Compact header action icon (reset / clear). */
+/** Header action (reset / clear): a small icon in a full-size touch target. */
 @Composable
 private fun CompactIconButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
 ) {
-    Icon(
-        imageVector = icon,
-        contentDescription = contentDescription,
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier =
-            Modifier
-                .padding(start = 4.dp)
-                .size(18.dp)
-                .clickable(onClick = onClick),
-    )
+    IconButton(onClick = onClick) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
 }
 
 /**
@@ -872,7 +886,7 @@ private fun SearchableSelectField(
             label = { Text(label) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             singleLine = true,
-            shape = RoundedCornerShape(8.dp),
+            shape = MaterialTheme.shapes.small,
         )
 
         ExposedDropdownMenu(
@@ -950,7 +964,7 @@ private fun NumberField(
         label = { Text(label) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         singleLine = true,
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
     )
 }
 
@@ -959,7 +973,7 @@ private fun NumberField(
  * invalid input shows an error but is never sent. Multi-line + monospace.
  */
 @Composable
-private fun JsonField(
+internal fun JsonField(
     key: String,
     value: JsonElement?,
     label: String,
@@ -968,6 +982,9 @@ private fun JsonField(
     val textFieldState = remember(key) { TextFieldState(value?.let(::jsonText) ?: "") }
     var hasFocus by remember { mutableStateOf(false) }
     var invalid by remember { mutableStateOf(false) }
+    // The collector below outlives this composition's parameters.
+    val currentValue by rememberUpdatedState(value)
+    val currentOnChange by rememberUpdatedState(onChange)
 
     LaunchedEffect(value, hasFocus) {
         if (!hasFocus) {
@@ -985,8 +1002,8 @@ private fun JsonField(
             .collect { newText ->
                 val parsed = runCatching { Json.parseToJsonElement(newText) }.getOrNull()
                 invalid = newText.isNotBlank() && parsed == null
-                if (parsed != null && newText.isNotBlank() && parsed != value) {
-                    onChange(parsed)
+                if (parsed != null && newText.isNotBlank() && parsed != currentValue) {
+                    currentOnChange(parsed)
                 }
             }
     }

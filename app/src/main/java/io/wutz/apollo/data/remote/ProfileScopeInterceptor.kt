@@ -55,6 +55,10 @@ object ProfileScopeInterceptor : Interceptor {
             "/api/model/auxiliary",
             "/api/model/moa",
             "/api/model/options",
+            // Custom endpoints live in the profile's config.yaml; list, save, activate and delete honor ?profile=
+            // (hermes_cli/web_routers/config_env.py). `validate` ignores it. Not scoped, a multi-profile host
+            // would write the endpoint into (and activate it for) the launch profile.
+            "/api/providers/custom-endpoints",
             "/api/plugins",
             "/api/sessions",
             "/api/skills",

@@ -1,11 +1,14 @@
 package io.wutz.apollo.data.remote
 
 import android.content.Context
-import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
+import io.wutz.apollo.data.local.EncryptedDataStoreSecretStore
+import io.wutz.apollo.data.local.SecretStore
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -21,7 +24,7 @@ import okhttp3.HttpUrl
  *
  * Splitting this into an interface lets unit tests inject an in-memory fake
  * ([io.wutz.apollo.data.remote.FakeEncryptedCookieStore]) instead of
- * spinning up [EncryptedSharedPreferences], which requires Android Keystore.
+ * spinning up Android Keystore.
  */
 interface CookieStore {
     /** Persist [cookies] for [serverId]. Replaces the previous set atomically. */
@@ -41,19 +44,20 @@ interface CookieStore {
 }
 
 /**
- * Encrypted, per-server cookie persistence backed by
- * [EncryptedSharedPreferences] (AES256-GCM). Cookies are serialized with
- * kotlinx.serialization and written on [Dispatchers.IO].
+ * Encrypted, per-server cookie persistence backed by [EncryptedDataStoreSecretStore]
+ * (Keystore AES-256-GCM + DataStore) with verified one-time migration from the legacy
+ * `hermes_secure_cookies` `EncryptedSharedPreferences` file.
  *
  * Legacy migration: the pre-#470 code stored a single raw
- * `hermes_session_at` value in `AuthManager`'s prefs under
+ * `hermes_session_at` value in `AuthManager`'s store under
  * [LEGACY_SESSION_COOKIE_KEY]. [load] transparently folds any such legacy
  * value into the requested [serverId] scope on first read so existing gated
  * sessions keep working without a re-login.
  */
 class EncryptedCookieStore(
     private val context: Context,
-    private val legacyPrefsDeferred: Deferred<SharedPreferences>? = null,
+    private val legacyStoreDeferred: Deferred<SecretStore>? = null,
+    private val storeProvider: (suspend () -> SecretStore)? = null,
     /** The server the legacy cookie belongs to (the active one when the scope first loads). */
     private val legacySessionUrl: () -> HttpUrl? = { null },
 ) : CookieStore {
@@ -63,20 +67,25 @@ class EncryptedCookieStore(
             encodeDefaults = true
         }
 
-    // security-crypto 1.1.0 deprecates the whole library with no drop-in replacement.
-    // Moving off it needs a Keystore + DataStore migration; until then it stays in use here.
-    @Suppress("DEPRECATION")
-    private val masterKeyAlias by lazy { MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC) }
+    private val storeMutex = Mutex()
+    private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    @Suppress("DEPRECATION")
-    private val prefs by lazy {
-        EncryptedSharedPreferences.create(
-            PREFS_FILE,
-            masterKeyAlias,
-            context.applicationContext,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
+    @Volatile
+    private var cachedStore: SecretStore? = null
+
+    private suspend fun store(): SecretStore {
+        cachedStore?.let { return it }
+        return storeMutex.withLock {
+            cachedStore?.let { return@withLock it }
+            val opened =
+                storeProvider?.invoke()
+                    ?: EncryptedDataStoreSecretStore.openWithLegacyMigration(
+                        context = context.applicationContext,
+                        storeName = PREFS_FILE,
+                        scope = storeScope,
+                    )
+            opened.also { cachedStore = it }
+        }
     }
 
     override suspend fun save(
@@ -84,16 +93,17 @@ class EncryptedCookieStore(
         cookies: List<Cookie>,
     ) = withContext(Dispatchers.IO) {
         val serialized = cookies.map { it.serialize() }
-        prefs.edit().putString(keyFor(serverId), json.encodeToString(serialized)).apply()
+        store().edit().putString(keyFor(serverId), json.encodeToString(serialized)).apply()
     }
 
     override suspend fun load(serverId: String): List<Cookie> =
         withContext(Dispatchers.IO) {
+            val activeStore = store()
             // Fold in legacy single-cookie storage once per server scope.
-            // This awaits the deferred prefs on the IO dispatcher — never
+            // This awaits the deferred store on the IO dispatcher — never
             // blocks the caller (e.g. main thread) during app startup.
             val migrated = legacySessionCookie()
-            val raw = prefs.getString(keyFor(serverId), null)
+            val raw = activeStore.getString(keyFor(serverId), null)
             val stored =
                 raw?.let {
                     runCatching { json.decodeFromString<List<CookieHolder>>(it).mapNotNull { h -> h.toCookie() } }
@@ -104,9 +114,14 @@ class EncryptedCookieStore(
             // Persist the migrated cookie into this scope first, and drop the legacy
             // value only then, so a crash in between cannot lose the session.
             val written =
-                prefs.edit().putString(keyFor(serverId), json.encodeToString(merged.map { it.serialize() })).commit()
+                activeStore
+                    .edit()
+                    .putString(
+                        keyFor(serverId),
+                        json.encodeToString(merged.map { it.serialize() }),
+                    ).commit()
             if (written) {
-                legacyPrefsDeferred
+                legacyStoreDeferred
                     ?.await()
                     ?.edit()
                     ?.remove(LEGACY_SESSION_COOKIE_KEY)
@@ -117,23 +132,23 @@ class EncryptedCookieStore(
 
     override suspend fun clear(serverId: String) =
         withContext(Dispatchers.IO) {
-            prefs.edit().remove(keyFor(serverId)).apply()
+            store().edit().remove(keyFor(serverId)).apply()
         }
 
     override suspend fun clearAll() =
         withContext(Dispatchers.IO) {
-            prefs.edit().clear().apply()
+            store().edit().clear().apply()
         }
 
     /**
      * The legacy `hermes_session_at` value wrapped as a host-only cookie for the
      * server it belongs to, or null when there is none or that server is not yet
      * known (the legacy value is then kept for a later load). Awaits the deferred
-     * legacy prefs on the IO dispatcher so [load] never blocks the caller thread.
+     * legacy store on the IO dispatcher so [load] never blocks the caller thread.
      */
     private suspend fun legacySessionCookie(): Cookie? {
-        val prefs = legacyPrefsDeferred?.await() ?: return null
-        val legacy = prefs.getString(LEGACY_SESSION_COOKIE_KEY, null)
+        val legacyStore = legacyStoreDeferred?.await() ?: return null
+        val legacy = legacyStore.getString(LEGACY_SESSION_COOKIE_KEY, null)
         if (legacy.isNullOrBlank()) return null
         val url = runCatching { legacySessionUrl() }.getOrNull() ?: return null
         return wrapSessionCookie(legacy, url)

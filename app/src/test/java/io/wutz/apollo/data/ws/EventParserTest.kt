@@ -962,11 +962,12 @@ class EventParserTest {
                 result = null,
                 error = null,
                 method = "event",
-                params = mapOf("type" to "error", "payload" to mapOf("message" to "boom")),
+                params = mapOf("type" to "error", "session_id" to "s1", "payload" to mapOf("message" to "boom")),
             )
         val event = EventParser.parse(response, "")
         assertTrue(event is WsEvent.GatewayError)
         assertEquals("boom", (event as WsEvent.GatewayError).message)
+        assertEquals("s1", event.sessionId)
     }
 
     @Test

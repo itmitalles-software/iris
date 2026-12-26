@@ -8,9 +8,10 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
+import io.wutz.apollo.data.local.AuthManager
+import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.model.BotAvatarMeta
 import io.wutz.apollo.data.model.BotRosterMeta
-import io.wutz.apollo.data.model.GroupChatRoomLease
 import io.wutz.apollo.data.model.GroupChatRoomMeta
 import io.wutz.apollo.data.model.GroupChatSyncFrom
 import io.wutz.apollo.data.model.GroupChatSyncLogEntry
@@ -21,30 +22,35 @@ import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.WsEvent
+import io.wutz.apollo.data.ws.toJsonElement
+import io.wutz.apollo.testutil.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GroupChatViewModelTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
     private lateinit var mockApi: HermesApiService
     private val eventsFlow = MutableSharedFlow<WsEvent>()
     private val json = Json { ignoreUnknownKeys = true }
@@ -83,7 +89,6 @@ class GroupChatViewModelTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(testDispatcher)
         mockkStatic(Log::class)
         every { Log.d(any(), any()) } returns 0
         every { Log.i(any(), any()) } returns 0
@@ -116,7 +121,6 @@ class GroupChatViewModelTest {
         unmockkObject(ApiClient)
         unmockkObject(HermesWsClient)
         unmockkStatic(Log::class)
-        Dispatchers.resetMain()
     }
 
     @Test
@@ -318,56 +322,6 @@ class GroupChatViewModelTest {
             assertEquals(3, messages.size)
             assertEquals("coder", messages[2].senderName)
             assertEquals("On it! Writing unit tests now.", messages[2].text)
-        }
-
-    @Test
-    fun testSendMessage_passiveListenerWhenLeaseHeldByOtherDevice() =
-        runTest(testDispatcher) {
-            val activeLeaseSnapshot =
-                GroupChatSyncSnapshot(
-                    version = 3,
-                    rooms =
-                        mapOf(
-                            "name:Dev Team" to
-                                GroupChatRoomMeta(
-                                    name = "Dev Team",
-                                    members = listOf(JsonPrimitive("scout"), JsonPrimitive("coder")),
-                                    lease =
-                                        GroupChatRoomLease(
-                                            driverId = "desktop_client_99",
-                                            expiresAt = System.currentTimeMillis() + 60_000L,
-                                        ),
-                                ),
-                        ),
-                )
-
-            val defaultProfileWithLease =
-                ProfileInfo(
-                    name = "default",
-                    is_default = true,
-                    ui_meta = mapOf("hermes-bots-groups" to json.encodeToJsonElement(activeLeaseSnapshot)),
-                )
-
-            coEvery { mockApi.getProfiles() } returns
-                Response.success(
-                    ProfilesResponse(
-                        profiles = listOf(defaultProfileWithLease, botA, botB),
-                    ),
-                )
-
-            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
-            advanceUntilIdle()
-
-            viewModel.sendMessage("@scout check this")
-            testScheduler.runCurrent()
-
-            // Because lease is held by desktop_client_99, mobile only posts the user message and yields
-            assertEquals(1, viewModel.uiState.value.messages.size)
-            assertTrue(
-                viewModel.uiState.value.messages
-                    .first()
-                    .isUser,
-            )
         }
 
     @Test
@@ -580,5 +534,187 @@ class GroupChatViewModelTest {
             val lastMsg = state.messages.last()
             assertTrue(lastMsg.isSystem)
             assertEquals("Discussion stopped", lastMsg.text)
+        }
+
+    /** A gateway that stores `hermes-bots-groups` with revisions, as the server does. */
+    private inner class FakeGroupStore(
+        lease: Map<String, Any?>? = null,
+    ) {
+        val otherRoom =
+            mapOf(
+                "name" to "Other",
+                "members" to listOf(mapOf("name" to "coder", "handle" to "co")),
+                "x" to 1,
+            )
+        private val members = listOf("scout", "coder").map { mapOf("name" to it, "connectionId" to "c-$it") }
+        private val room = mapOf("name" to "Dev Team", "revision" to 2, "members" to members, "log" to emptyList<Any>())
+        var revision = 3
+        var groups: JsonObject =
+            mapOf(
+                "version" to 3,
+                "rooms" to mapOf("id:r1" to room + listOfNotNull(lease?.let { "lease" to it }), "id:o" to otherRoom),
+            ).toJsonElement().jsonObject
+        val memberJson = members.toJsonElement()
+        val writes = mutableListOf<JsonObject>()
+        val prompts = mutableListOf<String>()
+
+        fun room(state: JsonObject = groups): JsonObject = state["rooms"]!!.jsonObject["id:r1"]!!.jsonObject
+
+        fun logTexts(state: JsonObject = groups): List<String> =
+            room(state)["log"]!!.jsonArray.map { it.jsonObject["text"]!!.jsonPrimitive.content }
+
+        init {
+            every { HermesWsClient.request(any(), any(), any(), any()) } answers {
+                CompletableDeferred(answer(firstArg(), secondArg()).toJsonElement())
+            }
+        }
+
+        private fun answer(
+            method: String,
+            params: Map<String, Any>,
+        ): Map<String, Any?> =
+            when (method) {
+                "profiles.list" -> {
+                    val row =
+                        mapOf(
+                            "name" to "default",
+                            "ui_meta" to mapOf("hermes-bots-groups" to groups),
+                            "ui_meta_revisions" to mapOf("hermes-bots-groups" to revision),
+                        )
+                    mapOf("profiles" to listOf(row, mapOf("name" to "scout"), mapOf("name" to "coder")))
+                }
+
+                "profiles.configure" -> {
+                    groups = (params["ui_meta"] as JsonObject)["hermes-bots-groups"]!!.jsonObject
+                    writes += groups
+                    revision++
+                    mapOf("applied" to mapOf("ui_meta" to true))
+                }
+
+                "prompt.submit" -> {
+                    prompts += params["text"].toString()
+                    mapOf("status" to "streaming")
+                }
+
+                else -> {
+                    mapOf("session_id" to "session-scout-1")
+                }
+            }
+    }
+
+    @Test
+    fun testSendMessage_keepsMembersAndOtherRoomsAndReleasesTheLease() =
+        runTest(testDispatcher) {
+            val store = FakeGroupStore()
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            testScheduler.runCurrent()
+            viewModel.sendMessage("@scout status?")
+            testScheduler.runCurrent()
+
+            assertEquals(listOf("@scout status?"), store.logTexts())
+            assertTrue("lease" in store.room())
+            eventsFlow.emit(WsEvent.MessageComplete(text = "All green.", sessionId = "session-scout-1"))
+            testScheduler.runCurrent()
+
+            assertEquals(listOf("@scout status?", "All green."), store.logTexts())
+            assertFalse("lease" in store.room())
+            assertEquals(store.memberJson, store.room()["members"])
+            assertEquals(store.otherRoom.toJsonElement(), store.groups["rooms"]!!.jsonObject["id:o"])
+        }
+
+    @Test
+    fun testSendMessage_neverTouchesTheLeaseOfAnotherDevice() =
+        runTest(testDispatcher) {
+            val lease = mapOf("driverId" to "android_other", "expiresAt" to System.currentTimeMillis() + 60_000L)
+            val store = FakeGroupStore(lease)
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            testScheduler.runCurrent()
+            viewModel.sendMessage("@scout check this")
+            testScheduler.runCurrent()
+
+            assertTrue(store.writes.isNotEmpty())
+            for (write in store.writes) assertEquals(lease.toJsonElement(), store.room(write)["lease"])
+            assertEquals(listOf("@scout check this"), store.logTexts())
+            assertEquals(emptyList<String>(), store.prompts)
+            val messages = viewModel.uiState.value.messages
+            assertEquals(LED_ELSEWHERE_SYSTEM_TEXT, messages.last().text)
+            assertEquals(2, messages.size)
+        }
+
+    @Test
+    fun testStopGeneration_releasesTheLease() =
+        runTest(testDispatcher) {
+            val store = FakeGroupStore()
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            testScheduler.runCurrent()
+            viewModel.sendMessage("@scout status?")
+            testScheduler.runCurrent()
+            assertTrue("lease" in store.room())
+
+            viewModel.stopGeneration()
+            testScheduler.runCurrent()
+
+            assertFalse("lease" in store.room())
+            assertEquals(listOf("@scout status?"), store.logTexts())
+        }
+
+    @Test
+    fun testSetGroup_reloadsTheSameNameAfterServerOrProfileSwitch() =
+        runTest(testDispatcher) {
+            val home = DataScope("home", "http://home", "default", inMemoryAuthGeneration = 1L)
+            var scope = home
+            mockkObject(AuthManager)
+            try {
+                every { AuthManager.currentDataScope() } answers { scope }
+                val viewModel = GroupChatViewModel(ioDispatcher = testDispatcher)
+                viewModel.setGroup("Dev Team")
+                advanceUntilIdle()
+                assertEquals(
+                    listOf("scout", "coder"),
+                    viewModel.uiState.value.members
+                        .map { it.name },
+                )
+                coEvery { mockApi.getProfiles() } returns Response.success(ProfilesResponse(listOf(botB)))
+
+                // Same place, only the login was renewed: the running chat stays.
+                scope = home.copy(inMemoryAuthGeneration = 2L)
+                viewModel.setGroup("Dev Team")
+                advanceUntilIdle()
+                assertEquals(2, viewModel.uiState.value.members.size)
+
+                listOf(home.copy(baseUrl = "http://work"), home.copy(activeProfileId = "work")).forEach {
+                    scope = it
+                    viewModel.setGroup("Dev Team")
+                    assertTrue(
+                        viewModel.uiState.value.members
+                            .isEmpty(),
+                    )
+                    advanceUntilIdle()
+                    assertEquals(
+                        listOf("coder"),
+                        viewModel.uiState.value.members
+                            .map { bot -> bot.name },
+                    )
+                }
+            } finally {
+                unmockkObject(AuthManager)
+            }
+        }
+
+    @Test
+    fun testLoadGroup_retryAfterFailureLoadsTheGroup() =
+        runTest(testDispatcher) {
+            val working = Response.success(ProfilesResponse(listOf(botA, botB)))
+            coEvery { mockApi.getProfiles() } returns Response.success(ProfilesResponse(emptyList()))
+            val viewModel = GroupChatViewModel("Dev Team", ioDispatcher = testDispatcher)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.errorMessage != null)
+
+            coEvery { mockApi.getProfiles() } returns working
+            viewModel.loadGroup()
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.errorMessage)
+            assertEquals(2, viewModel.uiState.value.members.size)
         }
 }

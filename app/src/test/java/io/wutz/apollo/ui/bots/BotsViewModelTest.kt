@@ -23,15 +23,13 @@ import io.wutz.apollo.data.remote.NetworkError
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.toJsonElement
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -48,18 +46,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BotsViewModelTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
     private lateinit var mockApi: HermesApiService
     private val json = Json { ignoreUnknownKeys = true }
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(testDispatcher)
         mockkObject(AuthManager)
         every { AuthManager.getHiddenProfiles() } returns emptyList()
         mockkObject(ApiClient)
@@ -77,7 +77,6 @@ class BotsViewModelTest {
         unmockkObject(AuthManager)
         unmockkObject(ApiClient)
         unmockkObject(HermesWsClient)
-        Dispatchers.resetMain()
     }
 
     @Test
@@ -211,6 +210,7 @@ class BotsViewModelTest {
                 )
             coEvery { mockApi.getProfiles() } returns Response.success(ProfilesResponse(profiles))
             coEvery { mockApi.getActiveProfile() } returns Response.success(ActiveProfileResponse(active = "botA"))
+            serveProfiles(groupsProfile(), mapOf("name" to "botA"), mapOf("name" to "botB"))
 
             val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false)
             viewModel.loadBots()
@@ -242,6 +242,11 @@ class BotsViewModelTest {
                 )
             coEvery { mockApi.getProfiles() } returns Response.success(ProfilesResponse(profiles))
             coEvery { mockApi.getActiveProfile() } returns Response.success(ActiveProfileResponse(active = "botA"))
+            serveProfiles(
+                groupsProfile(),
+                mapOf("name" to "botA", "ui_meta" to uiMeta),
+                mapOf("name" to "botB", "ui_meta" to uiMeta),
+            )
 
             val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false)
             viewModel.loadBots()
@@ -550,6 +555,91 @@ class BotsViewModelTest {
                     UiText.failure(R.string.profiles_msg_switch_failed, UiText.raw("gateway down")),
                     viewModel.uiState.value.toastMessage,
                 )
+            } finally {
+                unmockkObject(ProfileSwitchCoordinator)
+            }
+        }
+
+    private fun groupsProfile(vararg fields: Pair<String, Any?>) =
+        mapOf(
+            "name" to "default",
+            "is_default" to true,
+            "ui_meta_revisions" to mapOf("hermes-bots-groups" to 6),
+            "ui_meta" to mapOf("hermes-bots-groups" to mapOf("version" to 3, *fields)),
+        )
+
+    private fun serveProfiles(vararg profiles: Map<String, Any?>) {
+        every { HermesWsClient.request("profiles.list", any(), any()) } answers
+            { CompletableDeferred<Any?>(mapOf("profiles" to profiles.toList()).toJsonElement()) }
+    }
+
+    private fun captureGroupWrites(): List<Map<String, Any>> {
+        val sent = mutableListOf<Map<String, Any>>()
+        every { HermesWsClient.request("profiles.configure", capture(sent), any()) } answers
+            { CompletableDeferred<Any?>(mapOf("applied" to mapOf("ui_meta" to true)).toJsonElement()) }
+        return sent
+    }
+
+    private fun Map<String, Any>.groups() = (this["ui_meta"] as JsonObject)["hermes-bots-groups"]!!.jsonObject
+
+    @Test
+    fun testDisbandGroupChat_writesARevisionInsteadOfTheTimeAndKeepsOtherRooms() =
+        runTest {
+            val other = mapOf("name" to "Other", "members" to listOf(mapOf("name" to "botA", "handle" to "a")))
+            serveProfiles(
+                groupsProfile(
+                    "rooms" to mapOf("name:Dream Team" to mapOf("name" to "Dream Team"), "id:o" to other),
+                ),
+            )
+            val sent = captureGroupWrites()
+            val viewModel = loadedViewModel()
+
+            var success = false
+            viewModel.disbandGroupChat("Dream Team") { success = true }
+            advanceUntilIdle()
+
+            assertTrue(success)
+            val groups = sent.single().groups()
+            assertEquals(mapOf("name:Dream Team" to 7L).toJsonElement(), groups["deleted"])
+            assertEquals(mapOf("id:o" to other).toJsonElement(), groups["rooms"])
+            assertEquals(mapOf("hermes-bots-groups" to 6).toJsonElement(), sent.single()["ui_meta_expected_revisions"])
+        }
+
+    @Test
+    fun testAllGroups_showsARoomNewerThanItsTombstone() =
+        runTest {
+            fun room(
+                name: String,
+                revision: Int,
+            ) = "name:$name" to mapOf("name" to name, "revision" to revision)
+            serveProfiles(
+                groupsProfile(
+                    "rooms" to mapOf(room("Recreated", 5), room("Disbanded", 3), "id:x" to mapOf("name" to "Final")),
+                    "deleted" to mapOf("name:Recreated" to 4, "name:Disbanded" to 4, "id:x" to 1),
+                ),
+            )
+
+            assertEquals(
+                listOf("Recreated"),
+                loadedViewModel()
+                    .uiState.value.allGroups
+                    .map { it.name },
+            )
+        }
+
+    @Test
+    fun testDeleteBot_letsTheAppFollowWhenItWasActive() =
+        runTest {
+            mockkObject(ProfileSwitchCoordinator)
+            try {
+                coEvery { ProfileSwitchCoordinator.followProfileChange(any(), any()) } returns Unit
+                coEvery { mockApi.deleteProfile("scout") } returns Response.success(Unit)
+                val viewModel = BotsViewModel(ioDispatcher = testDispatcher, autoLoad = false)
+
+                viewModel.deleteBot("scout") {}
+                advanceUntilIdle()
+
+                coVerify(exactly = 1) { ProfileSwitchCoordinator.followProfileChange("scout", "default") }
             } finally {
                 unmockkObject(ProfileSwitchCoordinator)
             }

@@ -16,12 +16,9 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.remote.await
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -29,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 
@@ -44,7 +42,9 @@ import java.io.IOException
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthLoginLanPermissionGateTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
     private val app = mockk<Application>(relaxed = true)
     private val context = mockk<Context>(relaxed = true)
     private val probeClient = mockk<OkHttpClient>(relaxed = true)
@@ -53,7 +53,6 @@ class AuthLoginLanPermissionGateTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(testDispatcher)
         mockkObject(AuthManager)
         every { AuthManager.getBaseUrl() } answers { baseUrl }
         every { AuthManager.getConnectionProfiles() } returns emptyList()
@@ -78,7 +77,6 @@ class AuthLoginLanPermissionGateTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
         unmockkAll()
     }
 

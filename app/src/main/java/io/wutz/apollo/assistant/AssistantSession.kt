@@ -10,6 +10,20 @@ import android.service.voice.VoiceInteractionSession
 import androidx.annotation.RequiresApi
 import io.wutz.apollo.MainActivity
 
+internal class AssistantLaunchGuard {
+    private var launchHandled = false
+
+    fun runOnce(
+        launch: () -> Unit,
+        finish: () -> Unit,
+    ) {
+        if (launchHandled) return
+        launchHandled = true
+        launch()
+        finish()
+    }
+}
+
 /**
  * Handles a single assistant invocation. There is no voice UI in v1 — every
  * trigger (long-press Home / corner swipe) simply opens the app in the
@@ -24,7 +38,7 @@ import io.wutz.apollo.MainActivity
 class AssistantSession(
     context: Context,
 ) : VoiceInteractionSession(context) {
-    private var launchHandled = false
+    private val launchGuard = AssistantLaunchGuard()
 
     override fun onShow(
         args: Bundle?,
@@ -49,14 +63,14 @@ class AssistantSession(
     }
 
     private fun launchHermesAndFinish() {
-        if (launchHandled) return
-        launchHandled = true
-
-        val intent =
-            Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        context.startActivity(intent)
-
-        finish()
+        launchGuard.runOnce(
+            launch = {
+                val intent =
+                    Intent(context, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                context.startActivity(intent)
+            },
+            finish = ::finish,
+        )
     }
 }

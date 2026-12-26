@@ -379,4 +379,16 @@ class ComposerInteractionTest {
         composeTestRule.onNodeWithText("openai/gpt-5").assertDoesNotExist()
         composeTestRule.onNodeWithText("openrouter/openai/gpt-5").assertDoesNotExist()
     }
+
+    @Test
+    fun modelChip_staysTappableWhenTheComposerIsNarrow() {
+        setComposer(reasoningLevel = "minimal", composerWidth = 260.dp)
+
+        val chip = composeTestRule.onNodeWithTag("model_chip")
+        val bounds = chip.getUnclippedBoundsInRoot()
+        check(bounds.right - bounds.left >= 40.dp) { "model chip shrank to ${bounds.right - bounds.left}" }
+        chip.performClick()
+        composeTestRule.runOnIdle { assertEquals(1, modelTaps) }
+        composeTestRule.onNodeWithTag("reasoning_chip").assertIsDisplayed()
+    }
 }

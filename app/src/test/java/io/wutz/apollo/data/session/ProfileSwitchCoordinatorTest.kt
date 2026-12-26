@@ -14,20 +14,21 @@ import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
+import io.wutz.apollo.testutil.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
 
@@ -39,8 +40,11 @@ import retrofit2.Response
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileSwitchCoordinatorTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
     private lateinit var mockApi: HermesApiService
+    private lateinit var mockWs: HermesWsConnection
 
     @Before
     fun setUp() {
@@ -55,7 +59,6 @@ class ProfileSwitchCoordinatorTest {
         // in isolation but lost 4 tests in full-suite runs (2x DispatchException
         // "Dispatchers.Main threw an exception", 2x "test body did not run to
         // completion"). Every other test class here already does this.
-        Dispatchers.setMain(testDispatcher)
         // Drive the coordinator's network hops on the test dispatcher instead of a
         // live IO thread pool. With real Dispatchers.IO the mocked calls were
         // recorded from a different thread and the Ordering.SEQUENCE assertions
@@ -70,15 +73,16 @@ class ProfileSwitchCoordinatorTest {
         mockkObject(AuthManager)
         every { AuthManager.setActiveProfileId(any()) } returns Unit
 
-        mockkObject(HermesWsClient)
-        every { HermesWsClient.disconnect(any()) } returns Unit
-        every { HermesWsClient.connect() } returns Unit
+        mockWs = mockk(relaxed = true)
+        every { mockWs.disconnect(any()) } returns Unit
+        every { mockWs.connect() } returns Unit
+        ProfileSwitchCoordinator.wsClient = mockWs
     }
 
     @After
     fun tearDown() {
         ProfileSwitchCoordinator.ioDispatcher = Dispatchers.IO
-        Dispatchers.resetMain()
+        ProfileSwitchCoordinator.wsClient = HermesWsClient
         unmockkAll()
     }
 
@@ -104,8 +108,8 @@ class ProfileSwitchCoordinatorTest {
             // foreign traffic.
             verify(ordering = Ordering.ORDERED) {
                 AuthManager.setActiveProfileId("meow")
-                HermesWsClient.disconnect(clearPendingMessages = true)
-                HermesWsClient.connect()
+                mockWs.disconnect(clearPendingMessages = true)
+                mockWs.connect()
             }
         }
 
@@ -139,8 +143,8 @@ class ProfileSwitchCoordinatorTest {
             assertTrue(result is NetworkResult.Failure)
             verify(exactly = 0) { AuthManager.setSelectedProfileId(any()) }
             verify(exactly = 0) { AuthManager.setActiveProfileId(any()) }
-            verify(exactly = 0) { HermesWsClient.disconnect(any()) }
-            verify(exactly = 0) { HermesWsClient.connect() }
+            verify(exactly = 0) { mockWs.disconnect(any()) }
+            verify(exactly = 0) { mockWs.connect() }
         }
 
     @Test
@@ -156,12 +160,12 @@ class ProfileSwitchCoordinatorTest {
             // switched REST/cookie configuration. Selection and cookie sync must
             // complete before Retrofit is rebuilt and the switch is broadcast.
             coVerify(ordering = Ordering.ORDERED) {
-                HermesWsClient.disconnect(clearPendingMessages = true)
+                mockWs.disconnect(clearPendingMessages = true)
                 AuthManager.setSelectedProfileId("prof-2")
                 AuthManager.syncCookieStoreForProfile("prof-2")
                 ApiClient.rebuild()
             }
-            coVerify(exactly = 1) { HermesWsClient.connect() }
+            coVerify(exactly = 1) { mockWs.connect() }
         }
 
     @Test
@@ -174,12 +178,12 @@ class ProfileSwitchCoordinatorTest {
             ProfileSwitchCoordinator.prepareConnectionProfile("prof-2")
 
             coVerify(ordering = Ordering.ORDERED) {
-                HermesWsClient.disconnect(clearPendingMessages = true)
+                mockWs.disconnect(clearPendingMessages = true)
                 AuthManager.setSelectedProfileId("prof-2")
                 AuthManager.syncCookieStoreForProfile("prof-2")
                 ApiClient.rebuild()
             }
-            verify(exactly = 0) { HermesWsClient.connect() }
+            verify(exactly = 0) { mockWs.connect() }
         }
 
     @Test
@@ -202,4 +206,47 @@ class ProfileSwitchCoordinatorTest {
         }
 
     private fun <T> errorResponse(code: Int): Response<T> = Response.error(code, "{}".toResponseBody(null))
+
+    @Test
+    fun `renaming the active profile moves the app to the normalized new name`() =
+        runTest {
+            every { AuthManager.activeProfileId } returns MutableStateFlow("work")
+            coEvery { mockApi.setActiveProfile(any()) } returns Response.success(Unit)
+
+            ProfileSwitchCoordinator.followProfileChange("work", " Office ")
+
+            coVerify(exactly = 1) { mockApi.setActiveProfile(SetActiveProfileRequest("office")) }
+            verify(ordering = Ordering.ORDERED) {
+                AuthManager.setActiveProfileId("office")
+                mockWs.disconnect(clearPendingMessages = true)
+                mockWs.connect()
+            }
+        }
+
+    @Test
+    fun `deleting the active profile falls back to default even when the server call fails`() =
+        runTest {
+            every { AuthManager.activeProfileId } returns MutableStateFlow("work")
+            coEvery { mockApi.setActiveProfile(any()) } returns errorResponse(400)
+
+            ProfileSwitchCoordinator.followProfileChange("work")
+
+            verify(exactly = 1) { AuthManager.setActiveProfileId("default") }
+            verify(exactly = 1) { mockWs.connect() }
+        }
+
+    @Test
+    fun `changing another profile or the display name of default does not switch`() =
+        runTest {
+            val active = MutableStateFlow<String?>("work")
+            every { AuthManager.activeProfileId } returns active
+
+            ProfileSwitchCoordinator.followProfileChange("play", "games")
+            active.value = "default"
+            ProfileSwitchCoordinator.followProfileChange("default", "Home")
+
+            coVerify(exactly = 0) { mockApi.setActiveProfile(any()) }
+            verify(exactly = 0) { AuthManager.setActiveProfileId(any()) }
+            verify(exactly = 0) { mockWs.disconnect(any()) }
+        }
 }

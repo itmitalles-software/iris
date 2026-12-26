@@ -175,6 +175,9 @@ class ChatViewModelHarness : TestRule {
         every { AuthManager.clearLastOpenedSessionId() } returns Unit
         every { HermesWsClient.events } returns mockEventsFlow
         every { HermesWsClient.connectionStatus } returns mockConnectionStatus
+        every { HermesWsClient.isAppInForeground } returns true
+        every { HermesWsClient.isConnected } answers { mockConnectionStatus.value == ConnectionStatus.CONNECTED }
+        every { HermesWsClient.pendingReply } returns false
         every { HermesWsClient.connect() } answers {
             mockConnectionStatus.value = ConnectionStatus.CONNECTING
         }
@@ -244,6 +247,7 @@ class ChatViewModelHarness : TestRule {
         repository: ChatPersistenceRepository = fakeRepo,
         timing: ChatTimingConfig = ChatTimingConfig.TEST,
         onCompressionHistoryReplaced: (() -> Unit)? = null,
+        ioDispatcher: CoroutineDispatcher = testDispatcher,
     ): ChatViewModel =
         // All injected dispatchers share the test scheduler so RPC ordering is deterministic.
         ChatViewModel(
@@ -252,7 +256,7 @@ class ChatViewModelHarness : TestRule {
             repository,
             fakeSlashUsageStore,
             testDispatcher,
-            testDispatcher,
+            ioDispatcher,
             historyDispatcher,
             sendStore,
             onCompressionHistoryReplacedForTest = onCompressionHistoryReplaced,
@@ -260,11 +264,8 @@ class ChatViewModelHarness : TestRule {
         )
 
     /**
-     * Create ViewModel, simulate GatewayReady, feed SESSION_CREATE result,
+     * Create ViewModel, simulate GatewayReady, feed the emitted SESSION_CREATE result,
      * and return a Pair(viewModel, sessionId).
-     *
-     * Request ID sequence: GatewayReady triggers loadSessions (req-id-1),
-     * fetchCommandCatalog (req-id-2), then createNewSession (req-id-3).
      */
     suspend fun createViewModelWithSession(
         scope: TestScope,
@@ -281,16 +282,17 @@ class ChatViewModelHarness : TestRule {
         mockEventsFlow.emit(WsEvent.GatewayReady(null))
         scope.advanceUntilIdle()
 
-        // Emit SESSION_CREATE result (req-id-3 — after loadSessions and fetchCommandCatalog)
-        mockEventsFlow.emit(WsEvent.RpcResult("req-id-3", mapOf("session_id" to "session-123")))
+        val createSessionReqId =
+            sentRequestMethods.lastOrNull { it.first == WsMethods.SESSION_CREATE }?.second
+                ?: error("createViewModelWithSession: no SESSION_CREATE request was sent")
+        mockEventsFlow.emit(WsEvent.RpcResult(createSessionReqId, mapOf("session_id" to "session-123")))
         scope.advanceUntilIdle()
 
         // Sanity check: confirm the session was actually set
         val session = viewModel.uiState.value.currentSessionId
         checkNotNull(session) {
             "createViewModelWithSession: session was not set — " +
-                "req-id-3 did not match SESSION_CREATE. " +
-                "If the req sequence changed, update the RpcResult id here."
+                "SESSION_CREATE response ($createSessionReqId) did not set currentSessionId."
         }
 
         return Pair(viewModel, "session-123")

@@ -5,6 +5,9 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.Attachment
 import io.wutz.apollo.data.model.AttachmentSource
+import io.wutz.apollo.data.model.gatewayPathFromUrl
+import io.wutz.apollo.data.model.mediaMimeForPath
+import io.wutz.apollo.data.model.mediaNameFromPath
 import io.wutz.apollo.data.remote.GatewayFile
 import io.wutz.apollo.data.remote.GatewayFileClient
 import io.wutz.apollo.data.remote.GatewayFileResult
@@ -90,11 +93,10 @@ class ChatMediaDelegate(
     /**
      * Open an attachment when its chip/thumbnail is tapped.
      *
-     * - LOCAL (user-picked) files: open the original `content://` URI
-     *   directly via [android.content.Intent.ACTION_VIEW] — the resolver
-     *   already grants read access for the picked document. If that fails
-     *   (e.g. the permission lapsed), we copy to cache and retry via
-     *   FileProvider so the tap is never a silent no-op.
+     * - LOCAL (user-picked) files: a picked `content://` URI opens directly via
+     *   [android.content.Intent.ACTION_VIEW] — the resolver already grants
+     *   read access for the picked document. Once sent, the attachment is a
+     *   private snapshot file, which is shared through FileProvider.
      * - GATEWAY (agent `MEDIA:`) files: stream the file to cache via
      *   [GatewayFileClient] (chunked — never held in memory), then open with
      *   [android.content.Intent.ACTION_VIEW] through FileProvider — so a
@@ -106,12 +108,14 @@ class ChatMediaDelegate(
     fun openAttachment(attachment: Attachment) {
         val ctx = getApplication().applicationContext
         if (attachment.source == AttachmentSource.LOCAL) {
-            // Best-effort direct open of the picked content URI.
-            runCatching { openWithView(ctx, android.net.Uri.parse(attachment.uri), attachment.mimeType) }
-                .onSuccess { return }
-                .onFailure { /* fall through to cache-copy below */ }
+            runCatching { openWithView(ctx, localViewUri(ctx, attachment), attachment.mimeType) }
+                .onFailure {
+                    showOpenError(
+                        UiText.res(R.string.chat_msg_file_open_failed, attachment.name, it.message.toString()),
+                    )
+                }
+            return
         }
-        // GATEWAY, or LOCAL direct-open failed → fetch/copy then open.
         val path = gatewayPathFor(attachment)
         // Show a loading indicator on the attachment card while the file
         // streams down (mirrors the save spinner; cleared in all outcomes).
@@ -233,6 +237,24 @@ class ChatMediaDelegate(
         attachment.gatewayUrl?.let(::gatewayPathFromUrl)
             ?: attachment.uri.removePrefix("gateway:").takeIf { it != attachment.uri }
             ?: attachment.name
+
+    /** A sent attachment lives in private storage, where other apps can only read it through FileProvider. */
+    private fun localViewUri(
+        ctx: android.content.Context,
+        attachment: Attachment,
+    ): android.net.Uri {
+        val uri = android.net.Uri.parse(attachment.uri)
+        if (uri.scheme != "file") return uri
+        val file = java.io.File(requireNotNull(uri.path))
+        if (!file.exists()) throw java.io.FileNotFoundException(file.name)
+        // Snapshots are stored under their index; the display name keeps the original file name.
+        return androidx.core.content.FileProvider.getUriForFile(
+            ctx,
+            "${ctx.packageName}.fileprovider",
+            file,
+            attachment.name,
+        )
+    }
 
     /** Open a gateway file already streamed to cache via FileProvider + ACTION_VIEW. */
     private fun openBytes(

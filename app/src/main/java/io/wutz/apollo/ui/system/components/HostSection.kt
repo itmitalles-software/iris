@@ -16,17 +16,18 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Update
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import io.wutz.apollo.R
 import io.wutz.apollo.theme.Spacing
+import io.wutz.apollo.theme.flatCardBorder
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.InfoRow
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.SectionHeader
 import io.wutz.apollo.ui.common.StatCard
 import io.wutz.apollo.ui.common.StatusBadge
@@ -53,6 +54,7 @@ fun LazyListScope.hostSection(
                     CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ),
+                border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
             ) {
                 Column(modifier = Modifier.padding(spacing.md)) {
                     // OS, Arch, Hostname

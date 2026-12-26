@@ -48,6 +48,10 @@ class ChatSearchState {
     var matchCapped by mutableStateOf(false)
         internal set
 
+    /** True while older pages are being loaded to look for a match there. */
+    var isSearchingOlder by mutableStateOf(false)
+        internal set
+
     /**
      * Ids of messages containing at least one match. Bubbles outside this
      * set skip their highlight scan entirely.

@@ -1,11 +1,11 @@
 package io.wutz.apollo.data.local
 
 import android.content.Context
-import android.content.SharedPreferences
 import androidx.annotation.VisibleForTesting
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
+import io.wutz.apollo.data.config.CleartextPolicy
 import io.wutz.apollo.data.config.ConnectionProfile
+import io.wutz.apollo.data.config.ServerEndpoint
+import io.wutz.apollo.data.config.ServerHeaders
 import io.wutz.apollo.data.config.ServerStore
 import io.wutz.apollo.data.config.ServerStoreMigration
 import io.wutz.apollo.data.config.ServerStoreSerializer
@@ -16,10 +16,7 @@ import io.wutz.apollo.data.config.resolvedHost
 import io.wutz.apollo.data.config.resolvedPort
 import io.wutz.apollo.data.model.BusySendMode
 import io.wutz.apollo.data.model.PinnedModel
-import io.wutz.apollo.data.remote.CleartextPolicy
 import io.wutz.apollo.data.remote.CookieManager
-import io.wutz.apollo.data.remote.ServerEndpoint
-import io.wutz.apollo.data.remote.ServerHeaders
 import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.theme.AccentMode
 import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
@@ -43,6 +40,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -63,7 +62,16 @@ object AuthManager {
     private const val KEY_LEGACY_DEFAULT_MIGRATED = "legacy_default_migrated"
 
     @Volatile
-    private var prefsDeferred: Deferred<SharedPreferences>? = null
+    private var storeDeferred: Deferred<SecretStore>? = null
+
+    @Volatile
+    internal var secretStoreFactory: suspend (Context, String, CoroutineScope) -> SecretStore = { ctx, name, scope ->
+        EncryptedDataStoreSecretStore.openWithLegacyMigration(
+            context = ctx,
+            storeName = name,
+            scope = scope,
+        )
+    }
 
     @Volatile
     private var _serverStore: ServerStore? = null
@@ -197,9 +205,10 @@ object AuthManager {
     private var initialization: Deferred<Unit>? = null
 
     @Volatile
-    private var readyPrefs: SharedPreferences? = null
+    private var readyStore: SecretStore? = null
 
     private var cachedDatabasePassword: ByteArray? = null
+    private val databaseKeyMutex = Mutex()
 
     // Issue #1171: publish readiness only after persisted profiles and credentials are loaded.
     fun init(context: Context) {
@@ -210,9 +219,9 @@ object AuthManager {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             appScope = scope
             _initializationState.value = InitializationState.Loading
-            readyPrefs = null
-            val prefs = CompletableDeferred<SharedPreferences>(scope.coroutineContext[kotlinx.coroutines.Job])
-            prefsDeferred = prefs
+            readyStore = null
+            val storeRef = CompletableDeferred<SecretStore>(scope.coroutineContext[kotlinx.coroutines.Job])
+            storeDeferred = storeRef
             initialization =
                 scope.async {
                     try {
@@ -227,31 +236,18 @@ object AuthManager {
                         _serverStore = store
                         ensureDefaultProfile()
                         store.update { it.migrateConnectionAuthParam() }
-                        // security-crypto 1.1.0 deprecates the whole library with no drop-in replacement.
-                        // Moving off it needs a Keystore + DataStore migration; until then it stays in use here.
-                        @Suppress("DEPRECATION")
-                        val masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
-
-                        @Suppress("DEPRECATION")
-                        val p =
-                            EncryptedSharedPreferences.create(
-                                PREFS_FILE,
-                                masterKey,
-                                context.applicationContext,
-                                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-                            )
-                        migrateLegacyDefaultIfNeeded(p)
-                        ServerHeaders.initialize(p)
+                        val secrets = secretStoreFactory(context.applicationContext, PREFS_FILE, scope)
+                        migrateLegacyDefaultIfNeeded(secrets)
+                        ServerHeaders.initialize(secrets)
                         synchronized(this@AuthManager) {
-                            readyPrefs = p
-                            cachedToken = getTokenInternal(p)
+                            readyStore = secrets
+                            cachedToken = getTokenInternal(secrets)
                             tokenInitialized = true
                             _tokenFlow.value = cachedToken
                             _activeProfileId.value =
-                                p.getString(KEY_ACTIVE_PROFILE_ID, null)?.takeIf { it.isNotBlank() }
+                                secrets.getString(KEY_ACTIVE_PROFILE_ID, null)?.takeIf { it.isNotBlank() }
                         }
-                        prefs.complete(p)
+                        storeRef.complete(secrets)
                         val state = store.getLatestState()
                         store.update { current ->
                             val selected = current.connectionProfiles.firstOrNull { it.id == current.selectedProfileId }
@@ -260,7 +256,7 @@ object AuthManager {
                         _selectedProfileFlow.value = state.selectedProfileId
                         _baseUrlFlow.value = state.resolvedBaseUrl
                         val profileId = normalizedProfileId(state.selectedProfileId)
-                        CookieManager.initialize(context, prefs, profileId)
+                        CookieManager.initialize(context, storeRef, profileId)
                         CookieManager.useStore(profileId)
                         _themePreferenceFlow.value = state.themePreference
                         _useDynamicColorsFlow.value = state.useDynamicColors
@@ -283,10 +279,10 @@ object AuthManager {
                         _initializationFailure.value = null
                         _initializationState.value = InitializationState.Ready
                     } catch (e: CancellationException) {
-                        prefs.cancel(e)
+                        storeRef.cancel(e)
                         throw e
                     } catch (e: Exception) {
-                        prefs.completeExceptionally(e)
+                        storeRef.completeExceptionally(e)
                         consecutiveInitFailures++
                         _initializationFailure.value =
                             InitializationFailure(e.credentialFailureKind(), consecutiveInitFailures)
@@ -302,14 +298,14 @@ object AuthManager {
         checkNotNull(initialization) { "AuthManager.init(context) must be called first" }.await()
     }
 
-    internal suspend fun awaitPrefs(): SharedPreferences {
+    internal suspend fun awaitStore(): SecretStore {
         awaitInitialization()
-        return requirePrefs()
+        return requireStore()
     }
 
     /** Synchronous APIs are ready-only; entry points must await initialization first. */
-    private fun requirePrefs(): SharedPreferences =
-        checkNotNull(readyPrefs) { "AuthManager is not ready. Await initialization before accessing credentials." }
+    private fun requireStore(): SecretStore =
+        checkNotNull(readyStore) { "AuthManager is not ready. Await initialization before accessing credentials." }
 
     fun setWsAuthParam(param: String) {
         serverStore.update { state ->
@@ -368,30 +364,23 @@ object AuthManager {
 
     suspend fun getDatabasePassword(): ByteArray =
         withContext(Dispatchers.IO) {
-            val prefs = awaitPrefs()
+            val store = awaitStore()
             synchronized(this@AuthManager) {
                 cachedDatabasePassword?.let { return@synchronized it.copyOf() }
-                val stored = prefs.getString("db_password", null)
-                val password =
-                    if (stored == null) {
-                        ByteArray(32).also { bytes ->
-                            java.security.SecureRandom().nextBytes(bytes)
-                            val encoded =
-                                java.util.Base64
-                                    .getEncoder()
-                                    .encodeToString(bytes)
-                            // Never create a database using a key that was not durably saved.
-                            check(prefs.edit().putString("db_password", encoded).commit()) {
-                                "Unable to persist database key"
-                            }
-                        }
-                    } else {
-                        java.util.Base64
-                            .getDecoder()
-                            .decode(stored)
-                    }
+                val password = SqlCipherKeyMigrator.getOrCreateKeyMaterial(store)
                 cachedDatabasePassword = password
                 password.copyOf()
+            }
+        }
+
+    suspend fun getDatabaseKey(
+        context: Context,
+        dbFile: java.io.File = context.getDatabasePath("hermes_control.db"),
+    ): ByteArray =
+        withContext(Dispatchers.IO) {
+            val store = awaitStore()
+            databaseKeyMutex.withLock {
+                SqlCipherKeyMigrator.resolveDatabaseKey(store = store, dbFile = dbFile)
             }
         }
 
@@ -458,7 +447,7 @@ object AuthManager {
      * new default [ConnectionProfile]. Runs once per install, guarded by
      * [KEY_LEGACY_DEFAULT_MIGRATED].
      */
-    private fun migrateLegacyDefaultIfNeeded(p: SharedPreferences) {
+    private fun migrateLegacyDefaultIfNeeded(p: SecretStore) {
         if (p.getBoolean(KEY_LEGACY_DEFAULT_MIGRATED, false)) return
         val legacyToken = p.getString(KEY_LEGACY_TOKEN, null)
         ensureDefaultProfile()
@@ -499,13 +488,13 @@ object AuthManager {
         }
     }
 
-    fun getProfileToken(profileId: String): String? = requirePrefs().getString("token_$profileId", null)
+    fun getProfileToken(profileId: String): String? = requireStore().getString("token_$profileId", null)
 
     fun setProfileToken(
         profileId: String,
         token: String?,
     ) {
-        requirePrefs().edit().putString("token_$profileId", token).apply()
+        requireStore().edit().putString("token_$profileId", token).apply()
         if (getSelectedProfileId() == profileId || profileId == DEFAULT_PROFILE_ID) {
             if (token == null && profileId == (getSelectedProfileId() ?: DEFAULT_PROFILE_ID)) {
                 ActiveSessionHolder.clear()
@@ -513,7 +502,7 @@ object AuthManager {
             // B7 (Jul 08 2026, kanban t_470): sync in-memory cachedToken
             // to prevent stale tokens during ticket refresh
             synchronized(this) {
-                cachedToken = if (getSelectedProfileId() == profileId) token else getTokenInternal(requirePrefs())
+                cachedToken = if (getSelectedProfileId() == profileId) token else getTokenInternal(requireStore())
                 tokenInitialized = true
                 _tokenFlow.value = cachedToken
             }
@@ -574,7 +563,7 @@ object AuthManager {
         // the write lands once initialization is Ready (#1171).
         _activeProfileId.value = normalized
         runCatching {
-            requirePrefs().edit().putString(KEY_ACTIVE_PROFILE_ID, normalized).apply()
+            requireStore().edit().putString(KEY_ACTIVE_PROFILE_ID, normalized).apply()
         }
     }
 
@@ -614,16 +603,27 @@ object AuthManager {
         previousJob?.join()
     }
 
+    @VisibleForTesting
+    internal fun resetSecretStoreFactoryForTest() {
+        secretStoreFactory = { ctx, name, scope ->
+            EncryptedDataStoreSecretStore.openWithLegacyMigration(
+                context = ctx,
+                storeName = name,
+                scope = scope,
+            )
+        }
+    }
+
     // For testing purposes
     fun resetAuthStateForTest() {
         synchronized(this) {
             cachedToken = null
             tokenInitialized = false
             _serverStore = null
-            prefsDeferred = null
+            storeDeferred = null
             initialization?.cancel()
             initialization = null
-            readyPrefs = null
+            readyStore = null
             cachedDatabasePassword?.fill(0)
             cachedDatabasePassword = null
             _initializationState.value = InitializationState.Loading
@@ -659,7 +659,7 @@ object AuthManager {
         }
     }
 
-    private fun getTokenInternal(p: SharedPreferences): String? {
+    private fun getTokenInternal(p: SecretStore): String? {
         val selectedId = serverStore.getLatestState().selectedProfileId
         return resolveConnectionToken(selectedId) { id -> p.getString("token_$id", null) }
     }
@@ -730,6 +730,9 @@ object AuthManager {
                     CleartextPolicy.ALLOW_WITH_WARNING,
                 ).baseUrl
                 .toString()
+        // The active Hermes profile exists only on the server it was chosen on.
+        val previous = runCatching { endpoint().baseUrl.toString() }.getOrNull()
+        if (previous != normalized) setActiveProfileId(null)
         _baseUrlFlow.value = normalized
         val selectedId =
             getSelectedProfileId() ?: run {
@@ -838,7 +841,7 @@ object AuthManager {
 
     fun getAccentMode(): AccentMode = serverStore.getLatestState().accentMode
 
-    /** Custom accent hue (0..359); kept while the rainbow or colorful accent is active. */
+    /** Custom accent hue (0..359); kept while the neutral or colorful accent is active. */
     fun getAccentHue(): Int = normalizeHue(serverStore.getLatestState().accentHue)
 
     /** Stores the accent mode and the custom hue together (one store write). */

@@ -25,9 +25,9 @@ The F-Droid build is therefore `./gradlew assemblePlay -PversionName=<x.y.z> -Pv
 | No signed dependency-metadata block in the APK | done | `dependenciesInfo { includeInApk = false }` |
 | No prebuilt binaries in the source tree | done | only `gradle/wrapper/gradle-wrapper.jar` (checksum-pinned distribution) and `app/debug.keystore` |
 | Fastlane metadata, EN and DE | done | `fastlane/metadata/android/{en-US,de-DE}`: title, descriptions, icon, feature graphic, changelogs within the limits |
-| Phone screenshots | EN done, DE open | DE falls back to EN; recapturing is [#112](https://github.com/itmitalles-software/iris/issues/112) |
+| Phone screenshots | done | EN and DE, Iris look (light default), captured from a release build on an emulator; see [#112](https://github.com/itmitalles-software/iris/issues/112) |
 | Build tools F-Droid can reproduce | to verify | needs JDK 21 and Android SDK 37 on the buildserver; see "Open" |
-| Reproducible build | to verify | VCS info is emptied and the git SHA prefix fixed in `app/build.gradle.kts`; no double-build comparison has been run for Iris |
+| Reproducible build | done (local double-build) | VCS info is emptied and the git SHA prefix fixed in `app/build.gradle.kts`. On 2026-12-26, two clean unsigned `assemblePlay` builds of `6fb152b3` (`-PversionName=0.3.0 -PversionCode=300`, `--no-daemon --no-build-cache`) from two separate checkout directories produced byte-for-byte identical APKs (`13,538,552` bytes, SHA-256 `1eaaecf3fbc28d494bcb3019f6866278f0aaa9f45e25ce60135f1c56fca3efee`, all 177 ZIP entries identical in order, content, timestamps, compression and extra fields). Cross-host `fdroid build` + `diffoscope` check remains open. |
 | Anti-features | to confirm | none expected: no ads, tracking or non-free network service; the app only talks to the server the user enters. F-Droid reviews this |
 
 Run the static checks (no network, no Gradle) before a release or when touching the metadata or the build types:
@@ -99,6 +99,5 @@ Recommended: start by hand, and automate only if releases become frequent.
 
 ## Open
 
-- Run the real `fdroid build` and the reproducibility comparison (two clean builds of the same tag, compared with `diffoscope`).
+- Run the real `fdroid build` and a cross-host reproducibility check with `diffoscope` on the release tag (the local same-host double-build of `6fb152b3` matched byte for byte: `13,538,552` bytes, SHA-256 `1eaaecf3fbc28d494bcb3019f6866278f0aaa9f45e25ce60135f1c56fca3efee`).
 - Validate the recipe draft; open the fdroiddata merge request after the owner's decision.
-- DE phone screenshots with the Iris look (#112).

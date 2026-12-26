@@ -1,46 +1,57 @@
 package io.wutz.apollo.ui.billing
 
 import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.AuthManager
+import io.wutz.apollo.data.local.DataScope
+import io.wutz.apollo.data.model.SubscriptionResumeResponse
 import io.wutz.apollo.data.model.SubscriptionStateResponse
 import io.wutz.apollo.data.model.UsageBarsResponse
 import io.wutz.apollo.data.ws.BillingRepository
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BillingViewModelTest {
-    private val dispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val dispatcher = mainDispatcherRule.dispatcher
     private val subscription = SubscriptionStateResponse(ok = true, org_name = "Acme")
     private val usage = UsageBarsResponse(ok = true, status = "active")
 
+    private val serverA = DataScope(connectionProfileId = "a", baseUrl = "http://a:9119", activeProfileId = "default")
+    private val serverB = DataScope(connectionProfileId = "b", baseUrl = "http://b:9119", activeProfileId = "default")
+    private var scope = serverA
+
     @Before
     fun setUp() {
-        Dispatchers.setMain(dispatcher)
-        mockkObject(BillingRepository)
+        mockkObject(BillingRepository, AuthManager)
+        every { AuthManager.currentDataScope() } answers { scope }
         coEvery { BillingRepository.getSubscriptionState() } returns subscription
         coEvery { BillingRepository.getUsageBars() } returns usage
     }
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
         unmockkAll()
     }
+
+    private fun settle() = dispatcher.scheduler.advanceUntilIdle()
 
     private fun loaded(): BillingViewModel =
         BillingViewModel().also {
@@ -109,5 +120,50 @@ class BillingViewModelTest {
         assertNull(state.usage)
         assertFalse(state.featureUnavailable)
         assertNull(state.errorMessage)
+    }
+
+    @Test
+    fun `the plan is loaded once per server and reloaded after a switch`() {
+        val vm = BillingViewModel()
+        vm.loadForCurrentScope()
+        settle()
+        vm.loadForCurrentScope()
+        settle()
+        coVerify(exactly = 1) { BillingRepository.getSubscriptionState() }
+        assertEquals(subscription, vm.uiState.value.subscription)
+
+        scope = serverB
+        coEvery { BillingRepository.getSubscriptionState() } throws IllegalStateException("offline")
+        coEvery { BillingRepository.getUsageBars() } throws IllegalStateException("offline")
+        vm.loadForCurrentScope()
+        assertNull(vm.uiState.value.subscription)
+        assertNull(vm.uiState.value.usage)
+        settle()
+
+        assertNull(vm.uiState.value.subscription)
+        assertNull(vm.uiState.value.usage)
+        assertEquals(UiText.raw("offline"), vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun `a plan action of the previous server does not report into the new one`() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { BillingRepository.resumeSubscription() } coAnswers {
+            gate.await()
+            SubscriptionResumeResponse(ok = true, message = "resumed on the old server")
+        }
+        val vm = BillingViewModel()
+        vm.loadForCurrentScope()
+        settle()
+        vm.resume()
+        settle()
+
+        scope = serverB
+        vm.loadForCurrentScope()
+        gate.complete(Unit)
+        settle()
+
+        assertNull(vm.uiState.value.actionMessage)
+        assertFalse(vm.uiState.value.isActionInFlight)
     }
 }

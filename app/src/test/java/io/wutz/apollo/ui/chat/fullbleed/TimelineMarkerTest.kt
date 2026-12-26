@@ -19,6 +19,10 @@ class TimelineMarkerTest {
             timelineMarkerLabelRes("async_delegation_complete"),
         )
         assertEquals(
+            R.string.timeline_marker_process_complete,
+            timelineMarkerLabelRes("process_complete"),
+        )
+        assertEquals(
             R.string.timeline_marker_skill_invocation,
             timelineMarkerLabelRes("skill_invocation"),
         )
@@ -33,9 +37,16 @@ class TimelineMarkerTest {
     }
 
     @Test
-    fun unknownAndNullKindsHaveNoLabel() {
+    fun unknownKindsGetTheGeneralLabel() {
+        assertEquals(
+            R.string.timeline_marker_internal_notification,
+            timelineMarkerLabelRes("some_future_kind"),
+        )
+    }
+
+    @Test
+    fun hiddenAndMissingKindsHaveNoLabel() {
         assertNull(timelineMarkerLabelRes("hidden"))
-        assertNull(timelineMarkerLabelRes("some_future_kind"))
         assertNull(timelineMarkerLabelRes(null))
         assertNull(timelineMarkerLabelRes(""))
     }

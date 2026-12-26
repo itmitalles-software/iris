@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.CheckCircle
@@ -29,14 +27,12 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,6 +56,8 @@ import io.wutz.apollo.ui.chat.ChatConnectorsUiState
 import io.wutz.apollo.ui.chat.ConnectorActionState
 import io.wutz.apollo.ui.chat.ConnectorUiItem
 import io.wutz.apollo.ui.chat.ConnectorsLoadPhase
+import io.wutz.apollo.ui.common.FilledTonalButton
+import io.wutz.apollo.ui.common.OutlinedButton
 
 /**
  * Visual elements for a connector status badge.
@@ -382,7 +380,7 @@ fun SessionIntegrationsContent(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp)
                         .testTag("session_integrations_action_error_banner"),
-                shape = RoundedCornerShape(8.dp),
+                shape = MaterialTheme.shapes.small,
                 color = MaterialTheme.colorScheme.errorContainer,
             ) {
                 Row(
@@ -427,7 +425,7 @@ fun SessionIntegrationsContent(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp)
                         .testTag("session_integrations_awaiting_banner"),
-                shape = RoundedCornerShape(8.dp),
+                shape = MaterialTheme.shapes.small,
                 color = MaterialTheme.colorScheme.secondaryContainer,
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
@@ -684,7 +682,7 @@ fun ConnectorRow(
             modifier =
                 Modifier
                     .size(28.dp)
-                    .clip(CircleShape)
+                    .clip(MaterialTheme.shapes.small)
                     .background(visuals.color.copy(alpha = 0.15f))
                     .testTag("session_integrations_status_${item.slug}"),
             contentAlignment = Alignment.Center,

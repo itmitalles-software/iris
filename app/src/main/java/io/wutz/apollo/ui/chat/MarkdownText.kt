@@ -68,7 +68,9 @@ import io.wutz.apollo.theme.SearchHighlightColors
 import io.wutz.apollo.theme.searchHighlightColors
 import io.wutz.apollo.ui.chat.markdown.BulletRun
 import io.wutz.apollo.ui.chat.markdown.FnNote
+import io.wutz.apollo.ui.chat.markdown.IncrementalMarkdownParser
 import io.wutz.apollo.ui.chat.markdown.InlineMathSegment
+import io.wutz.apollo.ui.chat.markdown.MarkdownBlockCache
 import io.wutz.apollo.ui.chat.markdown.MarkdownInlineStyler
 import io.wutz.apollo.ui.chat.markdown.MarkdownInlineText
 import io.wutz.apollo.ui.chat.markdown.MarkdownMediaResolver
@@ -89,18 +91,31 @@ private fun bidiTextDirection(isRtl: Boolean): TextDirection = if (isRtl) TextDi
  * The last two parses of one [MarkdownText]. While a reply streams with the typing
  * effect, the blinking caret alternates the text between two values every 400 ms;
  * keeping both parses avoids re-parsing the whole reply on every blink.
+ *
+ * Settled text comes from [parse] (by default the shared [MarkdownBlockCache], which a
+ * background prewarm may already have filled). Streaming text goes through [streaming], which
+ * re-parses only the still-open tail of the reply; its result equals the batch parse.
  */
 internal class RecentMarkdownParses(
-    private val parse: (String) -> List<MdBlock> = { coalesceBulletRuns(parseBlocks(it)) },
+    private val streaming: IncrementalMarkdownParser = IncrementalMarkdownParser(),
+    private val parse: (String) -> List<MdBlock> = MarkdownBlockCache.shared::blocksFor,
 ) {
     private var latestText: String? = null
     private var latestBlocks: List<MdBlock> = emptyList()
     private var previousText: String? = null
     private var previousBlocks: List<MdBlock> = emptyList()
 
-    fun blocksFor(text: String): List<MdBlock> {
+    fun blocksFor(
+        text: String,
+        isStreaming: Boolean = false,
+    ): List<MdBlock> {
         if (text == latestText) return latestBlocks
-        val blocks = if (text == previousText) previousBlocks else parse(text)
+        val blocks =
+            when {
+                text == previousText -> previousBlocks
+                isStreaming -> coalesceBulletRuns(streaming.update(text))
+                else -> parse(text).also { streaming.reset() }
+            }
         previousText = latestText
         previousBlocks = latestBlocks
         latestText = text
@@ -128,16 +143,17 @@ fun MarkdownText(
     isCurrentMatch: Boolean = false,
     modifier: Modifier = Modifier,
     onImageClick: (ImageViewerModel) -> Unit = {},
+    imageCacheScope: String? = null,
 ) {
     val statusColors = LocalHermesStatusColors.current
     val highlights = searchHighlightColors(statusColors)
     val linkColor = MaterialTheme.colorScheme.primary
     val parses = remember { RecentMarkdownParses() }
-    val blocks = remember(text, isStreaming) { parses.blocksFor(text) }
+    val blocks = remember(text, isStreaming) { parses.blocksFor(text, isStreaming) }
     val latexMeasurer = rememberLatexMeasurer()
 
     Column(modifier = modifier.fillMaxWidth()) {
-        for (block in blocks) {
+        blocks.forEachIndexed { blockIndex, block ->
             when (block) {
                 is MdBlock.Code -> {
                     io.wutz.apollo.ui.chat.components.CodeBlockCard(
@@ -286,9 +302,11 @@ fun MarkdownText(
                                     MarkdownText(
                                         text = block.nestedSource,
                                         textColor = textColor,
+                                        isStreaming = isStreaming,
                                         searchQuery = searchQuery,
                                         isCurrentMatch = isCurrentMatch,
                                         onImageClick = onImageClick,
+                                        imageCacheScope = imageCacheScope,
                                     )
                                 }
                             }
@@ -346,9 +364,11 @@ fun MarkdownText(
                                     MarkdownText(
                                         text = block.nestedSource,
                                         textColor = textColor,
+                                        isStreaming = isStreaming,
                                         searchQuery = searchQuery,
                                         isCurrentMatch = isCurrentMatch,
                                         onImageClick = onImageClick,
+                                        imageCacheScope = imageCacheScope,
                                     )
                                 }
                             }
@@ -394,9 +414,11 @@ fun MarkdownText(
                                     MarkdownText(
                                         text = block.nestedSource,
                                         textColor = textColor,
+                                        isStreaming = isStreaming,
                                         searchQuery = searchQuery,
                                         isCurrentMatch = isCurrentMatch,
                                         onImageClick = onImageClick,
+                                        imageCacheScope = imageCacheScope,
                                     )
                                 }
                             }
@@ -443,10 +465,12 @@ fun MarkdownText(
                                 MarkdownText(
                                     text = block.text,
                                     textColor = textColor,
+                                    isStreaming = isStreaming,
                                     searchQuery = searchQuery,
                                     isCurrentMatch = isCurrentMatch,
                                     modifier = Modifier.weight(1f),
                                     onImageClick = onImageClick,
+                                    imageCacheScope = imageCacheScope,
                                 )
                             }
                         }
@@ -515,6 +539,8 @@ fun MarkdownText(
                                     model = model,
                                     contentDescription = block.alt.ifBlank { null },
                                     isGif = isGif,
+                                    frameKey = imageCacheScope?.let { "$it:md-$blockIndex" },
+                                    cacheScope = imageCacheScope,
                                     onClick = {
                                         onImageClick(
                                             ImageViewerModel(
@@ -522,6 +548,7 @@ fun MarkdownText(
                                                 name = block.alt,
                                                 mimeType = if (isGif) "image/gif" else "image/*",
                                                 allowLocalFiles = false,
+                                                cacheScope = imageCacheScope,
                                             ),
                                         )
                                     },

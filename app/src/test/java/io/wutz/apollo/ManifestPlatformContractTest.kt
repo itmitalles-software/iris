@@ -69,4 +69,12 @@ class ManifestPlatformContractTest {
             .apply { isNamespaceAware = true }
             .newDocumentBuilder()
             .parse(listOf(File(path), File("app/$path")).first { it.exists() })
+
+    @Test
+    fun `FileProvider shares only the sent attachments of the private files directory`() {
+        val filesPaths = parse("src/main/res/xml/file_paths.xml").getElementsByTagName("files-path")
+
+        assertEquals(1, filesPaths.length)
+        assertEquals("chat-send/", (filesPaths.item(0) as Element).getAttribute("path"))
+    }
 }

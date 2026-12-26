@@ -63,6 +63,16 @@ object PcmAudio {
     /** UI meter level 0..1 for an int16 RMS value. */
     fun meterLevel(rms: Double): Float = (rms / METER_FULL_SCALE_RMS).toFloat().coerceIn(0f, 1f)
 
+    /**
+     * Playback buffer of at least 250 ms and [minBufferBytes], rounded up to whole frames: AudioTrack
+     * rejects any other size (250 ms of 22.05 kHz mono are 11025 bytes, half a frame too many).
+     */
+    fun playbackBufferBytes(
+        minBufferBytes: Int,
+        sampleRate: Int,
+        frameBytes: Int,
+    ): Int = (maxOf(minBufferBytes, sampleRate * frameBytes / 4) + frameBytes - 1) / frameBytes * frameBytes
+
     const val BYTES_PER_SAMPLE = 2
     const val WAV_HEADER_BYTES = 44
     private const val METER_FULL_SCALE_RMS = 6_000.0

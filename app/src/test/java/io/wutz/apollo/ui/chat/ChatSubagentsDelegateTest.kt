@@ -13,6 +13,7 @@ import io.wutz.apollo.data.model.SubagentTailResponse
 import io.wutz.apollo.data.ws.SubagentRepository
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -577,5 +578,40 @@ class ChatSubagentsDelegateTest {
             assertNull(recovered?.error)
 
             delegate.closeSubagentTranscript()
+        }
+
+    @Test
+    fun `a list of the previous chat does not reach a new chat`() =
+        testScope.runTest {
+            var runtimeId: String? = "session-123"
+            val switching =
+                ChatSubagentsDelegate(
+                    uiState = uiState,
+                    scope = testScope,
+                    ioDispatcher = testDispatcher,
+                    runtimeSessionId = { runtimeId },
+                    subagentRepository = mockRepository,
+                )
+            coEvery { mockRepository.listSubagents("session-123") } coAnswers {
+                delay(1_000)
+                SubagentListResponse(
+                    subagents = listOf(SubagentListItem(subagentId = "sub-1", goal = "Old task", status = "running")),
+                )
+            }
+
+            switching.hydrateSubagents()
+            advanceTimeBy(500)
+            // "New chat": no session yet, then a new one.
+            runtimeId = null
+            uiState.value = ChatUiState(currentSessionId = null)
+            advanceUntilIdle()
+            assertTrue(uiState.value.subagentIndicators.isEmpty())
+
+            runtimeId = "session-123"
+            switching.hydrateSubagents()
+            advanceTimeBy(500)
+            runtimeId = "session-456"
+            advanceUntilIdle()
+            assertTrue(uiState.value.subagentIndicators.isEmpty())
         }
 }

@@ -3,6 +3,7 @@ package io.wutz.apollo.data.remote
 import io.wutz.apollo.data.model.BulkTasksBody
 import io.wutz.apollo.data.model.CreateBoardBody
 import io.wutz.apollo.data.model.CreateTaskBody
+import io.wutz.apollo.data.model.DecomposeTaskBody
 import io.wutz.apollo.data.model.OrchestrationSettingsUpdate
 import io.wutz.apollo.data.model.ReassignTaskBody
 import io.wutz.apollo.data.model.ReclaimTaskBody
@@ -11,6 +12,7 @@ import io.wutz.apollo.data.model.SpecifyTaskBody
 import io.wutz.apollo.data.model.TaskLinkBody
 import io.wutz.apollo.data.model.TerminateRunBody
 import io.wutz.apollo.data.model.UpdateTaskBody
+import io.wutz.apollo.ui.kanban.components.boardSettingsBody
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.mockwebserver.MockResponse
@@ -243,6 +245,7 @@ class KanbanApiServiceTest {
             val reassignReq = mockServer.takeRequest()
             assertEquals("POST", reassignReq.method)
             assertEquals("/api/plugins/kanban/tasks/t_1/reassign?board=dev", reassignReq.path)
+            assertEquals("""{"profile":"reviewer","reclaim_first":true}""", reassignReq.body.readUtf8())
 
             mockServer.enqueue(
                 MockResponse()
@@ -461,5 +464,79 @@ class KanbanApiServiceTest {
             val request = mockServer.takeRequest()
             assertEquals("POST", request.method)
             assertEquals("/api/plugins/kanban/links?board=dev", request.path)
+        }
+
+    @Test
+    fun testDecomposeIsBoardScopedAndParsesTheOutcome() =
+        runBlocking {
+            mockServer.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody(
+                        """{ "ok": true, "task_id": "t_1", "reason": null, "fanout": true, "child_ids": ["c1", "c2"], "new_title": null }""",
+                    ),
+            )
+
+            val response = api.decomposeTask("t_1", "dev", DecomposeTaskBody(author = "mobile"))
+
+            val body = response.body()!!
+            assertTrue(body.ok && body.fanout)
+            assertEquals(listOf("c1", "c2"), body.childIds)
+            val request = mockServer.takeRequest()
+            assertEquals("POST", request.method)
+            assertEquals("/api/plugins/kanban/tasks/t_1/decompose?board=dev", request.path)
+            assertTrue(request.body.readUtf8().contains("mobile"))
+
+            // A refusal is an ordinary 200 with ok = false and no children.
+            mockServer.enqueue(
+                MockResponse().setResponseCode(200).setBody("""{ "ok": false, "task_id": "t_1", "reason": "x" }"""),
+            )
+            val refused = api.decomposeTask("t_1", "dev").body()!!
+            assertTrue(!refused.ok && !refused.fanout && refused.childIds.isEmpty())
+        }
+
+    @Test
+    fun testHomeChannelsAndSubscriptionToggles() =
+        runBlocking {
+            mockServer.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody(
+                        """{ "home_channels": [
+                            { "platform": "telegram", "chat_id": "1", "thread_id": "", "name": "Home", "subscribed": true },
+                            { "platform": "discord", "chat_id": "2", "thread_id": "", "name": "Ops", "subscribed": false }
+                        ] }""",
+                    ),
+            )
+            val channels = api.getHomeChannels(taskId = "t_1", board = "dev").body()!!.homeChannels
+            assertEquals(listOf("telegram", "discord"), channels.map { it.platform })
+            assertEquals(listOf(true, false), channels.map { it.subscribed })
+            assertEquals("Ops", channels[1].name)
+            assertEquals("/api/plugins/kanban/home-channels?task_id=t_1&board=dev", mockServer.takeRequest().path)
+
+            mockServer.enqueue(MockResponse().setResponseCode(200).setBody("""{ "ok": true }"""))
+            assertTrue(api.subscribeHomeChannel("t_1", "telegram", "dev").isSuccessful)
+            val subscribe = mockServer.takeRequest()
+            assertEquals("POST", subscribe.method)
+            assertEquals("/api/plugins/kanban/tasks/t_1/home-subscribe/telegram?board=dev", subscribe.path)
+
+            mockServer.enqueue(MockResponse().setResponseCode(200).setBody("""{ "ok": true }"""))
+            assertTrue(api.unsubscribeHomeChannel("t_1", "telegram", "dev").isSuccessful)
+            val unsubscribe = mockServer.takeRequest()
+            assertEquals("DELETE", unsubscribe.method)
+            assertEquals("/api/plugins/kanban/tasks/t_1/home-subscribe/telegram?board=dev", unsubscribe.path)
+        }
+
+    @Test
+    fun testBoardSettingsSendEmptyTextToClearIt() =
+        runBlocking {
+            mockServer.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+
+            api.updateBoard("dev", boardSettingsBody(" Dev ", description = " ", defaultWorkdir = "", projectId = null))
+
+            assertEquals(
+                """{"name":"Dev","description":"","default_workdir":"","project_id":""}""",
+                mockServer.takeRequest().body.readUtf8(),
+            )
         }
 }

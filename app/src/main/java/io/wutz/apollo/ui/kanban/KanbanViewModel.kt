@@ -75,6 +75,8 @@ data class KanbanUiState(
     val profiles: List<KanbanProfile> = emptyList(),
     val projects: List<KanbanProject> = emptyList(),
     val orchestration: OrchestrationSettings? = null,
+    val isLoadingOrchestration: Boolean = false,
+    val orchestrationLoadFailed: Boolean = false,
     val modelProviders: List<ModelProvider> = emptyList(),
     val pinnedModels: List<PinnedModel> = emptyList(),
     val isLive: Boolean = false,
@@ -87,7 +89,11 @@ data class KanbanUiState(
     val selectedCurrentStepKey: String? = null,
     val activeWorkers: List<KanbanActiveWorker> = emptyList(),
     val isLoadingWorkers: Boolean = false,
-)
+) {
+    /** Settings that may be edited: null until the server answered, so defaults are never saved over real values. */
+    val editableOrchestration: OrchestrationSettings?
+        get() = orchestration.takeUnless { isLoadingOrchestration || orchestrationLoadFailed }
+}
 
 fun filterKanbanTasks(
     tasks: List<KanbanTask>,
@@ -202,6 +208,7 @@ class KanbanViewModel(
     private var eventsClient: KanbanEventsClient? = null
     private var eventsBoard: String? = null
     private var reloadJob: Job? = null
+    private var orchestrationJob: Job? = null
     private var currentLoadGen: Int = 0
     internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 
@@ -445,17 +452,21 @@ class KanbanViewModel(
     }
 
     fun loadOrchestration() {
-        viewModelScope.launch {
-            when (val result = repository.getOrchestration()) {
-                is NetworkResult.Success -> {
-                    _uiState.update { it.copy(orchestration = result.data) }
-                }
+        orchestrationJob?.cancel()
+        _uiState.update { it.copy(isLoadingOrchestration = true, orchestrationLoadFailed = false) }
+        orchestrationJob =
+            viewModelScope.launch {
+                when (val result = repository.getOrchestration()) {
+                    is NetworkResult.Success -> {
+                        _uiState.update { it.copy(orchestration = result.data, isLoadingOrchestration = false) }
+                    }
 
-                is NetworkResult.Failure -> {
-                    // Do not block UI if orchestration fetch fails
+                    is NetworkResult.Failure -> {
+                        // The board stays usable; only the settings dialog reports this.
+                        _uiState.update { it.copy(isLoadingOrchestration = false, orchestrationLoadFailed = true) }
+                    }
                 }
             }
-        }
     }
 
     fun loadModelOptions() {
@@ -580,6 +591,7 @@ class KanbanViewModel(
     fun createTask(
         body: CreateTaskBody,
         targetStatus: String = "todo",
+        onCreated: () -> Unit = {},
     ) {
         val board = _uiState.value.selectedBoard ?: return
         if (_uiState.value.isCreatingTask) return
@@ -626,6 +638,7 @@ class KanbanViewModel(
                             }
                         }
                     _uiState.update { it.copy(isCreatingTask = false, toastMessage = msg) }
+                    onCreated()
                     reloadBoardSilently()
                 }
 
@@ -1316,6 +1329,8 @@ class KanbanViewModel(
      */
     private fun connectEvents(board: KanbanBoard) {
         if (liveUpdatesPaused) return
+        // A slower load of a board that is no longer selected must not take the socket back.
+        if (_uiState.value.selectedBoard?.id != board.id) return
         if (eventsBoard == board.id && _uiState.value.isLive) return
         eventsBoard = board.id
         val client = eventsClient ?: eventsClientProvider().also { eventsClient = it }

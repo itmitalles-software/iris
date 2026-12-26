@@ -2,6 +2,7 @@ package io.wutz.apollo.notification
 
 import android.util.Log
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkObject
@@ -10,7 +11,7 @@ import io.mockk.verify
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.remote.NetworkMonitor
 import io.wutz.apollo.data.ws.ConnectionStatus
-import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -194,7 +195,7 @@ class BackgroundConnectionControllerTest {
                 appInForeground = false,
                 isDeparting = false,
                 keepConnectedOptIn = true,
-                pendingReply = true,
+                pendingReply = false,
                 isEligibleForConnection = true,
                 status = ConnectionStatus.CONNECTED,
                 isAutoReconnect = true,
@@ -223,7 +224,7 @@ class BackgroundConnectionControllerTest {
                 appInForeground = false,
                 isDeparting = false,
                 keepConnectedOptIn = false,
-                pendingReply = true,
+                pendingReply = false,
                 isEligibleForConnection = true,
                 status = ConnectionStatus.CONNECTED,
                 isAutoReconnect = true,
@@ -245,13 +246,13 @@ class BackgroundConnectionControllerTest {
     fun testDefaultSnapshot_whenNotReady_returnsIneligibleSnapshotWithoutReadingServerStore() {
         mockkObject(AuthManager)
         mockkObject(ChatNotificationService)
-        mockkObject(HermesWsClient)
+        val mockWs = mockk<HermesWsConnection>()
         mockkObject(NetworkMonitor)
         try {
             every { AuthManager.initializationState } returns MutableStateFlow(AuthManager.InitializationState.Loading)
             every { ChatNotificationService.isAppInForeground() } returns true
 
-            val snapshot = BackgroundConnectionController.defaultSnapshot()
+            val snapshot = BackgroundConnectionController.defaultSnapshot(wsClient = mockWs)
 
             assertFalse(snapshot.isEligibleForConnection)
             assertFalse(snapshot.keepConnectedOptIn)
@@ -271,7 +272,6 @@ class BackgroundConnectionControllerTest {
         } finally {
             unmockkObject(AuthManager)
             unmockkObject(ChatNotificationService)
-            unmockkObject(HermesWsClient)
             unmockkObject(NetworkMonitor)
         }
     }
@@ -280,7 +280,7 @@ class BackgroundConnectionControllerTest {
     fun testDefaultSnapshot_whenReadyGatedModeWithNullToken_isEligibleForConnection() {
         mockkObject(AuthManager)
         mockkObject(ChatNotificationService)
-        mockkObject(HermesWsClient)
+        val mockWs = mockk<HermesWsConnection>()
         mockkObject(NetworkMonitor)
         try {
             every { AuthManager.initializationState } returns MutableStateFlow(AuthManager.InitializationState.Ready)
@@ -290,11 +290,11 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.isNotifySessionCompletions() } returns false
             every { AuthManager.isAutoReconnect() } returns true
             every { ChatNotificationService.isAppInForeground() } returns false
-            every { HermesWsClient.pendingReply } returns false
-            every { HermesWsClient.connectionStatus } returns MutableStateFlow(ConnectionStatus.CONNECTED)
+            every { mockWs.pendingReply } returns false
+            every { mockWs.connectionStatus } returns MutableStateFlow(ConnectionStatus.CONNECTED)
             every { NetworkMonitor.isConnected } returns MutableStateFlow(true)
 
-            val snapshot = BackgroundConnectionController.defaultSnapshot()
+            val snapshot = BackgroundConnectionController.defaultSnapshot(wsClient = mockWs)
             assertTrue(snapshot.isEligibleForConnection)
             assertEquals(ConnectionStatus.CONNECTED, snapshot.status)
 
@@ -305,7 +305,6 @@ class BackgroundConnectionControllerTest {
         } finally {
             unmockkObject(AuthManager)
             unmockkObject(ChatNotificationService)
-            unmockkObject(HermesWsClient)
             unmockkObject(NetworkMonitor)
         }
     }
@@ -314,7 +313,7 @@ class BackgroundConnectionControllerTest {
     fun testDefaultSnapshot_whenReadyNotGatedModeAndNullToken_isNotEligible() {
         mockkObject(AuthManager)
         mockkObject(ChatNotificationService)
-        mockkObject(HermesWsClient)
+        val mockWs = mockk<HermesWsConnection>()
         mockkObject(NetworkMonitor)
         try {
             every { AuthManager.initializationState } returns MutableStateFlow(AuthManager.InitializationState.Ready)
@@ -324,11 +323,11 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.isNotifySessionCompletions() } returns false
             every { AuthManager.isAutoReconnect() } returns true
             every { ChatNotificationService.isAppInForeground() } returns false
-            every { HermesWsClient.pendingReply } returns false
-            every { HermesWsClient.connectionStatus } returns MutableStateFlow(ConnectionStatus.DISCONNECTED)
+            every { mockWs.pendingReply } returns false
+            every { mockWs.connectionStatus } returns MutableStateFlow(ConnectionStatus.DISCONNECTED)
             every { NetworkMonitor.isConnected } returns MutableStateFlow(true)
 
-            val snapshot = BackgroundConnectionController.defaultSnapshot()
+            val snapshot = BackgroundConnectionController.defaultSnapshot(wsClient = mockWs)
             assertFalse(snapshot.isEligibleForConnection)
 
             val decision = BackgroundConnectionPolicy.evaluate(snapshot)
@@ -338,7 +337,6 @@ class BackgroundConnectionControllerTest {
         } finally {
             unmockkObject(AuthManager)
             unmockkObject(ChatNotificationService)
-            unmockkObject(HermesWsClient)
             unmockkObject(NetworkMonitor)
         }
     }
@@ -347,7 +345,7 @@ class BackgroundConnectionControllerTest {
     fun testDefaultSnapshot_whenAuthExpired_policyReleasesService() {
         mockkObject(AuthManager)
         mockkObject(ChatNotificationService)
-        mockkObject(HermesWsClient)
+        val mockWs = mockk<HermesWsConnection>()
         mockkObject(NetworkMonitor)
         try {
             every { AuthManager.initializationState } returns MutableStateFlow(AuthManager.InitializationState.Ready)
@@ -357,11 +355,11 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.isNotifySessionCompletions() } returns false
             every { AuthManager.isAutoReconnect() } returns true
             every { ChatNotificationService.isAppInForeground() } returns false
-            every { HermesWsClient.pendingReply } returns false
-            every { HermesWsClient.connectionStatus } returns MutableStateFlow(ConnectionStatus.AUTH_EXPIRED)
+            every { mockWs.pendingReply } returns false
+            every { mockWs.connectionStatus } returns MutableStateFlow(ConnectionStatus.AUTH_EXPIRED)
             every { NetworkMonitor.isConnected } returns MutableStateFlow(true)
 
-            val snapshot = BackgroundConnectionController.defaultSnapshot()
+            val snapshot = BackgroundConnectionController.defaultSnapshot(wsClient = mockWs)
             assertTrue(snapshot.isEligibleForConnection)
             assertEquals(ConnectionStatus.AUTH_EXPIRED, snapshot.status)
 
@@ -372,7 +370,6 @@ class BackgroundConnectionControllerTest {
         } finally {
             unmockkObject(AuthManager)
             unmockkObject(ChatNotificationService)
-            unmockkObject(HermesWsClient)
             unmockkObject(NetworkMonitor)
         }
     }
@@ -381,7 +378,7 @@ class BackgroundConnectionControllerTest {
     fun testDefaultSnapshot_whenAutoReconnectDisabledAndDisconnected_policyReleasesService() {
         mockkObject(AuthManager)
         mockkObject(ChatNotificationService)
-        mockkObject(HermesWsClient)
+        val mockWs = mockk<HermesWsConnection>()
         mockkObject(NetworkMonitor)
         try {
             every { AuthManager.initializationState } returns MutableStateFlow(AuthManager.InitializationState.Ready)
@@ -391,11 +388,11 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.isNotifySessionCompletions() } returns false
             every { AuthManager.isAutoReconnect() } returns false
             every { ChatNotificationService.isAppInForeground() } returns false
-            every { HermesWsClient.pendingReply } returns false
-            every { HermesWsClient.connectionStatus } returns MutableStateFlow(ConnectionStatus.DISCONNECTED)
+            every { mockWs.pendingReply } returns false
+            every { mockWs.connectionStatus } returns MutableStateFlow(ConnectionStatus.DISCONNECTED)
             every { NetworkMonitor.isConnected } returns MutableStateFlow(true)
 
-            val snapshot = BackgroundConnectionController.defaultSnapshot()
+            val snapshot = BackgroundConnectionController.defaultSnapshot(wsClient = mockWs)
             assertTrue(snapshot.isEligibleForConnection)
             assertEquals(ConnectionStatus.DISCONNECTED, snapshot.status)
             assertFalse(snapshot.isAutoReconnect)
@@ -407,7 +404,6 @@ class BackgroundConnectionControllerTest {
         } finally {
             unmockkObject(AuthManager)
             unmockkObject(ChatNotificationService)
-            unmockkObject(HermesWsClient)
             unmockkObject(NetworkMonitor)
         }
     }
@@ -488,5 +484,37 @@ class BackgroundConnectionControllerTest {
 
         assertFalse("completion notifications still need the live connection", leaseReleased)
         assertFalse(serviceStopped)
+    }
+
+    @Test
+    fun testOnReplyCompleted_whenAnotherSessionStillOwesAReply_keepsService() {
+        var serviceCompleted = false
+        var notifiedState: BackgroundNotificationState? = null
+        var pendingReply = true
+        val controller =
+            BackgroundConnectionController(
+                snapshotProvider = {
+                    BackgroundConnectionSnapshot(
+                        appInForeground = false,
+                        isDeparting = false,
+                        keepConnectedOptIn = false,
+                        pendingReply = pendingReply,
+                        isEligibleForConnection = true,
+                        status = ConnectionStatus.CONNECTED,
+                        isAutoReconnect = true,
+                        hasActiveNetwork = true,
+                    )
+                },
+                requestServiceComplete = { serviceCompleted = true },
+                onNotificationStateChanged = { state -> notifiedState = state },
+            )
+
+        controller.onReplyCompleted(1L)
+        assertFalse(serviceCompleted)
+        assertEquals(BackgroundNotificationState.WaitingForReplies, notifiedState)
+
+        pendingReply = false
+        controller.onReplyCompleted(1L)
+        assertTrue(serviceCompleted)
     }
 }

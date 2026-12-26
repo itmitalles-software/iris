@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -30,7 +31,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -54,7 +53,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -100,6 +98,7 @@ import io.wutz.apollo.applock.LocalAppLocked
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.Attachment
 import io.wutz.apollo.data.model.AttachmentSource
+import io.wutz.apollo.data.model.TodoItem
 import io.wutz.apollo.data.model.reasoningSupport
 import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.ws.ConnectionStatus
@@ -122,6 +121,7 @@ import io.wutz.apollo.ui.chat.components.ConnectionSetupSheet
 import io.wutz.apollo.ui.chat.components.ContextDetailSheet
 import io.wutz.apollo.ui.chat.components.ContextUsageChip
 import io.wutz.apollo.ui.chat.components.GatewayNoticeLine
+import io.wutz.apollo.ui.chat.components.KeptVoiceNotes
 import io.wutz.apollo.ui.chat.components.MediaViewerDialog
 import io.wutz.apollo.ui.chat.components.PendingSendRecovery
 import io.wutz.apollo.ui.chat.components.ProjectBadge
@@ -155,9 +155,12 @@ import io.wutz.apollo.ui.chat.voice.VoiceConversationPanel
 import io.wutz.apollo.ui.chat.voice.rememberVoiceConversationStarter
 import io.wutz.apollo.ui.common.ActionProgressDialog
 import io.wutz.apollo.ui.common.AutoScrollingTitleText
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.CredentialWarningBanner
 import io.wutz.apollo.ui.common.HermesScaffold
+import io.wutz.apollo.ui.common.LocalDrawerGestureController
 import io.wutz.apollo.ui.common.NavIcon
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.model.components.ModelPickerDialog
 import io.wutz.apollo.ui.settings.SettingsViewModel
@@ -204,6 +207,7 @@ fun ChatScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val timelineState by viewModel.timelineState.collectAsStateWithLifecycle()
+    val atContext by viewModel.atContextState.collectAsStateWithLifecycle()
     // Streaming flushes (~30 per second) only change the transcript. Its State is read inside
     // ObservedTranscript and TranscriptTailFollower, so a flush recomposes the list and the tail
     // follower instead of this whole screen; the message list itself is derived below.
@@ -241,6 +245,7 @@ fun ChatScreen(
 
                     Lifecycle.Event.ON_RESUME -> {
                         viewModel.refreshSettings()
+                        viewModel.onForegroundResume()
                         connectorsViewModel.onResume()
                         val legacyBrowserReturned = connectorsViewModel.browserReturned()
                         val operationId = viewModel.connectionBrowserReturned()
@@ -283,7 +288,7 @@ fun ChatScreen(
     val listState = rememberLazyListState(prefetchStrategy = ChatTimelineNoPrefetchStrategy)
     val scrollScope = rememberCoroutineScope()
     val scrollController = rememberChatScrollController(listState, scrollScope)
-    var showContextSheet by remember { mutableStateOf(false) }
+    var showContextSheet by rememberSaveable { mutableStateOf(false) }
     var pendingSavePath by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingSaveName by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingSaveMimeType by rememberSaveable { mutableStateOf<String?>(null) }
@@ -343,6 +348,7 @@ fun ChatScreen(
     // Continuous bottom-follow tracking from LazyListState (issue #682).
     LaunchedEffect(Unit) {
         scrollController.observeUserScrollPosition()
+        scrollController.observeViewportHeight()
     }
 
     // Drive follow + unseen tracking from a stable tail-content key covering
@@ -357,6 +363,7 @@ fun ChatScreen(
         subagentIndicators = state.subagentIndicators,
         todos = state.todos,
         clarifyRequest = state.clarifyRequest,
+        vaultPrompts = listOf(state.vaultUnlockPrompt, state.vaultSaveLoginPrompt, state.vaultCodePrompt),
     )
     LaunchedEffect(timelineState.historyAnchorRowId) {
         if (timelineState.isHistorical && displayedMessages.isNotEmpty()) {
@@ -576,7 +583,7 @@ fun ChatScreen(
                 if (!terminalBackend.isNullOrBlank() && terminalBackend != "local") {
                     Spacer(modifier = Modifier.width(8.dp))
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ) {
@@ -595,12 +602,15 @@ fun ChatScreen(
             SnackbarHost(snackbarHostState) { data ->
                 val statusColors = LocalHermesStatusColors.current
                 val isDownloadComplete = data.visuals is ChatSuccessSnackbarVisuals
+                val contentColor =
+                    if (isDownloadComplete) statusColors.onSuccess else MaterialTheme.colorScheme.onErrorContainer
                 Snackbar(
                     snackbarData = data,
                     containerColor =
                         if (isDownloadComplete) statusColors.success else MaterialTheme.colorScheme.errorContainer,
-                    contentColor =
-                        if (isDownloadComplete) statusColors.onSuccess else MaterialTheme.colorScheme.onErrorContainer,
+                    contentColor = contentColor,
+                    actionColor = contentColor,
+                    dismissActionContentColor = contentColor,
                 )
             }
         },
@@ -760,6 +770,8 @@ fun ChatScreen(
             // newer release exists. Tapping "Update" opens the in-place dialog.
             ChatAppUpdateSection()
 
+            val drawer = LocalDrawerGestureController.current
+            BackHandler(enabled = searchState.isActive && drawer?.isDrawerOpen != true) { viewModel.clearSearch() }
             AnimatedVisibility(
                 visible = searchState.isActive,
                 enter = expandVertically() + fadeIn(),
@@ -785,6 +797,9 @@ fun ChatScreen(
                             onNavigateUp = { viewModel.navigateSearchMatch(-1) },
                             onNavigateDown = { viewModel.navigateSearchMatch(1) },
                             onClose = { viewModel.clearSearch() },
+                            hasOlderMessages = state.hasOlderMessages && !timelineState.isHistorical,
+                            isSearchingOlder = searchState.isSearchingOlder,
+                            onSearchOlder = viewModel::searchOlderMessages,
                         )
                     }
                 }
@@ -993,6 +1008,15 @@ fun ChatScreen(
                 )
             }
 
+            if (!state.isTranscribingVoiceNote && !voiceState.isActive) {
+                KeptVoiceNotes(
+                    count = state.keptVoiceNotes,
+                    canRetry = state.isConnected,
+                    onRetry = viewModel::retryVoiceNote,
+                    onDiscard = viewModel::discardVoiceNotes,
+                )
+            }
+
             if (voiceState.isActive) {
                 VoiceConversationPanel(
                     state = voiceState,
@@ -1059,6 +1083,8 @@ fun ChatScreen(
                     fastSupported = state.currentModelCapabilities?.fast == true,
                     isFastModeChanging = state.isFastModeChanging,
                     onToggleFastMode = { viewModel.toggleFastMode() },
+                    atSuggestions = atContext.items,
+                    onAtWordChange = viewModel::onAtWordChanged,
                 )
             }
         }
@@ -1185,6 +1211,7 @@ fun ChatScreen(
                     title = image.name.ifBlank { null },
                     mimeType = image.mimeType,
                     allowLocalFiles = image.allowLocalFiles,
+                    cacheScope = image.cacheScope,
                 )
             }
 
@@ -1275,6 +1302,7 @@ private fun TranscriptTailFollower(
     subagentIndicators: List<SubagentIndicator>,
     todos: List<TodoItem>,
     clarifyRequest: ClarifyUi?,
+    vaultPrompts: List<Any?>,
 ) {
     val streamingState by streamingStateFlow.collectAsStateWithLifecycle()
     LaunchedEffect(
@@ -1285,6 +1313,7 @@ private fun TranscriptTailFollower(
         subagentIndicators,
         todos,
         clarifyRequest,
+        vaultPrompts,
     ) {
         if (isHistorical) {
             scrollController.pauseFollowing()
@@ -1298,6 +1327,7 @@ private fun TranscriptTailFollower(
                     isThinking = streamingState.isThinking,
                     subagentIndicators = subagentIndicators,
                     clarifyRequest = clarifyRequest,
+                    vaultPrompts = vaultPrompts,
                 ),
             messageCount = displayedMessages.size,
         )

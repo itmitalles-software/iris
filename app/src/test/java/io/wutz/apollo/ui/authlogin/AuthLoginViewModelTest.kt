@@ -2,6 +2,7 @@ package io.wutz.apollo.ui.authlogin
 
 import android.app.Application
 import android.util.Log
+import androidx.lifecycle.viewModelScope
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -13,6 +14,7 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
 import io.wutz.apollo.R
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.SessionListResponse
 import io.wutz.apollo.data.remote.ApiClient
@@ -20,19 +22,19 @@ import io.wutz.apollo.data.remote.CertificateBindings
 import io.wutz.apollo.data.remote.ClientCertificates
 import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.remote.OkHttpProvider
-import io.wutz.apollo.data.remote.ServerEndpoint
 import io.wutz.apollo.data.remote.await
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.testutil.drainViewModelScope
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -42,21 +44,24 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthLoginViewModelTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule(UnconfinedTestDispatcher())
     private lateinit var viewModel: AuthLoginViewModel
     private val app = mockk<Application>(relaxed = true)
     private val mockProbeClient = mockk<OkHttpClient>(relaxed = true)
 
     @Before
     fun setup() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
         mockkObject(AuthManager)
         every { AuthManager.getBaseUrl() } returns "https://127.0.0.1:9119/"
         every { AuthManager.getConnectionProfiles() } returns emptyList()
+        every { AuthManager.getSelectedProfileId() } returns null
 
         mockkObject(OkHttpProvider)
         every { OkHttpProvider.probe } returns mockProbeClient
@@ -77,10 +82,9 @@ class AuthLoginViewModelTest {
     @After
     fun teardown() {
         viewModel.clearConnectionState()
-        // The view model runs on the real Dispatchers.IO. Let its in-flight work end before Main is reset, or the
+        // The view model runs on the real Dispatchers.IO. Let its in-flight work end before the rule resets Main, or the
         // result resumes on an unset Main and fails an unrelated test later in the same JVM (#60).
         viewModel.drainViewModelScope()
-        Dispatchers.resetMain()
         unmockkAll()
     }
 
@@ -472,5 +476,81 @@ class AuthLoginViewModelTest {
         assertNull(state.errorMessage)
         verify { AuthManager.setToken("a\"b") }
         verify { AuthManager.setWsAuthParam("ticket") }
+    }
+
+    // ── Connection switched while a sign-in is running ──
+
+    @Test
+    fun `a token sign-in for the previous connection is discarded`() {
+        probeIntoAllMode()
+        val tempApi = stubSuccessfulTokenLogin("tok-123")
+        every { AuthManager.getSelectedProfileId() } returns "server-a"
+        coEvery { tempApi.getSessions() } coAnswers {
+            every { AuthManager.getSelectedProfileId() } returns "server-b"
+            retrofit2.Response.success(mockk<SessionListResponse>(relaxed = true))
+        }
+
+        viewModel.onTokenChange("tok-123")
+        viewModel.connect()
+        val state = runBlocking { withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } } }
+
+        assertFalse(state.connectionSuccess)
+        coVerify(exactly = 1) { tempApi.getSessions() }
+        verify(exactly = 0) { AuthManager.setBaseUrl(any()) }
+        verify(exactly = 0) { AuthManager.setToken(any()) }
+        coVerify(exactly = 0) { ProfileSwitchCoordinator.switchConnectionProfile(any()) }
+    }
+
+    // ── Secrets do not outlive the sign-in ──
+
+    @Test
+    fun `a successful sign-in clears the secrets and the form starts over`() {
+        probeIntoAllMode()
+        stubSuccessfulTokenLogin("tok-123")
+
+        viewModel.onPasswordChange("s3cret")
+        viewModel.onTokenChange("tok-123")
+        viewModel.connect()
+        val state = runBlocking { withTimeout(5_000) { viewModel.uiState.first { it.connectionSuccess } } }
+
+        assertEquals("", state.token)
+        assertEquals("", state.password)
+        viewModel.clearConnectionState()
+        assertFalse(viewModel.uiState.value.connectionSuccess)
+        assertNull(viewModel.uiState.value.authMode)
+        assertEquals("https://127.0.0.1:9119/", viewModel.uiState.value.baseUrl)
+    }
+
+    @Test
+    fun `a late answer for the previous address does not fill the new form`() {
+        val release = CompletableDeferred<Unit>()
+        val statusCall = mockk<okhttp3.Call>()
+        val homepageCall = mockk<okhttp3.Call>()
+        every { mockProbeClient.newCall(match { it.url.encodedPath == "/api/status" }) } returns statusCall
+        every { mockProbeClient.newCall(match { it.url.encodedPath == "/" }) } returns homepageCall
+        val response = mockk<Response>()
+        every { response.isSuccessful } returns true
+        every { response.body.string() } returns """{"auth_required":false}"""
+        coEvery { statusCall.await() } coAnswers {
+            release.await()
+            response
+        }
+        coEvery { homepageCall.await() } throws IOException("homepage unavailable")
+
+        viewModel.probe()
+        viewModel.onBaseUrlChange("https://other.test:9443/")
+        assertFalse(viewModel.uiState.value.probing)
+        release.complete(Unit)
+        // Let the first check end; it must not touch the form any more.
+        runBlocking {
+            withTimeout(5_000) {
+                viewModel.viewModelScope.coroutineContext.job.children
+                    .toList()
+                    .joinAll()
+            }
+        }
+
+        assertNull(viewModel.uiState.value.authMode)
+        assertNull(viewModel.uiState.value.errorMessage)
     }
 }

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -27,6 +26,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import io.wutz.apollo.R
 import io.wutz.apollo.theme.Spacing
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.mcp.AddServerMode
 import io.wutz.apollo.ui.mcp.McpServersUiState
 import io.wutz.apollo.ui.mcp.McpServersViewModel

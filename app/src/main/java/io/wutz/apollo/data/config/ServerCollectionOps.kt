@@ -1,8 +1,5 @@
 package io.wutz.apollo.data.config
 
-import io.wutz.apollo.data.remote.CleartextPolicy
-import io.wutz.apollo.data.remote.ServerEndpoint
-
 fun ServerStoreState.addOrUpdate(profile: ConnectionProfile): ServerStoreState {
     val updated = connectionProfiles.filter { it.id != profile.id } + profile
     return copy(connectionProfiles = updated)

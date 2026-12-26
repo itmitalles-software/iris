@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Download
@@ -33,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.Attachment
+import io.wutz.apollo.data.model.gatewayPathFromUrl
 
 /**
  * Renders a message's attachments, shared by user bubbles and agent messages.
@@ -51,6 +51,7 @@ internal fun InlineAttachmentList(
     onImageClick: (ImageViewerModel) -> Unit,
     diagnosticId: String? = null,
     frameKeyPrefix: String? = null,
+    cacheScope: String? = frameKeyPrefix,
 ) {
     if (attachments.isNullOrEmpty()) return
     Spacer(modifier = Modifier.height(6.dp))
@@ -59,6 +60,7 @@ internal fun InlineAttachmentList(
             attachment = attachment,
             diagnosticId = diagnosticId?.let { "$it:$index" },
             frameKey = frameKeyPrefix?.let { "$it:$index" },
+            cacheScope = cacheScope,
             textColor = textColor,
             onOpen = onOpen,
             onSave = onSave,
@@ -87,6 +89,7 @@ internal fun InlineAttachment(
     onImageClick: (ImageViewerModel) -> Unit,
     diagnosticId: String? = null,
     frameKey: String? = null,
+    cacheScope: String? = null,
 ) {
     val attachmentPath = attachment.gatewayUrl?.let(::gatewayPathFromUrl) ?: attachment.name
     val isSaving = savingPath != null && savingPath == attachmentPath
@@ -114,6 +117,7 @@ internal fun InlineAttachment(
             model = attachment.uri,
             diagnosticId = diagnosticId,
             frameKey = frameKey,
+            cacheScope = cacheScope,
             contentDescription = attachment.name,
             isGif = attachment.isGif,
             onClick = {
@@ -122,6 +126,7 @@ internal fun InlineAttachment(
                         model = attachment.uri,
                         name = attachment.name,
                         mimeType = if (attachment.isGif) "image/gif" else attachment.mimeType,
+                        cacheScope = cacheScope,
                     ),
                 )
             },
@@ -129,7 +134,7 @@ internal fun InlineAttachment(
     } else {
         // Non-image file — native save picker on the trailing action.
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.medium,
             color = textColor.copy(alpha = 0.08f),
             border = BorderStroke(1.dp, textColor.copy(alpha = 0.16f)),
             modifier = clickable,
@@ -139,7 +144,7 @@ internal fun InlineAttachment(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Icon(

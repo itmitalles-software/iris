@@ -133,6 +133,8 @@ class WsTransportDeviceTest {
             transport =
                 WsTransport(
                     scope = scope,
+                    auth = AuthManagerWsAuthSource(),
+                    json = json,
                     outboundLock = lock,
                     reconnectPolicy = ReconnectPolicy(),
                     connectionHealth = health,

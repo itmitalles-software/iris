@@ -9,18 +9,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,12 +33,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.SubscriptionCurrent
 import io.wutz.apollo.data.model.SubscriptionStateResponse
+import io.wutz.apollo.ui.common.ConfirmDialog
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.LoadingState
 import io.wutz.apollo.ui.common.NavIcon
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.common.listContentPadding
 import io.wutz.apollo.ui.common.listItemSpacing
@@ -49,12 +53,9 @@ fun BillingScreen(
     viewModel: BillingViewModel = viewModel { BillingViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) {
-        if (state.subscription == null && state.usage == null && !state.featureUnavailable) {
-            viewModel.load()
-        }
-    }
+    LaunchedEffect(dataScope) { viewModel.loadForCurrentScope() }
 
     HermesScaffold(
         title = { Text(stringResource(R.string.screen_billing)) },
@@ -93,7 +94,7 @@ fun BillingScreen(
 }
 
 @Composable
-private fun BillingContent(
+internal fun BillingContent(
     state: BillingUiState,
     onUpgrade: (String) -> Unit,
     onChange: (String?, Boolean?) -> Unit,
@@ -116,12 +117,20 @@ private fun BillingContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OutlinedButton(
-                            onClick = { onChange(null, true) },
-                            enabled = !state.isActionInFlight,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(stringResource(R.string.billing_cancel))
+                        if (sub.current.cancel_at_period_end == true) {
+                            OutlinedButton(
+                                onClick = onResume,
+                                enabled = !state.isActionInFlight,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(stringResource(R.string.billing_resume_subscription))
+                            }
+                        } else {
+                            CancelSubscriptionButton(
+                                enabled = !state.isActionInFlight,
+                                onCancelSubscription = { onChange(null, true) },
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 }
@@ -135,7 +144,7 @@ private fun BillingContent(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(
                         text = state.errorMessage.asString(),
@@ -152,7 +161,7 @@ private fun BillingContent(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(
                         text = state.actionMessage.asString(),
@@ -175,12 +184,47 @@ private fun BillingContent(
     }
 }
 
+/** Asks first: the button changes a paid subscription. */
+@Composable
+private fun CancelSubscriptionButton(
+    enabled: Boolean,
+    onCancelSubscription: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    OutlinedButton(onClick = { confirming = true }, enabled = enabled, modifier = modifier) {
+        Text(stringResource(R.string.billing_cancel_subscription))
+    }
+    if (confirming) {
+        ConfirmDialog(
+            title = stringResource(R.string.billing_cancel_confirm_title),
+            message = stringResource(R.string.billing_cancel_confirm_desc),
+            onConfirm = {
+                confirming = false
+                onCancelSubscription()
+            },
+            onDismiss = { confirming = false },
+            confirmText = stringResource(R.string.billing_cancel_subscription),
+            dismissText = stringResource(R.string.billing_keep_subscription),
+            isDestructive = true,
+        )
+    }
+}
+
+/** The date the plan renews on, or ends on when its cancellation is scheduled. */
+internal fun SubscriptionCurrent.periodEnd(): String? =
+    if (cancel_at_period_end == true) {
+        cancellation_effective_display ?: cancellation_effective_at ?: cycle_ends_at
+    } else {
+        cycle_ends_at
+    }
+
 @Composable
 private fun PlanCard(subscription: SubscriptionCurrent) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -200,9 +244,23 @@ private fun PlanCard(subscription: SubscriptionCurrent) {
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            if (subscription.cycle_ends_at != null) {
+            val periodEnd = subscription.periodEnd()
+            if (subscription.cancel_at_period_end == true || periodEnd != null) {
                 Text(
-                    text = stringResource(R.string.billing_renews, subscription.cycle_ends_at),
+                    text =
+                        when {
+                            subscription.cancel_at_period_end != true -> {
+                                stringResource(R.string.billing_renews, periodEnd.orEmpty())
+                            }
+
+                            periodEnd != null -> {
+                                stringResource(R.string.billing_cancelled_ends, periodEnd)
+                            }
+
+                            else -> {
+                                stringResource(R.string.billing_cancelled)
+                            }
+                        },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -225,7 +283,7 @@ private fun NoActivePlanCard(subscription: SubscriptionStateResponse) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -255,7 +313,7 @@ private fun UsageBarRow(
 ) {
     val fraction = (bar.fill_fraction ?: 0.0).toFloat().coerceIn(0f, 1f)
     val summary = bar.remaining_display ?: bar.total_display ?: ""
-    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+    Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -279,7 +337,7 @@ private fun UsageBarRow(
                         .fillMaxWidth()
                         .padding(top = 8.dp)
                         .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp)),
+                        .clip(MaterialTheme.shapes.extraSmall),
             )
         }
     }

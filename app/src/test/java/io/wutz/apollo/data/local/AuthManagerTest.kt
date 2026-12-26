@@ -2,8 +2,6 @@ package io.wutz.apollo.data.local
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -41,8 +39,9 @@ class AuthManagerTest {
     private lateinit var mockContext: Context
     private lateinit var testContext: Context
 
+    private var openStoreHook: () -> SecretStore = { SharedPreferencesSecretStore(mockPrefs) }
+
     @Before
-    @Suppress("DEPRECATION") // Mocks the deprecated security-crypto API.
     fun setUp() {
         mockPrefs = mockk(relaxed = true)
         every { mockPrefs.getString("server_custom_headers", null) } returns null
@@ -66,23 +65,11 @@ class AuthManagerTest {
         // Mock filesDir to point to temporary directory for DataStore
         testContext = TestContext(tempFolder.root, mockContext)
 
-        // Mock EncryptedSharedPreferences static methods
-        mockkStatic(EncryptedSharedPreferences::class)
-        every {
-            EncryptedSharedPreferences.create(
-                any<String>(),
-                any<String>(),
-                any<Context>(),
-                any<EncryptedSharedPreferences.PrefKeyEncryptionScheme>(),
-                any<EncryptedSharedPreferences.PrefValueEncryptionScheme>(),
-            )
-        } returns mockPrefs
+        openStoreHook = { SharedPreferencesSecretStore(mockPrefs) }
+        AuthManager.secretStoreFactory = { _, _, _ -> openStoreHook() }
 
-        mockkStatic(MasterKeys::class)
-        every { MasterKeys.getOrCreate(any()) } returns "mockMasterKey"
-
-        // Reset prefs singleton instance using reflection
-        val field = AuthManager::class.java.getDeclaredField("prefsDeferred")
+        // Reset store singleton instance using reflection
+        val field = AuthManager::class.java.getDeclaredField("storeDeferred")
         field.isAccessible = true
         field.set(AuthManager, null)
 
@@ -109,20 +96,20 @@ class AuthManagerTest {
         // server_store.json and surface as UncaughtExceptionsBeforeTest
         // phantoms in whichever test class runs next.
         kotlinx.coroutines.runBlocking { AuthManager.resetAndAwaitForTest() }
+        AuthManager.resetSecretStoreFactoryForTest()
         unmockkAll()
     }
 
     @Test
-    @Suppress("DEPRECATION") // Mocks the deprecated security-crypto API.
     fun delayedKeystoreDoesNotBlockCallerOrExpireAfterTwoSeconds() =
         kotlinx.coroutines.runBlocking {
             AuthManager.resetAndAwaitForTest()
             val entered = java.util.concurrent.CountDownLatch(1)
             val release = java.util.concurrent.CountDownLatch(1)
-            every { MasterKeys.getOrCreate(any()) } answers {
+            openStoreHook = {
                 entered.countDown()
                 check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
-                "mockMasterKey"
+                SharedPreferencesSecretStore(mockPrefs)
             }
             AuthManager.init(testContext)
             try {
@@ -140,16 +127,15 @@ class AuthManagerTest {
         }
 
     @Test
-    @Suppress("DEPRECATION") // Mocks the deprecated security-crypto API.
     fun failedKeystoreCanRetryWithoutClearingCredentials() =
         kotlinx.coroutines.runBlocking {
             AuthManager.resetAndAwaitForTest()
-            every { MasterKeys.getOrCreate(any()) } throws IllegalStateException("keystore unavailable")
+            openStoreHook = { throw IllegalStateException("keystore unavailable") }
             AuthManager.init(testContext)
             val failure = runCatching { AuthManager.awaitInitialization() }.exceptionOrNull()
             org.junit.Assert.assertTrue(failure is IllegalStateException)
             assertEquals(AuthManager.InitializationState.Failed, AuthManager.initializationState.value)
-            every { MasterKeys.getOrCreate(any()) } returns "mockMasterKey"
+            openStoreHook = { SharedPreferencesSecretStore(mockPrefs) }
             every { mockPrefs.getString("token_default", null) } returns "restored-token"
             AuthManager.init(testContext)
             AuthManager.awaitInitialization()
@@ -158,12 +144,15 @@ class AuthManagerTest {
         }
 
     @Test
-    @Suppress("DEPRECATION") // Mocks the deprecated security-crypto API.
     fun undecryptableCredentialsOfferTheResetOnTheFirstFailure() =
         kotlinx.coroutines.runBlocking {
             AuthManager.resetAndAwaitForTest()
-            every { MasterKeys.getOrCreate(any()) } throws
-                java.security.GeneralSecurityException("decryption failed", javax.crypto.AEADBadTagException())
+            openStoreHook = {
+                throw java.security.GeneralSecurityException(
+                    "decryption failed",
+                    javax.crypto.AEADBadTagException(),
+                )
+            }
             AuthManager.init(testContext)
             runCatching { AuthManager.awaitInitialization() }
 
@@ -174,11 +163,10 @@ class AuthManagerTest {
         }
 
     @Test
-    @Suppress("DEPRECATION") // Mocks the deprecated security-crypto API.
     fun aTransientKeystoreErrorOffersTheResetOnlyAfterTheRetryFailedToo() =
         kotlinx.coroutines.runBlocking {
             AuthManager.resetAndAwaitForTest()
-            every { MasterKeys.getOrCreate(any()) } throws java.security.KeyStoreException("keystore not ready")
+            openStoreHook = { throw java.security.KeyStoreException("keystore not ready") }
 
             AuthManager.init(testContext)
             runCatching { AuthManager.awaitInitialization() }
@@ -192,16 +180,15 @@ class AuthManagerTest {
         }
 
     @Test
-    @Suppress("DEPRECATION") // Mocks the deprecated security-crypto API.
     fun aSuccessfulStartClearsTheFailure() =
         kotlinx.coroutines.runBlocking {
             AuthManager.resetAndAwaitForTest()
-            every { MasterKeys.getOrCreate(any()) } throws java.security.KeyStoreException("keystore not ready")
+            openStoreHook = { throw java.security.KeyStoreException("keystore not ready") }
             AuthManager.init(testContext)
             runCatching { AuthManager.awaitInitialization() }
             org.junit.Assert.assertNotNull(AuthManager.initializationFailure.value)
 
-            every { MasterKeys.getOrCreate(any()) } returns "mockMasterKey"
+            openStoreHook = { SharedPreferencesSecretStore(mockPrefs) }
             AuthManager.init(testContext)
             AuthManager.awaitInitialization()
             org.junit.Assert.assertNull(AuthManager.initializationFailure.value)
@@ -709,12 +696,12 @@ class AuthManagerTest {
         AuthManager.setAccent(AccentMode.COLORFUL, AuthManager.getAccentHue())
         assertEquals(AccentMode.COLORFUL, AuthManager.getAccentMode())
         assertEquals(48, AuthManager.getAccentHue())
-        AuthManager.setAccent(AccentMode.RAINBOW, AuthManager.getAccentHue())
-        assertEquals(AccentMode.RAINBOW, AuthManager.getAccentMode())
+        AuthManager.setAccent(AccentMode.NEUTRAL, AuthManager.getAccentHue())
+        assertEquals(AccentMode.NEUTRAL, AuthManager.getAccentMode())
         assertEquals(48, AuthManager.getAccentHue())
         kotlinx.coroutines.runBlocking {
             kotlinx.coroutines.withTimeout(5_000) {
-                AuthManager.accentModeFlow.first { it == AccentMode.RAINBOW }
+                AuthManager.accentModeFlow.first { it == AccentMode.NEUTRAL }
                 AuthManager.accentHueFlow.first { it == 48 }
             }
         }

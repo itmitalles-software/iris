@@ -12,7 +12,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +27,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.theme.LocalHermesStatusColors
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.resolve
 
@@ -145,7 +145,8 @@ fun ReloginDialog(
     val emptyCredentialsError = stringResource(R.string.chat_relogin_error_empty)
     val statusColors = LocalHermesStatusColors.current
     var username by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    // Not saveable: the password must not end up in the saved instance state.
+    var password by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val unknownError = stringResource(R.string.error_unknown)
@@ -179,9 +180,8 @@ fun ReloginDialog(
                     label = { Text(stringResource(R.string.chat_relogin_password)) },
                     singleLine = true,
                     enabled = !isLoading,
-                    visualTransformation =
-                        androidx.compose.ui.text.input
-                            .PasswordVisualTransformation(),
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (errorMessage != null) {

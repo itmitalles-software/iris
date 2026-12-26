@@ -6,36 +6,34 @@ import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.ws.ConnectionStatus
 import io.wutz.apollo.data.ws.HermesWsClient
-import kotlinx.coroutines.Dispatchers
+import io.wutz.apollo.testutil.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatConnectorsViewModelTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
     private val mockDelegate = mockk<ChatConnectorsDelegate>(relaxed = true)
 
     @Before
     fun setup() {
-        Dispatchers.setMain(testDispatcher)
         ActiveSessionHolder.clear()
-        HermesWsClient.setConnectionStatusForTest(ConnectionStatus.DISCONNECTED)
+        HermesWsClient.transport.setConnectionStatusForTest(ConnectionStatus.DISCONNECTED)
     }
 
     @After
     fun tearDown() {
         ActiveSessionHolder.clear()
-        HermesWsClient.setConnectionStatusForTest(ConnectionStatus.DISCONNECTED)
+        HermesWsClient.transport.setConnectionStatusForTest(ConnectionStatus.DISCONNECTED)
         AuthManager.resetAuthStateForTest()
-        Dispatchers.resetMain()
     }
 
     @Test
@@ -92,7 +90,7 @@ class ChatConnectorsViewModelTest {
         ChatConnectorsViewModel(delegate = mockDelegate)
         testDispatcher.scheduler.advanceUntilIdle()
 
-        HermesWsClient.setConnectionStatusForTest(ConnectionStatus.CONNECTED)
+        HermesWsClient.transport.setConnectionStatusForTest(ConnectionStatus.CONNECTED)
         testDispatcher.scheduler.advanceUntilIdle()
 
         verify { mockDelegate.onTransportReconnected() }

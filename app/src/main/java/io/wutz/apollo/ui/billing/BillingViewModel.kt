@@ -4,12 +4,14 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.model.SubscriptionChangeRequest
 import io.wutz.apollo.data.model.SubscriptionStateResponse
 import io.wutz.apollo.data.model.UsageBarsResponse
 import io.wutz.apollo.data.ws.BillingRepository
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -46,6 +48,24 @@ class BillingViewModel : ViewModel() {
     val uiState: StateFlow<BillingUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+
+    /** The server/profile the state belongs to. This ViewModel outlives the screen, so a switch can happen unseen. */
+    private var loadedScope: DataScope? = null
+
+    /** Bumped on a switch: a plan action of the previous server must not report into the new one. */
+    private var scopeGeneration = 0
+
+    /** Called whenever the screen appears: loads once per server/profile and keeps the data on a rotation. */
+    fun loadForCurrentScope() {
+        val scope = currentDataScopeOrNull()
+        if (scope != loadedScope) {
+            loadedScope = scope
+            scopeGeneration++
+            _uiState.value = BillingUiState()
+        }
+        val state = _uiState.value
+        if (state.subscription == null && state.usage == null && !state.featureUnavailable) load()
+    }
 
     fun load() {
         loadJob?.cancel()
@@ -117,7 +137,9 @@ class BillingViewModel : ViewModel() {
     fun preview(subscriptionTypeId: String) {
         viewModelScope.launch {
             _uiState.update { it.copy(isActionInFlight = true, errorMessage = null, actionMessage = null) }
+            val generation = scopeGeneration
             runCatching { BillingRepository.previewSubscription(subscriptionTypeId) }
+                .also { if (generation != scopeGeneration) return@launch }
                 .onSuccess { preview ->
                     if (preview == null) {
                         _uiState.update {
@@ -156,7 +178,9 @@ class BillingViewModel : ViewModel() {
     fun upgrade(subscriptionTypeId: String) {
         viewModelScope.launch {
             _uiState.update { it.copy(isActionInFlight = true, errorMessage = null, actionMessage = null) }
+            val generation = scopeGeneration
             runCatching { BillingRepository.upgradeSubscription(subscriptionTypeId) }
+                .also { if (generation != scopeGeneration) return@launch }
                 .onSuccess { resp ->
                     if (resp == null) {
                         _uiState.update {
@@ -217,7 +241,9 @@ class BillingViewModel : ViewModel() {
     ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isActionInFlight = true, errorMessage = null, actionMessage = null) }
+            val generation = scopeGeneration
             runCatching { BillingRepository.changeSubscription(SubscriptionChangeRequest(subscriptionTypeId, cancel)) }
+                .also { if (generation != scopeGeneration) return@launch }
                 .onSuccess { resp ->
                     if (resp == null) {
                         _uiState.update {
@@ -272,7 +298,9 @@ class BillingViewModel : ViewModel() {
     fun resume() {
         viewModelScope.launch {
             _uiState.update { it.copy(isActionInFlight = true, errorMessage = null, actionMessage = null) }
+            val generation = scopeGeneration
             runCatching { BillingRepository.resumeSubscription() }
+                .also { if (generation != scopeGeneration) return@launch }
                 .onSuccess { resp ->
                     if (resp == null) {
                         _uiState.update {

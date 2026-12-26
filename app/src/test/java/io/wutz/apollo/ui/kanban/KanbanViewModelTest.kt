@@ -14,6 +14,7 @@ import io.wutz.apollo.data.model.KanbanBoardResponse
 import io.wutz.apollo.data.model.KanbanBoardsResponse
 import io.wutz.apollo.data.model.KanbanColumn
 import io.wutz.apollo.data.model.KanbanTask
+import io.wutz.apollo.data.model.OrchestrationSettings
 import io.wutz.apollo.data.model.UpdateTaskResponse
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.KanbanApiService
@@ -23,13 +24,11 @@ import io.wutz.apollo.data.ws.KanbanEvent
 import io.wutz.apollo.data.ws.KanbanEventsClient
 import io.wutz.apollo.data.ws.KanbanEventsEnvelope
 import io.wutz.apollo.data.ws.KanbanLiveStatus
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,12 +36,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class KanbanViewModelTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
     private val mockApi = mockk<KanbanApiService>(relaxed = true)
     private val mockEventsClient = mockk<KanbanEventsClient>(relaxed = true)
 
@@ -84,7 +86,6 @@ class KanbanViewModelTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(testDispatcher)
         mockkObject(ApiClient)
         every { ApiClient.kanbanApi } returns mockApi
         stubBoard()
@@ -92,7 +93,6 @@ class KanbanViewModelTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
         unmockkAll()
     }
 
@@ -519,5 +519,57 @@ class KanbanViewModelTest {
         vm.loadBoards()
         settle()
         verify(exactly = 2) { mockEventsClient.connect(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `orchestration settings are editable only after the server answered`() {
+        val stored = OrchestrationSettings(orchestratorProfile = "lead", autoDecompose = false)
+        coEvery { mockApi.getOrchestration() } returns Response.error(500, "boom".toResponseBody())
+        val vm = createViewModel()
+
+        vm.loadOrchestration()
+        assertNull(vm.uiState.value.editableOrchestration)
+        assertFalse(vm.uiState.value.orchestrationLoadFailed)
+        settle()
+        assertNull(vm.uiState.value.editableOrchestration)
+        assertTrue(vm.uiState.value.orchestrationLoadFailed)
+
+        coEvery { mockApi.getOrchestration() } returns Response.success(stored)
+        vm.loadOrchestration()
+        settle()
+        assertEquals(stored, vm.uiState.value.editableOrchestration)
+
+        // Values of an earlier load may be outdated or belong to another server.
+        coEvery { mockApi.getOrchestration() } returns Response.error(500, "boom".toResponseBody())
+        vm.loadOrchestration()
+        settle()
+        assertNull(vm.uiState.value.editableOrchestration)
+    }
+
+    @Test
+    fun `a slower load of the previous board does not take the events stream back`() {
+        val vm = createViewModel()
+        coEvery { mockApi.getBoard(board = "work", any(), any()) } coAnswers {
+            delay(1_000)
+            Response.success(KanbanBoardResponse(columns = emptyList()))
+        }
+
+        vm.selectBoard(KanbanBoard(id = "work", name = "Work"))
+        vm.selectBoard(KanbanBoard(id = "ops", name = "Ops"))
+        settle()
+
+        verify(exactly = 1) { mockEventsClient.connect(any(), eq("ops"), any(), any(), any()) }
+        verify(exactly = 0) { mockEventsClient.connect(any(), eq("work"), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a filter change during the first load still connects the events stream`() {
+        val vm = createViewModel()
+
+        vm.selectBoard(KanbanBoard(id = "work", name = "Work"))
+        vm.setIncludeArchived(true)
+        settle()
+
+        verify(exactly = 1) { mockEventsClient.connect(any(), eq("work"), any(), any(), any()) }
     }
 }

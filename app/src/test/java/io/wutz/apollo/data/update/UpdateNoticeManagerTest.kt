@@ -10,20 +10,18 @@ import io.mockk.verify
 import io.wutz.apollo.BuildConfig
 import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 
@@ -33,7 +31,9 @@ import java.io.IOException
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class UpdateNoticeManagerTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
     private val currentVersion = "1.21.0"
 
     private fun updateInfo(tag: String = "v1.22.0"): UpdateInfo =
@@ -51,7 +51,6 @@ class UpdateNoticeManagerTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(testDispatcher)
         UpdateNoticeManager.resetForTests()
         AppUpdateCache.reset()
         // Unit tests run against the debug variant where the feature is
@@ -76,7 +75,6 @@ class UpdateNoticeManagerTest {
         UpdateNoticeManager.enabled = false
         UpdateNoticeManager.selfUpdateAvailable = BuildConfig.SELF_UPDATE_ENABLED
         unmockkAll()
-        Dispatchers.resetMain()
     }
 
     @Test
@@ -477,4 +475,25 @@ class UpdateNoticeManagerTest {
 
         assertNull(UpdateNoticeManager.noticeTag(currentVersion))
     }
+
+    @Test
+    fun checkOnLaunch_namesTheReasonWhenGithubAnswersUnusably() =
+        runTest {
+            val reasons =
+                mapOf(
+                    GitHubHttpException(403) to UiText.res(R.string.update_msg_rate_limited),
+                    GitHubHttpException(429) to UiText.res(R.string.update_msg_rate_limited),
+                    GitHubHttpException(502) to UiText.res(R.string.update_msg_github_error, 502),
+                    GitHubResponseException("bad") to UiText.res(R.string.update_msg_unreadable_response),
+                )
+            for ((failure, message) in reasons) {
+                val checker = mockk<AppUpdateChecker>()
+                coEvery { checker.fetchLatestRelease() } throws failure
+
+                UpdateNoticeManager.checkNow(checker, currentVersion, testDispatcher)
+                advanceUntilIdle()
+
+                assertEquals(AppUpdateState.Error(message, isCheckError = true), AppUpdateCache.state.value)
+            }
+        }
 }

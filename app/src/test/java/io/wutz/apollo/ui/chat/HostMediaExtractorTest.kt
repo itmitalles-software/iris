@@ -53,4 +53,30 @@ class HostMediaExtractorTest {
         assertEquals(1, items.size)
         assertEquals("/tmp/a b.png", items[0].path)
     }
+
+    @Test
+    fun `keeps indentation and spacing outside the directive`() {
+        val code = "```python\ndef f(x):\n    if x:\n        return  x\n\n\n    return 0\n```"
+        assertEquals("$code\nSee the chart:", HostMediaExtractor.strip("$code\nSee the chart: MEDIA:/tmp/a.png"))
+        assertEquals("- a\n  - b\n    - c", HostMediaExtractor.strip("MEDIA:/tmp/a.png\n- a\n  - b\n    - c"))
+        assertEquals("    indented", HostMediaExtractor.strip("MEDIA:/tmp/a.png\n\n    indented"))
+    }
+
+    @Test
+    fun `closes only the gap of the directive`() {
+        assertEquals("Above\n\nBelow", HostMediaExtractor.strip("Above\n\nMEDIA:/tmp/a.png\n\nBelow"))
+        assertEquals("Above\n\nBelow", HostMediaExtractor.strip("Above\nMEDIA:/tmp/a.png MEDIA:/tmp/b.png\nBelow"))
+        assertEquals("one  two three", HostMediaExtractor.strip("one  two MEDIA:/tmp/a.png three"))
+    }
+
+    @Test
+    fun `offsets point into the stripped text after indented code`() {
+        val text = "```\n    a\n```\nFirst: MEDIA:/tmp/a.png\nSecond: MEDIA:/tmp/b.png\nend"
+        val stripped = HostMediaExtractor.strip(text)
+        assertEquals("```\n    a\n```\nFirst:\nSecond:\nend", stripped)
+        assertEquals(
+            listOf("First:", "Second:").map { stripped.indexOf(it) + it.length },
+            HostMediaExtractor.extract(text).map { it.offset },
+        )
+    }
 }

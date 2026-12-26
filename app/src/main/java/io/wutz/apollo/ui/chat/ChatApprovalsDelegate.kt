@@ -1,5 +1,6 @@
 package io.wutz.apollo.ui.chat
 
+import io.wutz.apollo.R
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.WsMethods
 import io.wutz.apollo.data.ws.contract.ApprovalPendingParams
@@ -7,6 +8,7 @@ import io.wutz.apollo.data.ws.contract.ApprovalReceivedParams
 import io.wutz.apollo.data.ws.contract.ApprovalRespondParams
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.TypedRpcSender
+import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -32,7 +34,8 @@ class ChatApprovalsDelegate(
     private val rpc: TypedRpcSender,
     private val trackRequest: (id: String, method: String) -> Unit,
     private val addSystemMessage: (text: String) -> Unit,
-    private val respondToServerRequest: ((String, JsonElement) -> Unit)? = null,
+    /** Returns false when the answer could not be handed to the socket. */
+    private val respondToServerRequest: ((String, JsonElement) -> Boolean)? = null,
     answeredElsewhere: Flow<String> = emptyFlow(),
 ) {
     init {
@@ -224,13 +227,15 @@ class ChatApprovalsDelegate(
 
         scope.launch(ioDispatcher) {
             if (serverRequestId != null && respondToServerRequest != null) {
-                respondToServerRequest.invoke(
-                    serverRequestId,
-                    buildJsonObject {
-                        put("choice", choice)
-                        put("all", false)
-                    },
-                )
+                val sent =
+                    respondToServerRequest.invoke(
+                        serverRequestId,
+                        buildJsonObject {
+                            put("choice", choice)
+                            put("all", false)
+                        },
+                    )
+                if (!sent) reopenUnsentApproval(approvalMsg)
                 return@launch
             }
             rpc.send(
@@ -244,6 +249,25 @@ class ChatApprovalsDelegate(
             ) { id -> trackRequest(id, WsMethods.APPROVAL_RESPOND) }
             // The queue can hold more pendings — surface the next one.
             replayPendingApproval(sessionId)
+        }
+    }
+
+    /** The agent is still waiting: bring the buttons back unless the request was shown again meanwhile. */
+    private fun reopenUnsentApproval(approvalMsg: ChatMessage) {
+        val serverRequestId = approvalMsg.approvalInfo?.serverRequestId ?: return
+        uiState.update { state ->
+            val shownAgain = state.messages.any { it.approvalInfo?.serverRequestId == serverRequestId }
+            state.copy(
+                messages =
+                    state.messages.map {
+                        if (!shownAgain && it.id == approvalMsg.id) {
+                            it.copy(approvalInfo = approvalMsg.approvalInfo)
+                        } else {
+                            it
+                        }
+                    },
+                errorMessage = UiText.res(R.string.chat_msg_answer_unsent),
+            )
         }
     }
 

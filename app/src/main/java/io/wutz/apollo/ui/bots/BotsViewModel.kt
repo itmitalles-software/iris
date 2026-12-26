@@ -7,8 +7,6 @@ import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.BotAvatarMeta
 import io.wutz.apollo.data.model.BotRosterMeta
 import io.wutz.apollo.data.model.CreateProfileRequest
-import io.wutz.apollo.data.model.GroupChatRoomMeta
-import io.wutz.apollo.data.model.GroupChatSyncSnapshot
 import io.wutz.apollo.data.model.ProfileInfo
 import io.wutz.apollo.data.model.ProfilesResponse
 import io.wutz.apollo.data.remote.ApiClient
@@ -16,11 +14,12 @@ import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
+import io.wutz.apollo.data.ws.GroupChatSyncDocument
+import io.wutz.apollo.data.ws.GroupChatSyncRepository
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.contract.ProfilesConfigureParams
 import io.wutz.apollo.data.ws.contract.ProfilesListParams
 import io.wutz.apollo.data.ws.contract.RpcMethods
-import io.wutz.apollo.data.ws.toJsonElement
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.toUiText
@@ -74,12 +73,6 @@ data class BotsUiState(
                 profiles.find { it.is_default == true || it.name == "default" }
                     ?: profiles.firstOrNull()
             val syncSnapshot = defaultProfile?.groupChatSyncSnapshot()
-            val deletedKeys =
-                syncSnapshot
-                    ?.deleted
-                    ?.keys
-                    .orEmpty()
-                    .map { it.lowercase() }
 
             val groupNameMap = linkedMapOf<String, String>()
 
@@ -99,14 +92,7 @@ data class BotsUiState(
             // 2. Collect from cross-device snapshot rooms (Desktop parity)
             val snapshotRooms = syncSnapshot?.rooms.orEmpty()
             for ((key, room) in snapshotRooms) {
-                if (room.tombstone == true) continue
-                val roomKeyLower = key.lowercase()
-                if (deletedKeys.contains(roomKeyLower) ||
-                    deletedKeys.contains("name:${room.name?.lowercase()}") ||
-                    deletedKeys.contains("id:${room.roomId?.lowercase()}")
-                ) {
-                    continue
-                }
+                if (syncSnapshot?.isDeleted(key, room) == true) continue
                 val roomName =
                     room.name?.trim()?.takeIf { it.isNotBlank() }
                         ?: key.removePrefix("name:").removePrefix("id:").trim()
@@ -226,6 +212,7 @@ data class BotsUiState(
 class BotsViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     autoLoad: Boolean = true,
+    private val groupSync: GroupChatSyncRepository = GroupChatSyncRepository(),
 ) : ViewModel(),
     ToastHost {
     private val _uiState = MutableStateFlow(BotsUiState())
@@ -429,6 +416,7 @@ class BotsViewModel(
         viewModelScope.launch(ioDispatcher) {
             val result = safeApiCall { ApiClient.hermesApi.deleteProfile(name) }
             if (result is NetworkResult.Success) {
+                ProfileSwitchCoordinator.followProfileChange(name)
                 loadBots()
                 onSuccess()
             } else {
@@ -464,41 +452,12 @@ class BotsViewModel(
             }
 
             // 2. Also register room in hermes-bots-groups sync snapshot on default profile
-            run {
-                val defaultProfile =
-                    currentProfiles.find { it.is_default == true || it.name == "default" }
-                        ?: currentProfiles.firstOrNull()
-                if (defaultProfile != null) {
-                    val existingSnapshot =
-                        defaultProfile.groupChatSyncSnapshot()
-                            ?: GroupChatSyncSnapshot(version = 3, rooms = emptyMap())
-                    val roomKey = "name:$groupName"
-                    val newRoom =
-                        GroupChatRoomMeta(
-                            name = groupName,
-                            members = botNames.map { JsonPrimitive(it) },
-                            updatedAt = System.currentTimeMillis(),
-                            createdAt = System.currentTimeMillis(),
-                        )
-                    val updatedRooms = existingSnapshot.rooms.orEmpty() + (roomKey to newRoom)
-                    val updatedDeleted =
-                        existingSnapshot.deleted.orEmpty().filterKeys {
-                            !it.equals(roomKey, ignoreCase = true) && !it.equals(groupName, ignoreCase = true)
-                        }
-                    val newSnapshot =
-                        existingSnapshot.copy(
-                            version = 3,
-                            updatedAt = System.currentTimeMillis(),
-                            rooms = updatedRooms,
-                            deleted = updatedDeleted,
-                        )
-                    failure =
-                        configureUiMeta(
-                            defaultProfile.name,
-                            mapOf("hermes-bots-groups" to newSnapshot.toMap()).toJsonObject(),
-                        ) ?: failure
+            val syncFailure =
+                editGroups {
+                    ensureRoom(groupName, botNames, addMembers = true)
+                    true
                 }
-            }
+            failure = failure ?: syncFailure
 
             loadBots()
             if (failure != null) showGroupSaveFailed(failure) else onSuccess()
@@ -526,39 +485,9 @@ class BotsViewModel(
                 }
             }
 
-            // 2. Remove room from hermes-bots-groups snapshot and register tombstone in deleted map
-            run {
-                val defaultProfile =
-                    currentProfiles.find { it.is_default == true || it.name == "default" }
-                        ?: currentProfiles.firstOrNull()
-                if (defaultProfile != null) {
-                    val existingSnapshot = defaultProfile.groupChatSyncSnapshot()
-                    if (existingSnapshot != null) {
-                        val updatedRooms =
-                            existingSnapshot.rooms.orEmpty().filterKeys { key ->
-                                val room = existingSnapshot.rooms?.get(key)
-                                !key.equals(groupName, ignoreCase = true) &&
-                                    !key.equals("name:$groupName", ignoreCase = true) &&
-                                    !key.equals("id:$groupName", ignoreCase = true) &&
-                                    !(room?.name.equals(groupName, ignoreCase = true))
-                            }
-                        val deletedMap =
-                            existingSnapshot.deleted.orEmpty() + ("name:$groupName" to System.currentTimeMillis())
-                        val newSnapshot =
-                            existingSnapshot.copy(
-                                version = 3,
-                                updatedAt = System.currentTimeMillis(),
-                                rooms = updatedRooms,
-                                deleted = deletedMap,
-                            )
-                        failure =
-                            configureUiMeta(
-                                defaultProfile.name,
-                                mapOf("hermes-bots-groups" to newSnapshot.toMap()).toJsonObject(),
-                            ) ?: failure
-                    }
-                }
-            }
+            // 2. Remove room from hermes-bots-groups snapshot and register its tombstone
+            val syncFailure = editGroups { disband(groupName) }
+            failure = failure ?: syncFailure
 
             loadBots()
             if (failure != null) showGroupSaveFailed(failure) else onSuccess()
@@ -625,6 +554,16 @@ class BotsViewModel(
             UiText.raw(e.message ?: e.javaClass.simpleName)
         }
 
+    /** Edits the shared group list; returns the failure reason, or null when it was stored. */
+    private suspend fun editGroups(change: GroupChatSyncDocument.() -> Boolean): UiText? =
+        try {
+            if (groupSync.edit(change)) null else UiText.res(R.string.bots_msg_meta_not_applied)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            UiText.raw(e.message ?: e.javaClass.simpleName)
+        }
+
     private fun showMetaSaveFailed(reason: UiText) {
         _uiState.update { it.copy(toastMessage = UiText.res(R.string.bots_msg_meta_save_failed, reason)) }
     }
@@ -632,8 +571,6 @@ class BotsViewModel(
     private fun showGroupSaveFailed(reason: UiText) {
         _uiState.update { it.copy(toastMessage = UiText.res(R.string.bots_msg_group_save_failed, reason)) }
     }
-
-    private fun Map<String, Any?>.toJsonObject(): JsonObject = toJsonElement() as JsonObject
 
     private companion object {
         const val BOT_META_KEY = "hermes-bots"

@@ -3,10 +3,12 @@ package io.wutz.apollo.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.model.VaultItem
 import io.wutz.apollo.data.model.VaultSource
 import io.wutz.apollo.data.ws.VaultRepository
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,13 +34,35 @@ class SettingsVaultViewModel(
     private val _uiState = MutableStateFlow(SettingsVaultUiState())
     val uiState: StateFlow<SettingsVaultUiState> = _uiState.asStateFlow()
 
+    /** The server and profile the shown logins and sources belong to. */
+    @Volatile
+    private var vaultScope: DataScope? = currentDataScopeOrNull()
+
     init {
         loadVaultData()
     }
 
+    /** This view model outlives the page: start over when the server or profile was switched meanwhile. */
+    fun refreshForCurrentScope() {
+        val scope = currentDataScopeOrNull()
+        if (scope == vaultScope) return
+        vaultScope = scope
+        _uiState.value = SettingsVaultUiState()
+        loadVaultData()
+    }
+
+    /** Applies [transform] only while the vault of [scope] is still the one shown. */
+    private fun updateIfCurrent(
+        scope: DataScope?,
+        transform: (SettingsVaultUiState) -> SettingsVaultUiState,
+    ) {
+        if (scope == vaultScope) _uiState.update(transform)
+    }
+
     fun loadVaultData() {
+        val scope = vaultScope
         viewModelScope.launch(ioDispatcher) {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            updateIfCurrent(scope) { it.copy(isLoading = true, errorMessage = null) }
             try {
                 val sources = vaultRepo.getSources()
                 val items =
@@ -47,7 +71,7 @@ class SettingsVaultViewModel(
                     } catch (_: Exception) {
                         emptyList()
                     }
-                _uiState.update {
+                updateIfCurrent(scope) {
                     it.copy(
                         sources = sources,
                         items = items,
@@ -55,7 +79,7 @@ class SettingsVaultViewModel(
                     )
                 }
             } catch (e: Exception) {
-                _uiState.update {
+                updateIfCurrent(scope) {
                     it.copy(
                         isLoading = false,
                         errorMessage = e.message?.let(UiText::raw) ?: UiText.res(R.string.vault_msg_load_failed),
@@ -69,14 +93,15 @@ class SettingsVaultViewModel(
         source: VaultSource,
         enabled: Boolean,
     ) {
+        val scope = vaultScope
         viewModelScope.launch(ioDispatcher) {
-            _uiState.update { it.copy(isActionInProgress = true) }
+            updateIfCurrent(scope) { it.copy(isActionInProgress = true) }
             try {
                 vaultRepo.setSourceEnabled(source.name, enabled)
                 val sources = vaultRepo.getSources()
-                _uiState.update { it.copy(sources = sources, isActionInProgress = false) }
+                updateIfCurrent(scope) { it.copy(sources = sources, isActionInProgress = false) }
             } catch (e: Exception) {
-                _uiState.update {
+                updateIfCurrent(scope) {
                     it.copy(
                         isActionInProgress = false,
                         toastMessage =
@@ -95,8 +120,9 @@ class SettingsVaultViewModel(
         name: String,
         password: String,
     ) {
+        val scope = vaultScope
         viewModelScope.launch(ioDispatcher) {
-            _uiState.update { it.copy(isActionInProgress = true, unlockDialogSource = null) }
+            updateIfCurrent(scope) { it.copy(isActionInProgress = true, unlockDialogSource = null) }
             try {
                 val success = vaultRepo.unlockSource(name, password)
                 val sources = vaultRepo.getSources()
@@ -106,7 +132,7 @@ class SettingsVaultViewModel(
                     } catch (_: Exception) {
                         emptyList()
                     }
-                _uiState.update {
+                updateIfCurrent(scope) {
                     it.copy(
                         sources = sources,
                         items = items,
@@ -119,7 +145,7 @@ class SettingsVaultViewModel(
                     )
                 }
             } catch (e: Exception) {
-                _uiState.update {
+                updateIfCurrent(scope) {
                     it.copy(
                         isActionInProgress = false,
                         toastMessage = UiText.res(R.string.vault_msg_unlock_error, name, e.message.toString()),
@@ -130,8 +156,9 @@ class SettingsVaultViewModel(
     }
 
     fun lockSource(name: String? = null) {
+        val scope = vaultScope
         viewModelScope.launch(ioDispatcher) {
-            _uiState.update { it.copy(isActionInProgress = true) }
+            updateIfCurrent(scope) { it.copy(isActionInProgress = true) }
             try {
                 vaultRepo.lockSource(name)
                 val sources = vaultRepo.getSources()
@@ -141,7 +168,7 @@ class SettingsVaultViewModel(
                     } catch (_: Exception) {
                         emptyList()
                     }
-                _uiState.update {
+                updateIfCurrent(scope) {
                     it.copy(
                         sources = sources,
                         items = items,
@@ -155,7 +182,7 @@ class SettingsVaultViewModel(
                     )
                 }
             } catch (e: Exception) {
-                _uiState.update {
+                updateIfCurrent(scope) {
                     it.copy(
                         isActionInProgress = false,
                         toastMessage = UiText.res(R.string.vault_msg_lock_error, e.message.toString()),

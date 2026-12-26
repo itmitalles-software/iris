@@ -28,14 +28,12 @@ import io.wutz.apollo.data.remote.NetworkError
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -43,6 +41,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
 
@@ -57,7 +56,9 @@ import retrofit2.Response
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfilesViewModelTest {
-    private val testDispatcher = StandardTestDispatcher()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
     private lateinit var mockApi: HermesApiService
     private var storedPinnedModels: MutableList<PinnedModel> = mutableListOf()
     private var storedSelectedProfile: String? = null
@@ -77,7 +78,6 @@ class ProfilesViewModelTest {
         // bleeds into later test classes in the same JVM (see the same comment
         // in ProfileSwitchCoordinatorTest). setMain alone is safe: it only
         // affects Dispatchers.Main and is undone by resetMain in tearDown.
-        Dispatchers.setMain(testDispatcher)
 
         mockkObject(AuthManager)
         storedPinnedModels = mutableListOf()
@@ -131,7 +131,6 @@ class ProfilesViewModelTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
         unmockkAll()
     }
 
@@ -596,5 +595,102 @@ class ProfilesViewModelTest {
         assertNull(vm.uiState.value.soulEditProfileName)
         assertNull(vm.uiState.value.selectedSoulContent)
         assertFalse(vm.uiState.value.isLoadingSoul)
+    }
+
+    @Test
+    fun `saveSoul keeps the editor open until the server accepted the text`() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockApi.getProfileSoul("default") } returns Response.success(ProfileSoulResponse("soul"))
+        coEvery { mockApi.updateProfileSoul(any(), any()) } coAnswers {
+            gate.await()
+            Response.success(Unit)
+        }
+        val vm = createViewModel()
+        vm.loadSoul("default")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        vm.saveSoul("default", "edited")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("default", vm.uiState.value.soulEditProfileName)
+        assertTrue(vm.uiState.value.isSavingSoul)
+
+        gate.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertNull(vm.uiState.value.soulEditProfileName)
+        assertFalse(vm.uiState.value.isSavingSoul)
+    }
+
+    @Test
+    fun `failed saveSoul leaves the editor open for another try`() {
+        coEvery { mockApi.getProfileSoul("default") } returns Response.success(ProfileSoulResponse("soul"))
+        coEvery { mockApi.updateProfileSoul(any(), any()) } returns errorResponse(500)
+        val vm = createViewModel()
+        vm.loadSoul("default")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        vm.saveSoul("default", "edited")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("default", vm.uiState.value.soulEditProfileName)
+        assertEquals("soul", vm.uiState.value.selectedSoulContent)
+        assertFalse(vm.uiState.value.isSavingSoul)
+        assertEquals(
+            UiText.failure(R.string.profiles_msg_soul_save_failed, SERVER_ERROR),
+            vm.uiState.value.toastMessage,
+        )
+    }
+
+    @Test
+    fun `late soul save does not close another profile's editor`() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockApi.getProfileSoul(any()) } returns Response.success(ProfileSoulResponse("soul"))
+        coEvery { mockApi.updateProfileSoul("alpha", any()) } coAnswers {
+            gate.await()
+            Response.success(Unit)
+        }
+        val vm = createViewModel()
+        vm.loadSoul("alpha")
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.saveSoul("alpha", "edited")
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.closeSoulDialog()
+        vm.loadSoul("beta")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        gate.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("beta", vm.uiState.value.soulEditProfileName)
+    }
+
+    @Test
+    fun `the wizard is told to close only after the profile was created`() {
+        coEvery { mockApi.createProfile(any()) } returns errorResponse(400)
+        val vm = createViewModel()
+
+        vm.createProfile(CreateProfileRequest(name = "scout"))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertFalse(vm.uiState.value.profileCreated)
+
+        coEvery { mockApi.createProfile(any()) } returns Response.success(Unit)
+        vm.createProfile(CreateProfileRequest(name = "scout"))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(vm.uiState.value.profileCreated)
+    }
+
+    @Test
+    fun `renameProfile and deleteProfile let the app follow an active profile`() {
+        coEvery { ProfileSwitchCoordinator.followProfileChange(any(), any()) } returns Unit
+        coEvery { mockApi.renameProfile(any(), any()) } returns Response.success(Unit)
+        coEvery { mockApi.deleteProfile(any()) } returns Response.success(Unit)
+
+        val vm = createViewModel()
+        vm.renameProfile("work", "play")
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.deleteProfile("play")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        coVerify(exactly = 1) { ProfileSwitchCoordinator.followProfileChange("work", "play") }
+        coVerify(exactly = 1) { ProfileSwitchCoordinator.followProfileChange("play", "default") }
     }
 }

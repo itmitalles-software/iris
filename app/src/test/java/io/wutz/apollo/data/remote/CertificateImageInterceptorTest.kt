@@ -2,6 +2,7 @@ package io.wutz.apollo.data.remote
 
 import android.content.Context
 import coil3.intercept.Interceptor
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.ImageResult
 import io.mockk.coEvery
@@ -58,4 +59,60 @@ class CertificateImageInterceptorTest {
                 )
             }
         }
+
+    @Test
+    fun `different cache scopes for the same URL get distinct memory and disk keys`() =
+        runTest {
+            val context = mockk<Context>(relaxed = true)
+            val url = "https://example.com/api/files/download?path=%2Ftmp%2Fout.png"
+            var revision = 1
+            val interceptor = CertificateImageInterceptor { "$it#mtls=$revision" }
+
+            suspend fun runIntercept(request: ImageRequest): ImageRequest {
+                val chain = mockk<Interceptor.Chain>()
+                var updated = request
+                every { chain.request } returns request
+                every { chain.withRequest(any()) } answers {
+                    updated = firstArg()
+                    chain
+                }
+                coEvery { chain.proceed() } returns mockk<ImageResult>()
+                interceptor.intercept(chain)
+                return updated
+            }
+
+            val first =
+                runIntercept(
+                    buildScopedImageRequest(context, url, "msg-1") as ImageRequest,
+                )
+            val second =
+                runIntercept(
+                    buildScopedImageRequest(context, url, "msg-2") as ImageRequest,
+                )
+            assertNotEquals(first.memoryCacheKey, second.memoryCacheKey)
+            assertEquals(first.memoryCacheKey, first.diskCacheKey)
+            assertEquals(second.memoryCacheKey, second.diskCacheKey)
+            assertEquals(url, first.data)
+            assertEquals(url, second.data)
+
+            revision++
+            val rotated =
+                runIntercept(
+                    buildScopedImageRequest(context, url, "msg-1") as ImageRequest,
+                )
+            assertNotEquals(first.memoryCacheKey, rotated.memoryCacheKey)
+            assertEquals(rotated.memoryCacheKey, rotated.diskCacheKey)
+        }
+
+    @Test
+    fun `buildScopedImageRequest leaves local URIs alone and bypasses reads on retry`() {
+        val context = mockk<Context>(relaxed = true)
+        assertEquals("file:///tmp/a.png", buildScopedImageRequest(context, "file:///tmp/a.png", "msg-1", true))
+        assertEquals("content://media/1", buildScopedImageRequest(context, "content://media/1", "msg-1", true))
+        val url = "https://example.com/a.png"
+        assertEquals(url, buildScopedImageRequest(context, url, null, bypassCacheRead = false))
+        val retryRequest = buildScopedImageRequest(context, url, "msg-1", bypassCacheRead = true) as ImageRequest
+        assertEquals(CachePolicy.WRITE_ONLY, retryRequest.memoryCachePolicy)
+        assertEquals(CachePolicy.WRITE_ONLY, retryRequest.diskCachePolicy)
+    }
 }

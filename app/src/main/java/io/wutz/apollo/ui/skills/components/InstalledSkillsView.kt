@@ -18,12 +18,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.Skill
+import io.wutz.apollo.ui.common.ConfirmDialog
 import io.wutz.apollo.ui.common.DetailDialog
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
@@ -57,7 +59,9 @@ fun InstalledSkillsView(
     onRefresh: () -> Unit,
     onBrowseHub: () -> Unit,
 ) {
-    var showDetail by remember { mutableStateOf<Skill?>(null) }
+    var detailSkillName by rememberSaveable { mutableStateOf<String?>(null) }
+    val showDetail = detailSkillName?.let { name -> state.skills.firstOrNull { it.name == name } }
+    var skillToUninstall by rememberSaveable { mutableStateOf<String?>(null) }
 
     val categories =
         remember(state.skills) {
@@ -120,7 +124,7 @@ fun InstalledSkillsView(
                     onChipSelected = onSetSourceFilter,
                     chipLabel = { source ->
                         Text(
-                            text = source ?: stringResource(R.string.skills_source_all),
+                            text = source?.let { skillSourceLabel(it) } ?: stringResource(R.string.skills_source_all),
                             style = MaterialTheme.typography.labelSmall,
                         )
                     },
@@ -165,12 +169,12 @@ fun InstalledSkillsView(
                             onAction = { onEdit(skill.name) },
                             onUninstall =
                                 if (skill.source == "hub") {
-                                    { onUninstall(skill.name) }
+                                    { skillToUninstall = skill.name }
                                 } else {
                                     null
                                 },
                             isUninstalling = isUninstalling && uninstallingSkillName == skill.name,
-                            onClick = { showDetail = skill },
+                            onClick = { detailSkillName = skill.name },
                         )
                     }
                 }
@@ -178,11 +182,25 @@ fun InstalledSkillsView(
         }
     }
 
+    skillToUninstall?.let { name ->
+        ConfirmDialog(
+            title = stringResource(R.string.skills_uninstall_confirm_title, name),
+            message = stringResource(R.string.skills_uninstall_confirm_msg),
+            onConfirm = {
+                skillToUninstall = null
+                onUninstall(name)
+            },
+            onDismiss = { skillToUninstall = null },
+            confirmText = stringResource(R.string.plugins_action_uninstall),
+            isDestructive = true,
+        )
+    }
+
     showDetail?.let { skill ->
         DetailDialog(
             title = skill.name,
-            rows = skill.toDetailRows(),
-            onDismiss = { showDetail = null },
+            rows = skill.copy(source = skill.source?.let { skillSourceLabel(it) }).toDetailRows(),
+            onDismiss = { detailSkillName = null },
         )
     }
 }

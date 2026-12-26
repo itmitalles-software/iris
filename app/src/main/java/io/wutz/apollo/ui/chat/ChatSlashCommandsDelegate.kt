@@ -11,10 +11,15 @@ import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.contract.CommandDispatchParams
 import io.wutz.apollo.data.ws.contract.ConfigGetParams
 import io.wutz.apollo.data.ws.contract.ConfigSetParams
+import io.wutz.apollo.data.ws.contract.HermesRpcCaller
+import io.wutz.apollo.data.ws.contract.HermesRpcSender
 import io.wutz.apollo.data.ws.contract.PromptBtwParams
+import io.wutz.apollo.data.ws.contract.QuietHermesRpcCaller
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SessionBranchWholeParams
 import io.wutz.apollo.data.ws.contract.SlashExecParams
+import io.wutz.apollo.data.ws.contract.TypedRpcCaller
+import io.wutz.apollo.data.ws.contract.TypedRpcSender
 import io.wutz.apollo.data.ws.toAny
 import io.wutz.apollo.ui.common.ActionProgressController
 import io.wutz.apollo.ui.common.UiText
@@ -83,8 +88,10 @@ internal class ChatSlashCommandsDelegate(
     private val handleQueueCommand: (command: String, userMessage: ChatMessage) -> Unit,
     private val handleDispatchResult: (result: Any?) -> Unit,
     private val trackBranchWhole: (id: String, generation: Long, params: SessionBranchWholeParams) -> Unit,
+    private val rpc: TypedRpcCaller = HermesRpcCaller,
+    private val quietRpc: TypedRpcCaller = QuietHermesRpcCaller,
+    private val rpcSender: TypedRpcSender = HermesRpcSender,
 ) {
-    private val wsClient = HermesWsClient
     private val slashDispatcher = SlashCommandDispatcher()
 
     private fun addAssistantMessage(text: UiText) = addAssistantMessage(localized(text))
@@ -232,7 +239,7 @@ internal class ChatSlashCommandsDelegate(
             scope.launch(ioDispatcher) {
                 try {
                     val result =
-                        wsClient.call(
+                        rpc.call(
                             RpcMethods.CONFIG_GET,
                             ConfigGetParams(key = "reasoning", sessionId = sessionId),
                         )
@@ -291,7 +298,7 @@ internal class ChatSlashCommandsDelegate(
                         sessionId = sessionId,
                         scope = parsed.scopeName,
                     )
-                val result = wsClient.call(RpcMethods.CONFIG_SET, params)
+                val result = rpc.call(RpcMethods.CONFIG_SET, params)
                 val map = rpcResultMap(result) ?: error("Invalid reasoning config.set response")
                 val responseKey = map["key"] as? String
                 val responseValue = map["value"] as? String
@@ -338,7 +345,7 @@ internal class ChatSlashCommandsDelegate(
         scope.launch(ioDispatcher) {
             try {
                 val taskId =
-                    wsClient
+                    rpc
                         .call(
                             RpcMethods.PROMPT_BTW,
                             PromptBtwParams(sessionId = sessionId, text = trimmed),
@@ -431,7 +438,7 @@ internal class ChatSlashCommandsDelegate(
         val params = SessionBranchWholeParams(sessionId = sessionId, name = arg.takeIf { it.isNotBlank() })
         val generation = sessionGeneration()
         scope.launch(ioDispatcher) {
-            wsClient.send(
+            rpcSender.send(
                 RpcMethods.SESSION_BRANCH_WHOLE,
                 params,
                 onSent = { id ->
@@ -455,10 +462,9 @@ internal class ChatSlashCommandsDelegate(
                 // Desktop parity: slash.exec owns generic commands. Handle errors here,
                 // not again through the shared RpcError banner (/usage regression).
                 val result =
-                    wsClient.call(
+                    quietRpc.call(
                         RpcMethods.SLASH_EXEC,
                         SlashExecParams(sessionId = sessionId, command = command.removePrefix("/")),
-                        suppressErrorEvent = true,
                     )
                 val map = result.toAny() as? Map<*, *>
                 if (map?.get("type") is String) {
@@ -476,10 +482,9 @@ internal class ChatSlashCommandsDelegate(
             } catch (e: Exception) {
                 try {
                     val result =
-                        wsClient.call(
+                        quietRpc.call(
                             RpcMethods.COMMAND_DISPATCH,
                             CommandDispatchParams(name = name, arg = arg, sessionId = sessionId),
-                            suppressErrorEvent = true,
                         )
                     val map = result.toAny() as? Map<*, *>
                     if (map?.get("type") is String) {
@@ -512,7 +517,7 @@ internal class ChatSlashCommandsDelegate(
         scope.launch(ioDispatcher) {
             try {
                 val result =
-                    wsClient.call(
+                    rpc.call(
                         RpcMethods.COMMAND_DISPATCH,
                         CommandDispatchParams(name = "undo", arg = count, sessionId = sessionId),
                     )

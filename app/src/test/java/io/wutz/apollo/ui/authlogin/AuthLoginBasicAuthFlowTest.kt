@@ -6,12 +6,9 @@ import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.remote.ServerTrust
 import io.wutz.apollo.data.remote.buildFakePersistentCookieJar
 import io.wutz.apollo.data.remote.mockSystemServerTrust
-import kotlinx.coroutines.Dispatchers
+import io.wutz.apollo.testutil.MainDispatcherExtension
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.mockwebserver.MockResponse
@@ -21,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 
 /**
  * Regression test for the basic-auth token-derivation bug.
@@ -42,13 +40,15 @@ import org.junit.jupiter.api.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthLoginBasicAuthFlowTest {
+    @JvmField
+    @RegisterExtension
+    val mainDispatcherExtension = MainDispatcherExtension()
+
     private lateinit var server: MockWebServer
-    private val dispatcher = StandardTestDispatcher()
 
     @BeforeEach
     fun setUp() {
         mockSystemServerTrust()
-        Dispatchers.setMain(dispatcher)
         server = MockWebServer()
         server.start()
         CookieManager.setJarForTest(buildFakePersistentCookieJar())
@@ -57,7 +57,6 @@ class AuthLoginBasicAuthFlowTest {
     @AfterEach
     fun tearDown() {
         server.shutdown()
-        Dispatchers.resetMain()
         unmockkObject(ServerTrust)
     }
 

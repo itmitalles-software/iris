@@ -242,7 +242,8 @@ data class BulkTasksResponse(
 @Serializable
 data class ReassignTaskBody(
     val profile: String? = null,
-    val reclaimFirst: Boolean = true,
+    // No default: a value equal to the default is not encoded, and the server's own default is false.
+    val reclaimFirst: Boolean,
     val reason: String? = null,
 )
 
@@ -275,6 +276,39 @@ data class SpecifyTaskResponse(
     val taskId: String,
     val reason: String? = null,
     val newTitle: String? = null,
+)
+
+@Serializable
+data class DecomposeTaskBody(
+    val author: String? = null,
+)
+
+/**
+ * `POST /tasks/{id}/decompose`. A model that cannot or will not split the task is not an HTTP error:
+ * the server answers `ok = false` with a [reason].
+ */
+@Serializable
+data class DecomposeTaskResponse(
+    val ok: Boolean,
+    val taskId: String,
+    val reason: String? = null,
+    // True when the task was split into [childIds]; false when it was only refined in place.
+    val fanout: Boolean = false,
+    val childIds: List<String> = emptyList(),
+    val newTitle: String? = null,
+)
+
+/** One platform's home channel and whether the task notifies it (`GET /home-channels?task_id=`). */
+@Serializable
+data class KanbanHomeChannel(
+    val platform: String,
+    val name: String = "Home",
+    val subscribed: Boolean = false,
+)
+
+@Serializable
+data class KanbanHomeChannelsResponse(
+    val homeChannels: List<KanbanHomeChannel> = emptyList(),
 )
 
 @Serializable

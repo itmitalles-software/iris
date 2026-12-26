@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -133,7 +132,7 @@ fun GroupChatComposer(
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         },
-                        shape = RoundedCornerShape(8.dp),
+                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.testTag("mention_chip_all"),
                     )
                 }
@@ -159,7 +158,7 @@ fun GroupChatComposer(
                             showPresence = false,
                         )
                     },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.testTag("mention_chip_${bot.name}"),
                 )
             }
@@ -198,7 +197,7 @@ fun GroupChatComposer(
             decorationBox = { innerTextField ->
                 CompositionLocalProvider(LocalLayoutDirection provides ambientLayoutDirection) {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = MaterialTheme.shapes.large,
                         border =
                             BorderStroke(
                                 width = if (isFocused) 2.dp else 1.dp,

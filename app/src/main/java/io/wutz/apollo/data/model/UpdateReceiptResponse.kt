@@ -34,7 +34,7 @@ data class UpdateReceipt(
     val preUpdate: UpdateReceiptVersion? = null,
     val postUpdate: UpdateReceiptVersion? = null,
     val steps: List<UpdateReceiptStep>? = null,
-    val skips: List<String>? = null,
+    val skips: List<UpdateReceiptSkip>? = null,
     val gatewayRestart: UpdateReceiptGatewayRestart? = null,
     val fleet: List<UpdateReceiptFleetEntry>? = null,
     val followups: List<UpdateReceiptFollowup>? = null,
@@ -53,6 +53,14 @@ data class UpdateReceiptStep(
     val name: String? = null,
     val ok: Boolean? = null,
     val detail: String? = null,
+    val at: String? = null,
+)
+
+/** A step the update left out on purpose, for example a backup that is switched off. */
+@Serializable
+data class UpdateReceiptSkip(
+    val name: String? = null,
+    val reason: String? = null,
     val at: String? = null,
 )
 

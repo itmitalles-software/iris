@@ -104,6 +104,22 @@ class WsProfileParamsTest {
     }
 
     @Test
+    fun `vault and command catalog act on the chosen profile`() {
+        AuthManager.setActiveProfileId("work")
+
+        listOf(
+            WsMethods.VAULT_LIST,
+            WsMethods.VAULT_SOURCES,
+            WsMethods.VAULT_SOURCE_SET,
+            WsMethods.VAULT_UNLOCK,
+            WsMethods.VAULT_LOCK,
+            WsMethods.COMMANDS_CATALOG,
+        ).forEach { method ->
+            assertEquals(method, "work", WsProfileParams.decorate(method, emptyMap())["profile"])
+        }
+    }
+
+    @Test
     fun `profile_scoped decorator method gets profile injected`() {
         AuthManager.setActiveProfileId("meow")
 
@@ -162,16 +178,6 @@ class WsProfileParamsTest {
 
         val original = mapOf("data" to "base64data")
         val result = WsProfileParams.decorate(WsMethods.IMAGE_ATTACH_BYTES, original)
-
-        assertSame(original, result)
-    }
-
-    @Test
-    fun `commands_catalog is not profile scoped`() {
-        AuthManager.setActiveProfileId("meow")
-
-        val original = emptyMap<String, Any>()
-        val result = WsProfileParams.decorate(WsMethods.COMMANDS_CATALOG, original)
 
         assertSame(original, result)
     }
@@ -292,7 +298,7 @@ class WsProfileParamsTest {
      * session.interrupt, session.branch, session.branch_whole, session.redirect,
      * session.context_breakdown, prompt.submit, slash/command dispatch,
      * approval/clarify/secret/sudo responses, file attach, process.*,
-     * subscription.*, commands_catalog, usage.bars) resolve via the
+     * subscription.*, usage.bars) resolve via the
      * connection's session, which carries profile_home from create/resume —
      * they are profile-correct by construction and must NOT be listed here
      * (server evidence: methods_session.py — session.get() based).

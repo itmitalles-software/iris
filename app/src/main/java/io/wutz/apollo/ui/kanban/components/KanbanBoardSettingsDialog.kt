@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenu
@@ -17,11 +16,11 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -30,6 +29,22 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.KanbanBoard
 import io.wutz.apollo.data.model.KanbanProject
 import io.wutz.apollo.data.model.RenameBoardBody
+import io.wutz.apollo.ui.common.Button
+import io.wutz.apollo.ui.common.TextButton
+
+/** The server leaves a field that is null (not sent) unchanged and clears it on an empty string. */
+internal fun boardSettingsBody(
+    name: String,
+    description: String,
+    defaultWorkdir: String,
+    projectId: String?,
+): RenameBoardBody =
+    RenameBoardBody(
+        name = name.trim().ifBlank { null },
+        description = description.trim(),
+        defaultWorkdir = defaultWorkdir.trim(),
+        projectId = projectId.orEmpty(),
+    )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,10 +55,10 @@ fun KanbanBoardSettingsDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var name by remember(board) { mutableStateOf(board.name ?: "") }
-    var description by remember(board) { mutableStateOf(board.description ?: "") }
-    var defaultWorkdir by remember(board) { mutableStateOf(board.defaultWorkdir ?: "") }
-    var selectedProjectId by remember(board) { mutableStateOf(board.projectId) }
+    var name by rememberSaveable(board.id) { mutableStateOf(board.name ?: "") }
+    var description by rememberSaveable(board.id) { mutableStateOf(board.description ?: "") }
+    var defaultWorkdir by rememberSaveable(board.id) { mutableStateOf(board.defaultWorkdir ?: "") }
+    var selectedProjectId by rememberSaveable(board.id) { mutableStateOf(board.projectId) }
 
     var projectExpanded by remember { mutableStateOf(false) }
 
@@ -133,11 +148,11 @@ fun KanbanBoardSettingsDialog(
             Button(
                 onClick = {
                     onSave(
-                        RenameBoardBody(
-                            name = name.trim().ifBlank { null },
-                            description = description.trim().ifBlank { null },
-                            defaultWorkdir = defaultWorkdir.trim().ifBlank { null },
-                            projectId = selectedProjectId ?: "",
+                        boardSettingsBody(
+                            name = name,
+                            description = description,
+                            defaultWorkdir = defaultWorkdir,
+                            projectId = selectedProjectId,
                         ),
                     )
                     onDismiss()

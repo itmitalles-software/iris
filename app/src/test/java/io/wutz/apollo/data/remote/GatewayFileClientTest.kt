@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -65,6 +66,45 @@ class GatewayFileClientTest {
                 val result =
                     GatewayFileClient.fetch("/tmp/iris-missing-${System.nanoTime()}.bin", unreachable, "", cacheDir)
                 assertTrue(result is GatewayFileResult.Failure)
+            } finally {
+                cacheDir.deleteRecursively()
+            }
+        }
+
+    @Test
+    fun `fetch notices a file the agent overwrote and keeps the copy when offline`() =
+        runTest {
+            mockSystemServerTrust()
+            mockkObject(ClientCertificates)
+            every { ClientCertificates.cacheKey(any()) } returns "test-origin"
+            CookieManager.setJarForTest(buildFakePersistentCookieJar())
+            val server = MockWebServer().apply { start() }
+            val base = server.url("/").toString()
+            val path = "/tmp/iris-overwritten-${System.nanoTime()}.txt"
+            val cacheDir =
+                kotlin.io.path
+                    .createTempDirectory("gateway-files")
+                    .toFile()
+
+            suspend fun open(): String =
+                (
+                    GatewayFileClient.fetch(
+                        path,
+                        base,
+                        "",
+                        cacheDir,
+                    ) as GatewayFileResult.Success
+                ).file.cacheFile.readText()
+            try {
+                server.enqueue(MockResponse().setHeader("ETag", "\"1\"").setBody("old"))
+                assertEquals("old", open())
+                // Same ETag: the cached copy is used, whatever the body says.
+                server.enqueue(MockResponse().setHeader("ETag", "\"1\"").setBody("ignored"))
+                assertEquals("old", open())
+                server.enqueue(MockResponse().setHeader("ETag", "\"2\"").setBody("new"))
+                assertEquals("new", open())
+                server.shutdown()
+                assertEquals("new", open())
             } finally {
                 cacheDir.deleteRecursively()
             }

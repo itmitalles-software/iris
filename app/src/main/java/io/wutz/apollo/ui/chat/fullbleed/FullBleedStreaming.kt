@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.wutz.apollo.ui.chat.ChatMessage
 import kotlinx.coroutines.delay
@@ -31,11 +32,23 @@ internal fun StreamingFullBleedWithTypingEffect(
     showReasoning: Boolean = true,
     onAnimationComplete: () -> Unit = {},
 ) {
-    var visibleWordCount by remember { mutableIntStateOf(0) }
+    // Space positions of the content, extended incrementally as the stream grows
+    // (splitting and re-joining the whole reply on every tick made the
+    // work per reply quadratic in its length).
+    val boundaries = remember { WordBoundaries() }
+
+    // The list drops a row that is scrolled away but keeps its saved state: a reply that comes back
+    // into view continues with everything received so far instead of being typed again.
+    var typingStarted by rememberSaveable { mutableStateOf(false) }
+    var visibleWordCount by remember {
+        mutableIntStateOf(if (typingStarted) boundaries.update(streaming.content) else 0)
+    }
     var caretVisible by remember { mutableStateOf(true) }
     val currentContent = rememberUpdatedState(streaming.content)
     val currentIsStreaming = rememberUpdatedState(streaming.isStreaming)
     val currentDelayMs = rememberUpdatedState(typingDelayMs)
+
+    LaunchedEffect(Unit) { typingStarted = true }
 
     // Blinking typing caret while the message is still streaming.
     LaunchedEffect(Unit) {
@@ -45,11 +58,6 @@ internal fun StreamingFullBleedWithTypingEffect(
         }
         caretVisible = false
     }
-
-    // Space positions of the content, extended incrementally as the stream grows
-    // (splitting and re-joining the whole reply on every tick made the
-    // work per reply quadratic in its length).
-    val boundaries = remember { WordBoundaries() }
 
     // Timer that ticks at the configured delay, incrementing the visible word
     // count each tick. Stops ticking when streaming ends, then shows all words.

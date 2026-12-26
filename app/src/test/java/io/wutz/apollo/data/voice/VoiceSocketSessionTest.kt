@@ -34,6 +34,18 @@ class VoiceSocketSessionTest {
     private val client = OkHttpClient()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /**
+     * Polls until [condition] holds or [timeoutMs] has passed. A fixed sleep before a positive assertion fails on a
+     * loaded runner; callers assert the condition afterwards, so a timeout still fails the test.
+     */
+    private fun awaitTrue(
+        timeoutMs: Long = 5_000,
+        condition: () -> Boolean,
+    ) {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (!condition() && System.nanoTime() < deadline) Thread.sleep(10)
+    }
+
     @Before
     fun setUp() {
         server = MockWebServer()
@@ -295,7 +307,7 @@ class VoiceSocketSessionTest {
             val session = TranscribeStreamSession(scope, 16_000, {}, opener)
             session.open()
             session.push(byteArrayOf(1, 2))
-            Thread.sleep(500)
+            awaitTrue { session.hasFailed }
             assertTrue(session.hasFailed)
             assertTrue(session.wasRejected)
             assertNull(session.finish(1_000))

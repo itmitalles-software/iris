@@ -26,6 +26,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** A server-generated webhook secret, held in memory only until the user closes its dialog. */
+data class CreatedWebhookSecret(
+    val webhookName: String,
+    val secret: String,
+)
+
 data class WebhooksUiState(
     val isLoading: Boolean = false,
     val isActionRunning: Boolean = false,
@@ -42,6 +48,7 @@ data class WebhooksUiState(
     val createFormDeliver: String = "log",
     val createFormSecret: String = "",
     val createFormError: UiText? = null,
+    val createdSecret: CreatedWebhookSecret? = null,
     // Delete confirmation state
     val deleteTarget: WebhookSubscription? = null,
     val isDeleting: Boolean = false,
@@ -58,6 +65,7 @@ class WebhooksViewModel(
 
     private val webhooksCache = SwrCache<String, WebhooksResponse>()
 
+    // Keeps createdSecret: the screen calls this on rotation too, and the server never returns a secret again.
     fun clearScopeOwnedState() {
         _uiState.update {
             it.copy(
@@ -205,6 +213,8 @@ class WebhooksViewModel(
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
 
+        val typedSecret = state.createFormSecret.trim().ifEmpty { null }
+
         _uiState.update { it.copy(isActionRunning = true, createFormError = null) }
 
         viewModelScope.launch {
@@ -217,17 +227,22 @@ class WebhooksViewModel(
                                 description = state.createFormDescription.trim().ifEmpty { null },
                                 events = events.ifEmpty { null },
                                 deliver = state.createFormDeliver.ifBlank { null },
-                                secret = state.createFormSecret.trim().ifEmpty { null },
+                                secret = typedSecret,
                             ),
                         )
                     }
                 }
             when (result) {
                 is NetworkResult.Success -> {
+                    val generatedSecret =
+                        result.data.secret
+                            ?.takeIf { typedSecret == null && it.isNotBlank() }
+                            ?.let { CreatedWebhookSecret(webhookName = result.data.name, secret = it) }
                     _uiState.update {
                         it.copy(
                             isActionRunning = false,
                             showCreateDialog = false,
+                            createdSecret = generatedSecret ?: it.createdSecret,
                             toastMessage = UiText.res(R.string.webhooks_msg_subscription_created, name),
                         )
                     }
@@ -244,6 +259,10 @@ class WebhooksViewModel(
                 }
             }
         }
+    }
+
+    fun dismissCreatedSecret() {
+        _uiState.update { it.copy(createdSecret = null) }
     }
 
     // ── Per-subscription toggle ──────────────────────────────────────

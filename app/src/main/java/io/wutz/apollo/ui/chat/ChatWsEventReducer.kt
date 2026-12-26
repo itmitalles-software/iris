@@ -1,7 +1,9 @@
 package io.wutz.apollo.ui.chat
 
 import io.wutz.apollo.R
+import io.wutz.apollo.data.model.TodoItem
 import io.wutz.apollo.data.model.deltaFrom
+import io.wutz.apollo.data.model.extractTodosFromMap
 import io.wutz.apollo.data.model.mergeWith
 import io.wutz.apollo.data.model.parseUsageSnapshot
 import io.wutz.apollo.data.remote.OkHttpProvider
@@ -111,12 +113,14 @@ object ChatWsEventReducer {
         event: WsEvent,
         currentSessionId: String? = null,
     ): ReducerResult {
+        // Events without a session id always apply; an error that names none is always shown.
         val eventSessionId =
             when (event) {
                 is WsEvent.MessageStart -> event.sessionId
                 is WsEvent.MessageToken -> event.sessionId
                 is WsEvent.ThinkingDelta -> event.sessionId
                 is WsEvent.ReasoningDelta -> event.sessionId
+                is WsEvent.ReasoningAvailable -> event.sessionId
                 is WsEvent.MessageInterim -> event.sessionId
                 is WsEvent.MessageComplete -> event.sessionId
                 is WsEvent.MessageDone -> event.sessionId
@@ -141,6 +145,8 @@ object ChatWsEventReducer {
                 is WsEvent.VaultCodeExpire -> event.sessionId
                 is WsEvent.StatusUpdate -> event.sessionId
                 is WsEvent.MoaProgress -> event.sessionId
+                is WsEvent.TodoUpdated -> event.sessionId
+                is WsEvent.GatewayError -> event.sessionId?.takeIf { it.isNotBlank() }
                 else -> null
             }
         if (eventSessionId != null && (currentSessionId == null || eventSessionId != currentSessionId)) {
@@ -523,14 +529,15 @@ object ChatWsEventReducer {
         val nextStreaming: ChatMessage?
         if (streaming != null && (streamed.isEmpty() || text.startsWith(streamed) || streamed.startsWith(text))) {
             sealed =
-                streaming.copy(
-                    content = if (streamed.startsWith(text)) streaming.content else text,
-                    isStreaming = false,
-                    reasoningText = streamingState.reasoningText.ifBlank { streaming.reasoningText },
-                    finishTimestamp = now,
-                    tokenCount = null,
-                    tps = null,
-                )
+                streaming
+                    .copy(
+                        content = if (streamed.startsWith(text)) streaming.content else text,
+                        isStreaming = false,
+                        reasoningText = streamingState.reasoningText.ifBlank { streaming.reasoningText },
+                        finishTimestamp = now,
+                        tokenCount = null,
+                        tps = null,
+                    ).withLiveTranscriptAnchor(state.messages)
             nextStreaming = null
         } else {
             // A replayed or repeated frame must not add the same commentary twice in one turn.
@@ -547,7 +554,7 @@ object ChatWsEventReducer {
                     role = MessageRole.ASSISTANT,
                     content = text,
                     finishTimestamp = now,
-                )
+                ).withLiveTranscriptAnchor(state.messages)
             nextStreaming = streaming
         }
         val effects = mutableListOf<ReducerEffect>()
@@ -645,25 +652,27 @@ object ChatWsEventReducer {
                 TokenEstimator.estimate(text).takeIf { it > 0 }
             }
         val msg =
-            streaming?.copy(
-                content = text,
-                isStreaming = false,
-                reasoningText = reasoning,
-                finishTimestamp = System.currentTimeMillis(),
-                tokenCount = tokenCount,
-                tps = tps,
-                completionId = event.completionId,
-                serverRowId = finalRowId ?: streaming.serverRowId,
-            ) ?: ChatMessage(
-                role = MessageRole.ASSISTANT,
-                content = text,
-                reasoningText = reasoning,
-                finishTimestamp = System.currentTimeMillis(),
-                tokenCount = tokenCount,
-                tps = tps,
-                completionId = event.completionId,
-                serverRowId = finalRowId,
-            )
+            (
+                streaming?.copy(
+                    content = text,
+                    isStreaming = false,
+                    reasoningText = reasoning,
+                    finishTimestamp = System.currentTimeMillis(),
+                    tokenCount = tokenCount,
+                    tps = tps,
+                    completionId = event.completionId,
+                    serverRowId = finalRowId ?: streaming.serverRowId,
+                ) ?: ChatMessage(
+                    role = MessageRole.ASSISTANT,
+                    content = text,
+                    reasoningText = reasoning,
+                    finishTimestamp = System.currentTimeMillis(),
+                    tokenCount = tokenCount,
+                    tps = tps,
+                    completionId = event.completionId,
+                    serverRowId = finalRowId,
+                )
+            ).withLiveTranscriptAnchor(usageState.messages)
         val effects = mutableListOf<ReducerEffect>()
         val sid = state.currentSessionId
         if (sid != null) {
@@ -792,13 +801,14 @@ object ChatWsEventReducer {
             }
         val tokenCount = TokenEstimator.estimate(streaming.content).takeIf { it > 0 }
         val msg =
-            streaming.copy(
-                isStreaming = false,
-                reasoningText = reasoning,
-                finishTimestamp = System.currentTimeMillis(),
-                tokenCount = streaming.tokenCount ?: tokenCount,
-                tps = streaming.tps ?: state.latestTps?.takeIf { it > 0.0 },
-            )
+            streaming
+                .copy(
+                    isStreaming = false,
+                    reasoningText = reasoning,
+                    finishTimestamp = System.currentTimeMillis(),
+                    tokenCount = streaming.tokenCount ?: tokenCount,
+                    tps = streaming.tps ?: state.latestTps?.takeIf { it > 0.0 },
+                ).withLiveTranscriptAnchor(state.messages)
         val effects = mutableListOf<ReducerEffect>()
         val sid = state.currentSessionId
         if (sid != null) {
@@ -832,17 +842,6 @@ object ChatWsEventReducer {
             event.data?.let {
                 OkHttpProvider.json.encodeToString(it.toJsonElement())
             } ?: ""
-        val toolMessage =
-            ChatMessage(
-                role = MessageRole.TOOL,
-                content = contentJson,
-                toolName = event.name,
-                toolStatus = ToolStatus.RUNNING,
-                // Issue #842: keep the gateway's call id so REST transcript
-                // rows (which carry the same `tool_call_id`) can be matched
-                // 1:1 against this live bubble during merges.
-                toolCallId = event.data?.get("tool_id") as? String ?: "",
-            )
 
         // Finalize any orphan streaming message (issue #771 + #842): interim
         // text streamed BEFORE the tool is sealed as its own bubble (desktop
@@ -859,13 +858,14 @@ object ChatWsEventReducer {
                         streamingState.streamingMessage.reasoningText
                     }
                 val finalized =
-                    streamingState.streamingMessage.copy(
-                        isStreaming = false,
-                        reasoningText = reasoning,
-                        finishTimestamp = System.currentTimeMillis(),
-                        tokenCount = null,
-                        tps = null,
-                    )
+                    streamingState.streamingMessage
+                        .copy(
+                            isStreaming = false,
+                            reasoningText = reasoning,
+                            finishTimestamp = System.currentTimeMillis(),
+                            tokenCount = null,
+                            tps = null,
+                        ).withLiveTranscriptAnchor(state.messages)
                 orphanToPersist = finalized
                 state.copy(
                     messages = state.messages.upsertById(finalized),
@@ -873,6 +873,17 @@ object ChatWsEventReducer {
             } else {
                 state
             }
+        val toolMessage =
+            ChatMessage(
+                role = MessageRole.TOOL,
+                content = contentJson,
+                toolName = event.name,
+                toolStatus = ToolStatus.RUNNING,
+                // Issue #842: keep the gateway's call id so REST transcript
+                // rows (which carry the same `tool_call_id`) can be matched
+                // 1:1 against this live bubble during merges.
+                toolCallId = event.data?.get("tool_id") as? String ?: "",
+            ).withLiveTranscriptAnchor(newState.messages)
         val sid = newState.currentSessionId
         val effects = mutableListOf<ReducerEffect>()
         if (sid != null) {
@@ -899,7 +910,9 @@ object ChatWsEventReducer {
                 streamingState
             }
 
-        val parsedTodos = if (event.name == "todo") extractTodosFromMap(event.data) else null
+        // A merge call carries only the changed items; the full list follows with the result.
+        val parsedTodos =
+            if (isTodoTool(event.name) && !isTodoMerge(event.data)) extractTodosFromMap(event.data) else null
         val nextTodos = parsedTodos ?: newState.todos
 
         return ReducerResult(
@@ -943,7 +956,7 @@ object ChatWsEventReducer {
             effects.add(ReducerEffect.PersistMessage(updated, sid))
         }
 
-        val parsedTodos = if (event.name == "todo") extractTodosFromMap(event.data) else null
+        val parsedTodos = if (isTodoTool(event.name)) extractTodosFromMap(event.data) else null
         val nextTodos = parsedTodos ?: state.todos
 
         return ReducerResult(
@@ -1456,16 +1469,12 @@ object ChatWsEventReducer {
         state: ChatUiState,
         streamingState: StreamingState,
         event: WsEvent.TodoUpdated,
-    ): ReducerResult {
-        if (event.sessionId != null && state.currentSessionId != null && event.sessionId != state.currentSessionId) {
-            return ReducerResult(state = state, streamingState = streamingState)
-        }
-        return ReducerResult(
+    ): ReducerResult =
+        ReducerResult(
             // Server-pushed list is authoritative (also when empty): no transcript re-hydration.
             state = state.copy(todos = event.todos, todosHydrated = true),
             streamingState = streamingState,
         )
-    }
 
     private fun onSessionUsage(
         state: ChatUiState,
@@ -1533,29 +1542,10 @@ sealed class ReducerEffect {
     ) : ReducerEffect()
 }
 
-@Suppress("UNCHECKED_CAST")
-fun extractTodosFromMap(data: Map<String, Any?>?): List<TodoItem>? {
-    if (data == null) return null
-    val rawList =
-        (data["todos"] as? List<*>)
-            ?: ((data["args"] as? Map<String, Any?>)?.get("todos") as? List<*>)
-            ?: ((data["parameters"] as? Map<String, Any?>)?.get("todos") as? List<*>)
-            ?: ((data["result"] as? Map<String, Any?>)?.get("todos") as? List<*>)
-            ?: return null
+/** `todo_list` is the server's current name of the task tool, `todo` its legacy alias. */
+private fun isTodoTool(name: String?): Boolean = name == "todo_list" || name == "todo"
 
-    // An explicit empty list clears the plan; a non-empty list without any valid item is ignored.
-    if (rawList.isEmpty()) return emptyList()
-    val items = mutableListOf<TodoItem>()
-    for (elem in rawList) {
-        val map = elem as? Map<String, Any?> ?: continue
-        val id = (map["id"] as? String) ?: continue
-        val content = (map["content"] as? String) ?: (map["text"] as? String) ?: ""
-        val status = (map["status"] as? String) ?: "pending"
-        val parent = (map["parent"] as? String)?.takeIf { it.isNotBlank() }
-        items.add(TodoItem(id = id, content = content, status = status, parent = parent))
-    }
-    return items.takeIf { it.isNotEmpty() }
-}
+private fun isTodoMerge(data: Map<String, Any?>?): Boolean = (data?.get("args") as? Map<*, *>)?.get("merge") == true
 
 fun extractTodosFromJson(content: String): List<TodoItem>? {
     if (content.isBlank()) return null
@@ -1564,8 +1554,8 @@ fun extractTodosFromJson(content: String): List<TodoItem>? {
         val obj = element as? JsonObject ?: return null
         val todosArray =
             (obj["todos"] as? JsonArray)
-                ?: ((obj["args"] as? JsonObject)?.get("todos") as? JsonArray)
                 ?: ((obj["result"] as? JsonObject)?.get("todos") as? JsonArray)
+                ?: ((obj["args"] as? JsonObject)?.get("todos") as? JsonArray)
                 ?: ((obj["parameters"] as? JsonObject)?.get("todos") as? JsonArray)
                 ?: return null
         if (todosArray.isEmpty()) return emptyList()
@@ -1588,10 +1578,10 @@ fun extractTodosFromJson(content: String): List<TodoItem>? {
 
 fun hydrateTodosFromMessages(messages: List<ChatMessage>): List<TodoItem> {
     for (msg in messages.asReversed()) {
-        if (msg.role == MessageRole.TOOL && (msg.toolName == "todo" || msg.content.contains("\"todos\""))) {
+        if (msg.role == MessageRole.TOOL && (isTodoTool(msg.toolName) || msg.content.contains("\"todos\""))) {
             // The newest todo tool message is authoritative, including an explicit empty list.
             val todos = extractTodosFromJson(msg.content)
-            if (todos != null && (todos.isNotEmpty() || msg.toolName == "todo")) {
+            if (todos != null && (todos.isNotEmpty() || isTodoTool(msg.toolName))) {
                 return todos
             }
         }

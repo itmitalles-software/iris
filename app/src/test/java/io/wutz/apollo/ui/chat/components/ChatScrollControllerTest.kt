@@ -11,36 +11,24 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.Dispatchers
+import io.wutz.apollo.testutil.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatScrollControllerTest {
-    private val testDispatcher = StandardTestDispatcher()
-
-    @Before
-    fun setUp() {
-        Dispatchers.setMain(testDispatcher)
-    }
-
-    @After
-    fun tearDown() {
-        Dispatchers.resetMain()
-    }
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+    private val testDispatcher = mainDispatcherRule.dispatcher
 
     private fun mockLazyListStateAtBottom(): LazyListState {
         val listState = mockk<LazyListState>(relaxed = true)
@@ -98,6 +86,19 @@ class ChatScrollControllerTest {
         controller.onTailChanged(tailKey = "msg-2", messageCount = 3)
         assertEquals(3, controller.pendingCount)
         assertFalse(controller.isFollowingBottom)
+    }
+
+    @Test
+    fun `controller restored while paused does not count the loaded messages as unread`() {
+        val controller =
+            ChatScrollController(mockk(relaxed = true), TestScope(testDispatcher), initiallyFollowing = false)
+
+        controller.onTailChanged(tailKey = "msg-40", messageCount = 40)
+        assertFalse(controller.isFollowingBottom)
+        assertEquals(0, controller.pendingCount)
+
+        controller.onTailChanged(tailKey = "msg-41", messageCount = 41)
+        assertEquals(1, controller.pendingCount)
     }
 
     @Test
@@ -165,6 +166,7 @@ class ChatScrollControllerTest {
             val layoutInfo = listState.layoutInfo
             val itemInfo = layoutInfo.visibleItemsInfo.single()
             every { itemInfo.index } answers { if (atBottom) 4 else 3 }
+            every { listState.canScrollBackward } returns true
             val controller = ChatScrollController(listState, backgroundScope)
 
             controller.observeUserScrollPosition()
@@ -187,6 +189,7 @@ class ChatScrollControllerTest {
         runTest(testDispatcher) {
             val listState = mockLazyListStateAtBottom()
             coEvery { listState.scrollToItem(4, any()) } coAnswers { delay(1_000) }
+            every { listState.canScrollBackward } returns true
             val controller = ChatScrollController(listState, this)
 
             controller.onTailChanged(tailKey = "first", messageCount = 1)
@@ -245,4 +248,79 @@ class ChatScrollControllerTest {
         assertTrue(controller.showFab(contentPresent = true))
         assertFalse(controller.showFab(contentPresent = false))
     }
+
+    @Test
+    fun `dragging a chat without hidden history keeps following replies`() {
+        val listState = mockk<LazyListState>(relaxed = true)
+        every { listState.canScrollBackward } returns false
+        val controller = ChatScrollController(listState, TestScope(testDispatcher))
+
+        controller.onUserScrollUp()
+
+        assertTrue(controller.isFollowingBottom)
+        assertFalse(controller.showFab(contentPresent = true))
+    }
+
+    @Test
+    fun `an arriving password manager prompt changes the tail key`() {
+        fun key(vararg prompts: Any?) =
+            tailContentKey(
+                messages = listOf("message"),
+                streamingMessage = null,
+                isThinking = false,
+                subagentIndicators = emptyList<Any>(),
+                clarifyRequest = null,
+                vaultPrompts = prompts.toList(),
+            )
+
+        val none = key(null, null, null)
+        assertEquals(none, key(null, null, null))
+        val withPrompt = listOf(key("unlock", null, null), key(null, "save", null), key(null, null, "code"))
+        assertEquals(3, withPrompt.toSet().size)
+        assertFalse(none in withPrompt)
+    }
+
+    /** A list whose viewport ends at [height], as when the keyboard opens. */
+    private fun listWithHeight(height: () -> Int): LazyListState =
+        mockLazyListStateAtBottom().also { listState ->
+            val layoutInfo = listState.layoutInfo
+            every { layoutInfo.viewportStartOffset } returns 0
+            every { layoutInfo.viewportEndOffset } answers { height() }
+        }
+
+    @Test
+    fun `opening the keyboard keeps the newest messages in view while following`() =
+        runTest(testDispatcher) {
+            var height by mutableStateOf(1000)
+            val listState = listWithHeight { height }
+            val controller = ChatScrollController(listState, backgroundScope)
+            controller.observeViewportHeight()
+            runCurrent()
+            coVerify(exactly = 0) { listState.scrollToItem(any(), any()) }
+
+            height = 500
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+
+            coVerify(atLeast = 1) { listState.scrollToItem(4, any()) }
+            assertTrue(controller.isFollowingBottom)
+        }
+
+    @Test
+    fun `opening the keyboard does not move a reader who scrolled up`() =
+        runTest(testDispatcher) {
+            var height by mutableStateOf(1000)
+            val listState = listWithHeight { height }
+            every { listState.canScrollBackward } returns true
+            val controller = ChatScrollController(listState, backgroundScope)
+            controller.observeViewportHeight()
+            runCurrent()
+            controller.onUserScrollUp()
+
+            height = 500
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+
+            coVerify(exactly = 0) { listState.scrollToItem(any(), any()) }
+        }
 }

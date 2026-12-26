@@ -13,7 +13,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +33,7 @@ import io.wutz.apollo.ui.chat.PendingSend
 import io.wutz.apollo.ui.chat.PendingSendState
 import io.wutz.apollo.ui.chat.needsRecovery
 import io.wutz.apollo.ui.chat.pendingSendActivityWarning
+import io.wutz.apollo.ui.common.TextButton
 
 /** #1427: a compact recovery entry keeps uncertain delivery visible without a floating queue panel. */
 @OptIn(ExperimentalMaterial3Api::class)

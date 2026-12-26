@@ -22,8 +22,15 @@ object SpeechText {
     // Markdown structures
     private val IMAGE_LINK_REGEX = Regex("!\\[([^\\]]*)\\]\\([^)]*\\)")
     private val LINK_REGEX = Regex("\\[([^\\]]*)\\]\\([^)]*\\)")
-    private val URL_REGEX = Regex("https?://\\S+")
-    private val HTML_TAG_REGEX = Regex("<[^>]+>")
+    private val URL_REGEX = Regex("<?https?://\\S+")
+
+    // Only real tags and comments: "x < 5 and y > 3" and placeholders like <file name> are text to read.
+    private const val HTML_TAG_NAMES =
+        "a|abbr|b|big|blockquote|br|center|cite|code|dd|del|details|div|dl|dt|em|figcaption|figure|font|h[1-6]|hr|i|" +
+            "img|ins|kbd|li|mark|ol|p|picture|pre|q|s|samp|small|source|span|strike|strong|sub|summary|sup|" +
+            "table|tbody|td|tfoot|th|thead|tr|tt|u|ul|var|video|audio"
+    private val HTML_TAG_REGEX =
+        Regex("<!--[\\s\\S]*?-->|</?(?:$HTML_TAG_NAMES)(?:\\s[^<>]*)?/?>", RegexOption.IGNORE_CASE)
 
     // Block elements (multiline)
     private val HEADING_REGEX = Regex("(?m)^\\s{0,3}#{1,6}\\s+")
@@ -80,10 +87,10 @@ object SpeechText {
         out = out.replace(IMAGE_LINK_REGEX, "$1")
         // Links: keep visible text, drop the target.
         out = out.replace(LINK_REGEX, "$1")
+        // HTML tags. Before the URLs, because a URL in an attribute would take the rest of its tag and the text after it.
+        out = out.replace(HTML_TAG_REGEX, " ")
         // Autolinks / bare URLs: drop the URL, keep surrounding prose.
         out = out.replace(URL_REGEX, " ")
-        // HTML tags.
-        out = out.replace(HTML_TAG_REGEX, " ")
         // Headings, blockquotes, list markers, horizontal rules.
         out = out.replace(HEADING_REGEX, "")
         out = out.replace(BLOCKQUOTE_REGEX, "")
