@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,7 +31,6 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,12 +46,16 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.KanbanProfile
 import io.wutz.apollo.data.model.OrchestrationSettings
 import io.wutz.apollo.data.model.OrchestrationSettingsUpdate
+import io.wutz.apollo.ui.common.Button
+import io.wutz.apollo.ui.common.TextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KanbanOrchestrationDialog(
     settings: OrchestrationSettings?,
+    loadFailed: Boolean,
     profiles: List<KanbanProfile>,
+    onRetry: () -> Unit,
     onSaveSettings: (OrchestrationSettingsUpdate) -> Unit,
     onSaveProfileDescription: (profile: String, description: String) -> Unit,
     onAutoDescribe: (profile: String, onComplete: (String?) -> Unit) -> Unit,
@@ -85,116 +87,130 @@ fun KanbanOrchestrationDialog(
                         .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // Orchestrator Profile
-                ExposedDropdownMenuBox(
-                    expanded = orchestratorExpanded,
-                    onExpandedChange = { orchestratorExpanded = it },
-                ) {
-                    val display =
-                        if (orchestratorProfile.isBlank()) {
-                            stringResource(R.string.kanban_assignee_unassigned)
-                        } else {
-                            orchestratorProfile
-                        }
-                    OutlinedTextField(
-                        value = display,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(stringResource(R.string.kanban_orchestrator_profile)) },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = orchestratorExpanded) },
-                        modifier =
-                            Modifier
-                                .menuAnchor(
-                                    ExposedDropdownMenuAnchorType.PrimaryNotEditable,
-                                ).fillMaxWidth(),
-                    )
-                    ExposedDropdownMenu(
+                if (settings == null) {
+                    OrchestrationSettingsPlaceholder(loadFailed = loadFailed, onRetry = onRetry)
+                } else {
+                    // Orchestrator Profile
+                    ExposedDropdownMenuBox(
                         expanded = orchestratorExpanded,
-                        onDismissRequest = { orchestratorExpanded = false },
+                        onExpandedChange = { orchestratorExpanded = it },
                     ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.kanban_assignee_unassigned)) },
-                            onClick = {
-                                orchestratorProfile = ""
-                                orchestratorExpanded = false
+                        val display =
+                            if (orchestratorProfile.isBlank()) {
+                                stringResource(R.string.kanban_assignee_unassigned)
+                            } else {
+                                orchestratorProfile
+                            }
+                        OutlinedTextField(
+                            value = display,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(stringResource(R.string.kanban_orchestrator_profile)) },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(
+                                    expanded = orchestratorExpanded,
+                                )
                             },
+                            modifier =
+                                Modifier
+                                    .menuAnchor(
+                                        ExposedDropdownMenuAnchorType.PrimaryNotEditable,
+                                    ).fillMaxWidth(),
                         )
-                        profiles.forEach { p ->
+                        ExposedDropdownMenu(
+                            expanded = orchestratorExpanded,
+                            onDismissRequest = { orchestratorExpanded = false },
+                        ) {
                             DropdownMenuItem(
-                                text = { Text(p.name) },
+                                text = { Text(stringResource(R.string.kanban_assignee_unassigned)) },
                                 onClick = {
-                                    orchestratorProfile = p.name
+                                    orchestratorProfile = ""
                                     orchestratorExpanded = false
                                 },
                             )
+                            profiles.forEach { p ->
+                                DropdownMenuItem(
+                                    text = { Text(p.name) },
+                                    onClick = {
+                                        orchestratorProfile = p.name
+                                        orchestratorExpanded = false
+                                    },
+                                )
+                            }
                         }
                     }
-                }
 
-                // Default Assignee
-                ExposedDropdownMenuBox(
-                    expanded = defaultAssigneeExpanded,
-                    onExpandedChange = { defaultAssigneeExpanded = it },
-                ) {
-                    val display =
-                        if (defaultAssignee.isBlank()) {
-                            stringResource(R.string.kanban_assignee_unassigned)
-                        } else {
-                            defaultAssignee
-                        }
-                    OutlinedTextField(
-                        value = display,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(stringResource(R.string.kanban_default_assignee)) },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = defaultAssigneeExpanded) },
-                        modifier =
-                            Modifier
-                                .menuAnchor(
-                                    ExposedDropdownMenuAnchorType.PrimaryNotEditable,
-                                ).fillMaxWidth(),
-                    )
-                    ExposedDropdownMenu(
+                    // Default Assignee
+                    ExposedDropdownMenuBox(
                         expanded = defaultAssigneeExpanded,
-                        onDismissRequest = { defaultAssigneeExpanded = false },
+                        onExpandedChange = { defaultAssigneeExpanded = it },
                     ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.kanban_assignee_unassigned)) },
-                            onClick = {
-                                defaultAssignee = ""
-                                defaultAssigneeExpanded = false
+                        val display =
+                            if (defaultAssignee.isBlank()) {
+                                stringResource(R.string.kanban_assignee_unassigned)
+                            } else {
+                                defaultAssignee
+                            }
+                        OutlinedTextField(
+                            value = display,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(stringResource(R.string.kanban_default_assignee)) },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(
+                                    expanded = defaultAssigneeExpanded,
+                                )
                             },
+                            modifier =
+                                Modifier
+                                    .menuAnchor(
+                                        ExposedDropdownMenuAnchorType.PrimaryNotEditable,
+                                    ).fillMaxWidth(),
                         )
-                        profiles.forEach { p ->
+                        ExposedDropdownMenu(
+                            expanded = defaultAssigneeExpanded,
+                            onDismissRequest = { defaultAssigneeExpanded = false },
+                        ) {
                             DropdownMenuItem(
-                                text = { Text(p.name) },
+                                text = { Text(stringResource(R.string.kanban_assignee_unassigned)) },
                                 onClick = {
-                                    defaultAssignee = p.name
+                                    defaultAssignee = ""
                                     defaultAssigneeExpanded = false
                                 },
                             )
+                            profiles.forEach { p ->
+                                DropdownMenuItem(
+                                    text = { Text(p.name) },
+                                    onClick = {
+                                        defaultAssignee = p.name
+                                        defaultAssigneeExpanded = false
+                                    },
+                                )
+                            }
                         }
                     }
-                }
 
-                // Auto-decompose Switch
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier =
-                        Modifier.fillMaxWidth().toggleable(value = autoDecompose, role = Role.Switch, onValueChange = {
-                            autoDecompose =
-                                it
-                        }),
-                ) {
-                    Text(
-                        text = stringResource(R.string.kanban_auto_decompose),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Switch(
-                        checked = autoDecompose,
-                        onCheckedChange = null,
-                    )
+                    // Auto-decompose Switch
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .toggleable(value = autoDecompose, role = Role.Switch, onValueChange = {
+                                    autoDecompose =
+                                        it
+                                }),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.kanban_auto_decompose),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Switch(
+                            checked = autoDecompose,
+                            onCheckedChange = null,
+                        )
+                    }
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -228,6 +244,8 @@ fun KanbanOrchestrationDialog(
                     )
                     onDismiss()
                 },
+                // Without loaded settings the fields hold defaults, which must not replace the stored values.
+                enabled = settings != null,
             ) {
                 Text(stringResource(R.string.action_save))
             }
@@ -238,6 +256,27 @@ fun KanbanOrchestrationDialog(
             }
         },
     )
+}
+
+@Composable
+private fun OrchestrationSettingsPlaceholder(
+    loadFailed: Boolean,
+    onRetry: () -> Unit,
+) {
+    if (!loadFailed) {
+        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+        return
+    }
+    Column {
+        Text(
+            text = stringResource(R.string.kanban_orchestration_load_failed),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+        TextButton(onClick = onRetry) {
+            Text(stringResource(R.string.action_retry))
+        }
+    }
 }
 
 @Composable

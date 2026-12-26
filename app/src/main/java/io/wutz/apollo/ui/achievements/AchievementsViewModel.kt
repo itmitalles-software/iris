@@ -226,12 +226,13 @@ class AchievementsViewModel :
         )
     }
 
+    /** The "All" chip selects an empty value, which means no filter. */
     fun setActiveCategory(category: String?) {
-        _uiState.update { it.copy(activeCategory = category) }
+        _uiState.update { it.copy(activeCategory = category?.ifEmpty { null }) }
     }
 
     fun setActiveState(state: String?) {
-        _uiState.update { it.copy(activeState = state) }
+        _uiState.update { it.copy(activeState = state?.ifEmpty { null }) }
     }
 
     override fun clearToast() {

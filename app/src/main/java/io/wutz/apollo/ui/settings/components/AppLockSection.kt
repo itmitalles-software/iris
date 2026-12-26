@@ -14,7 +14,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +31,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.wutz.apollo.R
 import io.wutz.apollo.applock.AppLock
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.settings.SectionCard
 
 /** Opt-in app lock: the switch and, when it is on, how long Iris may stay in the background. */

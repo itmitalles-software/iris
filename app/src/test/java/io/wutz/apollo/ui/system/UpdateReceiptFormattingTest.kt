@@ -7,6 +7,7 @@ import io.wutz.apollo.data.model.UpdateReceiptFollowup
 import io.wutz.apollo.data.model.UpdateReceiptResponse
 import io.wutz.apollo.data.model.UpdateReceiptSummary
 import io.wutz.apollo.data.model.UpdateReceiptVersion
+import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
@@ -205,4 +206,25 @@ class UpdateReceiptFormattingTest {
     private val title = UiText.res(R.string.system_msg_receipt_title)
 
     private val json = Json
+
+    @Test
+    fun `receipt with a skipped step still decodes and renders`() {
+        val decoded =
+            OkHttpProvider.json.decodeFromString<UpdateReceiptResponse>(
+                """{"receipt":{"outcome":"success","skips":[{"name":"backup","reason":"disabled","at":"t"}]},
+                "summary":{"outcome":"success"}}""",
+            )
+
+        assertEquals(
+            "backup",
+            decoded.receipt
+                ?.skips
+                ?.single()
+                ?.name,
+        )
+        assertEquals(
+            listOf(title, UiText.res(R.string.system_msg_receipt_outcome, "success")),
+            formatUpdateReceiptLines(decoded),
+        )
+    }
 }

@@ -45,6 +45,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class HermesWsClientSessionMiscTest {
+    private lateinit var ws: TestWsConnection
+    private val client: HermesWsConnection get() = ws.client
+
     private lateinit var mockWebServer: MockWebServer
 
     @Before
@@ -74,31 +77,31 @@ class HermesWsClientSessionMiscTest {
         coEvery { DashboardSessionTokenRefresher.refreshAsync() } returns null
         every { DashboardSessionTokenRefresher.refresh() } returns null
 
-        HermesWsClient.disconnect(clearPendingMessages = true)
-        HermesWsClient.releaseExternalActivityConnectionLease()
-        HermesWsClient.releaseBackgroundConnectionLease()
-        HermesWsClient.setAppForeground(true)
+        ws = TestWsConnection()
+        client.disconnect(clearPendingMessages = true)
+        client.releaseExternalActivityConnectionLease()
+        client.releaseBackgroundConnectionLease()
+        client.setAppForeground(true)
         AuthManager.resetAuthStateForTest()
     }
 
     @After
     fun tearDown() {
         AuthManager.resetAuthStateForTest()
-        HermesWsClient.releaseExternalActivityConnectionLease()
-        HermesWsClient.releaseBackgroundConnectionLease()
-        HermesWsClient.disconnect(clearPendingMessages = true)
-        awaitWsHandshakeForTest()
+        client.releaseExternalActivityConnectionLease()
+        client.releaseBackgroundConnectionLease()
+        ws.close()
         runBlocking {
-            withTimeout(5000) { HermesWsClient.connectionStatus.first { it == ConnectionStatus.DISCONNECTED } }
+            withTimeout(5000) { client.connectionStatus.first { it == ConnectionStatus.DISCONNECTED } }
         }
         runCatching { mockWebServer.shutdown() }
         unmockkAll()
     }
 
     private fun connectClient() {
-        HermesWsClient.connect()
+        client.connect()
         runBlocking {
-            withTimeout(5000) { HermesWsClient.connectionStatus.first { it == ConnectionStatus.CONNECTED } }
+            withTimeout(5000) { client.connectionStatus.first { it == ConnectionStatus.CONNECTED } }
         }
     }
 
@@ -136,7 +139,7 @@ class HermesWsClientSessionMiscTest {
 
         var onSentId: String? = null
         val returnedId =
-            HermesWsClient.send(
+            client.send(
                 method = RpcMethods.SESSION_LIST,
                 params = SessionListParams,
                 onSent = { id -> onSentId = id },
@@ -190,7 +193,7 @@ class HermesWsClientSessionMiscTest {
         connectClient()
         assertTrue(opened.await(5, TimeUnit.SECONDS))
 
-        HermesWsClient.send(
+        client.send(
             method = RpcMethods.SESSION_LIST,
             params = SessionListParams,
         )
@@ -245,7 +248,7 @@ class HermesWsClientSessionMiscTest {
 
         val result: PromptBtwResult =
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     RpcMethods.PROMPT_BTW,
                     PromptBtwParams(sessionId = "sess-btw-call", text = "remember this detail"),
                 )
@@ -317,7 +320,7 @@ class HermesWsClientSessionMiscTest {
 
         val result: JsonElement =
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     RpcMethods.SESSION_USAGE,
                     SessionIdParams(sessionId = "s1"),
                 )
@@ -373,7 +376,7 @@ class HermesWsClientSessionMiscTest {
 
         val result: JsonElement =
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     method = RpcMethods.SESSION_COMPRESS,
                     params = SessionCompressParams(sessionId = "sess-long-comp", focusTopic = "deep-dive"),
                     timeoutMs = 300_000L,
@@ -441,7 +444,7 @@ class HermesWsClientSessionMiscTest {
 
         val result: JsonElement =
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     RpcMethods.SESSION_BRANCH,
                     SessionBranchParams(sessionId = "sess-orig-1", name = "branch-name"),
                 )
@@ -503,7 +506,7 @@ class HermesWsClientSessionMiscTest {
 
         val result: JsonElement =
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     RpcMethods.SESSION_BRANCH_WHOLE,
                     SessionBranchWholeParams(sessionId = "sess-whole-orig-1", name = null),
                 )
@@ -566,7 +569,7 @@ class HermesWsClientSessionMiscTest {
 
         val result: JsonElement =
             runBlocking {
-                HermesWsClient.call(
+                client.call(
                     RpcMethods.SESSION_CONTEXT_BREAKDOWN,
                     SessionIdParams(sessionId = "sess-bd-1"),
                 )

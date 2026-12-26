@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Error
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -27,12 +26,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +45,9 @@ import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.data.config.resolveBaseUrl
 import io.wutz.apollo.theme.LocalHermesStatusColors
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.ConfirmDialog
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.settings.SectionCard
@@ -231,7 +232,7 @@ internal fun TestResultCard(testResult: UiText?) {
 @Composable
 internal fun LogoutButton(onLogout: () -> Unit) {
     // #62: signing out discards local drafts for every profile, even on other servers.
-    var showConfirmation by remember { mutableStateOf(false) }
+    var showConfirmation by rememberSaveable { mutableStateOf(false) }
     val label = stringResource(R.string.settings_logout)
     Button(
         onClick = { showConfirmation = true },

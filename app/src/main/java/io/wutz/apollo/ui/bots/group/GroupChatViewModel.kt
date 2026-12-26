@@ -4,21 +4,20 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.wutz.apollo.R
-import io.wutz.apollo.data.model.GroupChatRoomLease
-import io.wutz.apollo.data.model.GroupChatRoomMeta
+import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.model.GroupChatSyncFrom
 import io.wutz.apollo.data.model.GroupChatSyncLogEntry
-import io.wutz.apollo.data.model.GroupChatSyncSnapshot
 import io.wutz.apollo.data.model.ProfileInfo
 import io.wutz.apollo.data.model.ProfilesResponse
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.data.session.ActiveSessionHolder
+import io.wutz.apollo.data.ws.GroupChatSyncDocument
+import io.wutz.apollo.data.ws.GroupChatSyncRepository
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.contract.DESKTOP_SESSION_SOURCE
-import io.wutz.apollo.data.ws.contract.ProfilesConfigureParams
 import io.wutz.apollo.data.ws.contract.ProfilesListParams
 import io.wutz.apollo.data.ws.contract.PromptSubmitParams
 import io.wutz.apollo.data.ws.contract.RpcMethods
@@ -28,10 +27,14 @@ import io.wutz.apollo.data.ws.toJsonElement
 import io.wutz.apollo.ui.chat.tool.ToolResultSummary
 import io.wutz.apollo.ui.chat.tool.ToolText
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.util.SharedJson
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,8 +45,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -81,11 +85,11 @@ class GroupChatViewModel(
     private val json: Json = SharedJson.ignoreUnknownKeys,
     /** Localizes structured tool-result summaries; null keeps the English nouns (tests). */
     private val toolText: ToolText? = null,
+    private val groupSync: GroupChatSyncRepository = GroupChatSyncRepository(),
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(GroupChatUiState(groupName = groupName))
     val uiState: StateFlow<GroupChatUiState> = _uiState.asStateFlow()
 
-    private val localDriverId = "android_" + UUID.randomUUID().toString().take(8)
     private var activeEpoch: String = ""
 
     // Map of bot.name -> seen count of non-system messages
@@ -106,8 +110,13 @@ class GroupChatViewModel(
     // Map of session_id -> last activity epoch ms (streaming token, tool call, thinking)
     private val sessionLastActivity = ConcurrentHashMap<String, Long>()
 
+    /** Server and profile the shown group was loaded from. */
+    private var loadedScope: DataScope? = null
+    private var loadJob: Job? = null
+
     init {
         if (groupName.isNotBlank()) {
+            loadedScope = currentScope()
             loadGroup()
         }
         observeWsEvents()
@@ -116,10 +125,13 @@ class GroupChatViewModel(
     /**
      * Point the shared instance at [name] and drop all state from the
      * previously viewed group chat so one group's data never bleeds into another.
+     * The same name on another server or profile is another group.
      */
     fun setGroup(name: String) {
-        if (name == groupName && _uiState.value.groupName.isNotBlank()) return
+        val scope = currentScope()
+        if (name == groupName && scope == loadedScope && _uiState.value.groupName.isNotBlank()) return
         groupName = name
+        loadedScope = scope
         activeEpoch = UUID.randomUUID().toString()
         memberWatermarks.clear()
         memberSessions.clear()
@@ -130,6 +142,9 @@ class GroupChatViewModel(
         _uiState.value = GroupChatUiState(groupName = name)
         loadGroup()
     }
+
+    /** Without the auth generation: a renewed login on the same server keeps the running chat. */
+    private fun currentScope(): DataScope? = currentDataScopeOrNull()?.copy(inMemoryAuthGeneration = 0L)
 
     private fun extractToolCommand(data: Map<String, Any?>?): String? {
         if (data == null) return null
@@ -352,139 +367,131 @@ class GroupChatViewModel(
     }
 
     fun loadGroup() {
-        viewModelScope.launch(ioDispatcher) {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val allProfiles = fetchProfiles()
-            if (allProfiles.isNotEmpty()) {
-                // Hydrate previous group chat messages from cross-device sync snapshot
-                val defaultProfile =
-                    allProfiles.find { it.is_default == true || it.name == "default" }
-                        ?: allProfiles.firstOrNull()
-                val syncSnapshot = defaultProfile?.groupChatSyncSnapshot()
+        loadJob?.cancel()
+        loadJob =
+            viewModelScope.launch(ioDispatcher) {
+                _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+                val allProfiles = fetchProfiles()
+                // fetchProfiles() turns a cancellation into a failure; a replaced load must not publish anything.
+                ensureActive()
+                if (allProfiles.isNotEmpty()) {
+                    // Hydrate previous group chat messages from cross-device sync snapshot
+                    val defaultProfile =
+                        allProfiles.find { it.is_default == true || it.name == "default" }
+                            ?: allProfiles.firstOrNull()
+                    val syncSnapshot = defaultProfile?.groupChatSyncSnapshot()
 
-                val matchingRoom =
-                    syncSnapshot?.rooms?.get(groupName)
-                        ?: syncSnapshot?.rooms?.get("name:$groupName")
-                        ?: syncSnapshot?.rooms?.get("id:$groupName")
-                        ?: syncSnapshot?.rooms?.values?.find { it.name.equals(groupName, ignoreCase = true) }
+                    val matchingRoom =
+                        syncSnapshot?.rooms?.get(groupName)
+                            ?: syncSnapshot?.rooms?.get("name:$groupName")
+                            ?: syncSnapshot?.rooms?.get("id:$groupName")
+                            ?: syncSnapshot?.rooms?.values?.find { it.name.equals(groupName, ignoreCase = true) }
 
-                val roomMemberNames = matchingRoom?.memberNames.orEmpty().map { it.lowercase() }
+                    val roomMemberNames = matchingRoom?.memberNames.orEmpty().map { it.lowercase() }
 
-                val matchedProfiles =
-                    allProfiles
-                        .filter {
-                            val botGroups = it.botMeta()?.allGroups.orEmpty()
-                            botGroups.any { g -> g.equals(groupName, ignoreCase = true) } ||
-                                roomMemberNames.contains(it.name.lowercase()) ||
-                                roomMemberNames.contains(it.effectiveTitle.lowercase())
-                        }.toMutableList()
+                    val matchedProfiles =
+                        allProfiles
+                            .filter {
+                                val botGroups = it.botMeta()?.allGroups.orEmpty()
+                                botGroups.any { g -> g.equals(groupName, ignoreCase = true) } ||
+                                    roomMemberNames.contains(it.name.lowercase()) ||
+                                    roomMemberNames.contains(it.effectiveTitle.lowercase())
+                            }.toMutableList()
 
-                // If room listed members (e.g. remote bots or bots not in local profiles), ensure they are seated
-                if (matchingRoom != null && roomMemberNames.isNotEmpty()) {
-                    for (mName in matchingRoom.memberNames) {
-                        val exists =
-                            matchedProfiles.any {
-                                it.name.equals(mName, ignoreCase = true) ||
-                                    it.effectiveTitle.equals(mName, ignoreCase = true)
+                    // If room listed members (e.g. remote bots or bots not in local profiles), ensure they are seated
+                    if (matchingRoom != null && roomMemberNames.isNotEmpty()) {
+                        for (mName in matchingRoom.memberNames) {
+                            val exists =
+                                matchedProfiles.any {
+                                    it.name.equals(mName, ignoreCase = true) ||
+                                        it.effectiveTitle.equals(mName, ignoreCase = true)
+                                }
+                            if (!exists) {
+                                val local = allProfiles.find { it.name.equals(mName, ignoreCase = true) }
+                                matchedProfiles.add(local ?: ProfileInfo(name = mName))
                             }
-                        if (!exists) {
-                            val local = allProfiles.find { it.name.equals(mName, ignoreCase = true) }
-                            matchedProfiles.add(local ?: ProfileInfo(name = mName))
                         }
                     }
-                }
 
-                var groupMembers: List<ProfileInfo> = matchedProfiles
+                    var groupMembers: List<ProfileInfo> = matchedProfiles
 
-                // Fallback: If group name was composed from bot names (e.g. "default, scoutbot")
-                if (groupMembers.isEmpty() && groupName.contains(",")) {
-                    val targetNames = groupName.split(",").map { it.trim().lowercase() }
-                    groupMembers = allProfiles.filter { targetNames.contains(it.name.lowercase()) }
-                }
+                    // Fallback: If group name was composed from bot names (e.g. "default, scoutbot")
+                    if (groupMembers.isEmpty() && groupName.contains(",")) {
+                        val targetNames = groupName.split(",").map { it.trim().lowercase() }
+                        groupMembers = allProfiles.filter { targetNames.contains(it.name.lowercase()) }
+                    }
 
-                // Final safety fallback: If 0 members found, use all non-hidden bots
-                if (groupMembers.isEmpty()) {
-                    groupMembers = allProfiles.filter { !it.isHidden }
-                }
+                    // Final safety fallback: If 0 members found, use all non-hidden bots
+                    if (groupMembers.isEmpty()) {
+                        groupMembers = allProfiles.filter { !it.isHidden }
+                    }
 
-                Log.d(
-                    "GroupChatViewModel",
-                    "Resolved ${groupMembers.size} members for group '$groupName': ${groupMembers.map { it.name }}",
-                )
+                    Log.d(
+                        "GroupChatViewModel",
+                        "Resolved ${groupMembers.size} members for group '$groupName': ${groupMembers.map { it.name }}",
+                    )
 
-                var initialMessages = _uiState.value.messages
-                if (initialMessages.isEmpty() && syncSnapshot?.rooms != null) {
-                    val syncedLog = matchingRoom?.log.orEmpty()
-                    if (syncedLog.isNotEmpty()) {
-                        initialMessages =
-                            syncedLog.map { entry ->
-                                val isUser = entry.from?.kind != "member"
-                                val senderName =
-                                    entry.from
-                                        ?.name
-                                        .orEmpty()
-                                        .ifBlank { if (isUser) "user" else "bot" }
-                                val memberProfile =
-                                    allProfiles.find {
-                                        it.name.equals(senderName, ignoreCase = true) ||
-                                            it.effectiveTitle.equals(senderName, ignoreCase = true)
-                                    }
-                                GroupChatMessage(
-                                    id = entry.id ?: UUID.randomUUID().toString(),
-                                    senderName = memberProfile?.name ?: senderName,
-                                    senderDisplayName =
-                                        if (isUser) "You" else (memberProfile?.effectiveTitle ?: senderName),
-                                    isUser = isUser,
-                                    avatarMeta = memberProfile?.botMeta()?.avatar,
-                                    text = entry.text.orEmpty(),
-                                    timestamp = entry.at ?: System.currentTimeMillis(),
-                                    thread = entry.thread,
-                                )
-                            }
-                        Log.d("GroupChatViewModel", "Hydrated ${initialMessages.size} messages from sync snapshot")
+                    var initialMessages = _uiState.value.messages
+                    if (initialMessages.isEmpty() && syncSnapshot?.rooms != null) {
+                        val syncedLog = matchingRoom?.log.orEmpty()
+                        if (syncedLog.isNotEmpty()) {
+                            initialMessages =
+                                syncedLog.map { entry ->
+                                    val isUser = entry.from?.kind != "member"
+                                    val senderName =
+                                        entry.from
+                                            ?.name
+                                            .orEmpty()
+                                            .ifBlank { if (isUser) "user" else "bot" }
+                                    val memberProfile =
+                                        allProfiles.find {
+                                            it.name.equals(senderName, ignoreCase = true) ||
+                                                it.effectiveTitle.equals(senderName, ignoreCase = true)
+                                        }
+                                    GroupChatMessage(
+                                        id = entry.id ?: UUID.randomUUID().toString(),
+                                        senderName = memberProfile?.name ?: senderName,
+                                        senderDisplayName =
+                                            if (isUser) "You" else (memberProfile?.effectiveTitle ?: senderName),
+                                        isUser = isUser,
+                                        avatarMeta = memberProfile?.botMeta()?.avatar,
+                                        text = entry.text.orEmpty(),
+                                        timestamp = entry.at ?: System.currentTimeMillis(),
+                                        thread = entry.thread,
+                                    )
+                                }
+                            Log.d("GroupChatViewModel", "Hydrated ${initialMessages.size} messages from sync snapshot")
+                        }
+                    }
+
+                    val nonSystemCount = initialMessages.filter { !it.isSystem }.size
+                    for (member in groupMembers) {
+                        memberWatermarks[member.name] = nonSystemCount
+                    }
+
+                    val maxMessages = matchingRoom?.maxBotMessages ?: DEFAULT_MAX_BOT_MESSAGES
+                    val maxPasses = matchingRoom?.maxContinuationPasses ?: DEFAULT_MAX_CONTINUATION_PASSES
+                    val roomSystemPrompt = matchingRoom?.systemPrompt
+
+                    _uiState.update {
+                        it.copy(
+                            members = groupMembers,
+                            messages = initialMessages,
+                            maxBotMessages = maxMessages,
+                            maxContinuationPasses = maxPasses,
+                            systemPrompt = roomSystemPrompt,
+                            isLoading = false,
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = UiText.res(R.string.group_chat_msg_load_members_failed),
+                        )
                     }
                 }
-
-                val nonSystemCount = initialMessages.filter { !it.isSystem }.size
-                for (member in groupMembers) {
-                    memberWatermarks[member.name] = nonSystemCount
-                }
-
-                val maxMessages = matchingRoom?.maxBotMessages ?: DEFAULT_MAX_BOT_MESSAGES
-                val maxPasses = matchingRoom?.maxContinuationPasses ?: DEFAULT_MAX_CONTINUATION_PASSES
-                val roomSystemPrompt = matchingRoom?.systemPrompt
-
-                _uiState.update {
-                    it.copy(
-                        members = groupMembers,
-                        messages = initialMessages,
-                        maxBotMessages = maxMessages,
-                        maxContinuationPasses = maxPasses,
-                        systemPrompt = roomSystemPrompt,
-                        isLoading = false,
-                    )
-                }
-            } else {
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        errorMessage = UiText.res(R.string.group_chat_msg_load_members_failed),
-                    )
-                }
             }
-        }
-    }
-
-    private fun findRoomEntry(rooms: Map<String, GroupChatRoomMeta>?): Pair<String, GroupChatRoomMeta?> {
-        if (rooms == null) return ("name:$groupName" to null)
-        val exact =
-            rooms.entries.find {
-                it.key == groupName || it.key == "name:$groupName" || it.key == "id:$groupName"
-            }
-        if (exact != null) return (exact.key to exact.value)
-        val byName = rooms.entries.find { it.value.name.equals(groupName, ignoreCase = true) }
-        if (byName != null) return (byName.key to byName.value)
-        return ("name:$groupName" to null)
     }
 
     fun updateGroupLimits(
@@ -504,49 +511,13 @@ class GroupChatViewModel(
             )
         }
 
+        val room = groupName
+        val memberNames = _uiState.value.members.map { it.name }
         viewModelScope.launch(ioDispatcher) {
-            try {
-                val allProfiles = fetchProfiles()
-                val defaultProfile =
-                    allProfiles.find { it.is_default == true || it.name == "default" } ?: return@launch
-                val existingSnapshot =
-                    defaultProfile.groupChatSyncSnapshot()
-                        ?: GroupChatSyncSnapshot(version = 3, rooms = emptyMap())
-
-                val now = System.currentTimeMillis()
-                val (targetKey, existingRoom) = findRoomEntry(existingSnapshot.rooms)
-
-                val updatedRoom =
-                    (existingRoom ?: GroupChatRoomMeta(name = groupName, createdAt = now)).copy(
-                        name = groupName,
-                        members = _uiState.value.members.map { JsonPrimitive(it.name) },
-                        maxBotMessages = clampedMessages,
-                        maxContinuationPasses = clampedPasses,
-                        systemPrompt = cleanPrompt,
-                        updatedAt = now,
-                    )
-
-                val updatedRooms = existingSnapshot.rooms.orEmpty().toMutableMap()
-                updatedRooms[targetKey] = updatedRoom
-
-                val newSnapshot =
-                    existingSnapshot.copy(
-                        version = 3,
-                        updatedAt = now,
-                        rooms = updatedRooms,
-                    )
-
-                val uiMetaPayload = mapOf("hermes-bots-groups" to newSnapshot.toMap())
-
-                HermesWsClient.call(
-                    RpcMethods.PROFILES_CONFIGURE,
-                    ProfilesConfigureParams(
-                        name = defaultProfile.name,
-                        uiMeta = uiMetaPayload.toJsonElement() as JsonObject,
-                    ),
-                )
-            } catch (e: Exception) {
-                Log.w("GroupChatViewModel", "updateGroupLimits failed: ${e.message}")
+            editSync("updateGroupLimits") {
+                ensureRoom(room, memberNames)
+                setLimits(room, clampedMessages, clampedPasses, cleanPrompt)
+                true
             }
         }
     }
@@ -593,66 +564,75 @@ class GroupChatViewModel(
         return null
     }
 
-    private suspend fun acquireOrVerifyLease(
-        defaultProfile: ProfileInfo,
-        epoch: String,
-    ): Boolean {
+    /** Failures only cost the copy for other devices; the discussion here goes on. */
+    private suspend fun editSync(
+        what: String,
+        change: GroupChatSyncDocument.() -> Boolean,
+    ) {
         try {
-            val syncSnapshot = defaultProfile.groupChatSyncSnapshot()
-            val (targetKey, existingRoom) = findRoomEntry(syncSnapshot?.rooms)
-            val currentLease = existingRoom?.lease
-            val now = System.currentTimeMillis()
-
-            if (currentLease?.driverId != null &&
-                currentLease.driverId != localDriverId &&
-                (currentLease.expiresAt ?: 0L) > now
-            ) {
-                val remainingSec = ((currentLease.expiresAt ?: 0L) - now) / 1000
-                Log.i(
-                    "GroupChatViewModel",
-                    "Active lease held by ${currentLease.driverId} (expires in ${remainingSec}s). Passive mode.",
-                )
-                return false
-            }
-
-            val myLease =
-                GroupChatRoomLease(
-                    driverId = localDriverId,
-                    epoch = epoch,
-                    expiresAt = now + LEASE_STEP_TTL_MS,
-                )
-
-            val existingSnapshot = syncSnapshot ?: GroupChatSyncSnapshot(version = 3, rooms = emptyMap())
-            val updatedRoom =
-                (existingRoom ?: GroupChatRoomMeta(name = groupName, createdAt = now)).copy(
-                    name = groupName,
-                    members = _uiState.value.members.map { JsonPrimitive(it.name) },
-                    lease = myLease,
-                    maxBotMessages = _uiState.value.maxBotMessages,
-                    maxContinuationPasses = _uiState.value.maxContinuationPasses,
-                    systemPrompt = _uiState.value.systemPrompt,
-                    updatedAt = now,
-                )
-
-            val updatedRooms = existingSnapshot.rooms.orEmpty().toMutableMap()
-            updatedRooms[targetKey] = updatedRoom
-            val newSnapshot = existingSnapshot.copy(version = 3, updatedAt = now, rooms = updatedRooms)
-            val uiMetaPayload = mapOf("hermes-bots-groups" to newSnapshot.toMap())
-
-            HermesWsClient.call(
-                RpcMethods.PROFILES_CONFIGURE,
-                ProfilesConfigureParams(
-                    name = defaultProfile.name,
-                    uiMeta = uiMetaPayload.toJsonElement() as JsonObject,
-                ),
-            )
-
-            return true
+            if (!groupSync.edit(change)) Log.w("GroupChatViewModel", "$what: not stored by the server")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.w("GroupChatViewModel", "acquireOrVerifyLease failed: ${e.message}")
-            return true
+            Log.w("GroupChatViewModel", "$what failed: ${e.message}")
         }
     }
+
+    /**
+     * Stores the user's message and takes the lease in one write. Returns false when another device leads the
+     * discussion: its lease stays, and only the message is added. When the state cannot be read or written, this
+     * device drives, as there is nobody to coordinate with.
+     */
+    private suspend fun claimDiscussion(
+        room: String,
+        state: GroupChatUiState,
+        epoch: String,
+    ): Boolean {
+        var ledByOther = false
+        editSync("claimDiscussion") {
+            ensureRoom(room, state.members.map { it.name })
+            appendLog(room, state.messages.toSyncLog())
+            ledByOther = isLedByOther(room, localDriverId)
+            if (!ledByOther) takeLease(room, localDriverId, epoch, leaseExpiry())
+            true
+        }
+        return !ledByOther
+    }
+
+    /** Stores the replies so far and keeps the lease, unless the group was left, disbanded or taken over. */
+    private suspend fun persistReplies(
+        room: String,
+        epoch: String,
+    ) {
+        val state = _uiState.value
+        if (activeEpoch != epoch || state.groupName != room) return
+        editSync("persistReplies") {
+            appendLog(room, state.messages.toSyncLog()).also { exists ->
+                if (exists && activeEpoch == epoch && !isLedByOther(room, localDriverId)) {
+                    takeLease(room, localDriverId, epoch, leaseExpiry())
+                }
+            }
+        }
+    }
+
+    private fun leaseExpiry(): Long = System.currentTimeMillis() + LEASE_STEP_TTL_MS
+
+    private fun List<GroupChatMessage>.toSyncLog(): List<JsonObject> =
+        filter { !it.isSystem && !it.isStreaming }.map { msg ->
+            val entry =
+                GroupChatSyncLogEntry(
+                    id = msg.id,
+                    from =
+                        GroupChatSyncFrom(
+                            kind = if (msg.isUser) "user" else "member",
+                            name = if (msg.isUser) "You" else msg.senderName,
+                        ),
+                    text = msg.text,
+                    at = msg.timestamp,
+                    thread = msg.thread,
+                )
+            json.encodeToJsonElement(entry).jsonObject
+        }
 
     private suspend fun executeBotTurn(
         bot: ProfileInfo,
@@ -943,7 +923,15 @@ class GroupChatViewModel(
                 activeSpeaker = null,
             )
         }
-        persistSyncSnapshot(_uiState.value.messages, extendLease = false)
+        val room = groupName
+        val log = _uiState.value.messages.toSyncLog()
+        viewModelScope.launch(ioDispatcher) {
+            editSync("stopGeneration") {
+                val exists = appendLog(room, log)
+                releaseLease(room, localDriverId)
+                exists
+            }
+        }
     }
 
     private fun isStopCommand(text: String): Boolean {
@@ -982,37 +970,96 @@ class GroupChatViewModel(
         _uiState.update {
             it.copy(messages = it.messages + userMessage)
         }
-        persistSyncSnapshot(_uiState.value.messages, extendLease = true)
+        val room = groupName
+        val claimedState = _uiState.value
 
         viewModelScope.launch(ioDispatcher) {
-            val allProfiles = fetchProfiles()
-            val defaultProfile =
-                allProfiles.find { it.is_default == true || it.name == "default" }
-                    ?: allProfiles.firstOrNull()
+            if (!claimDiscussion(room, claimedState, epoch)) {
+                Log.i("GroupChatViewModel", "Passive mode active — skipping local turn drive")
+                if (activeEpoch == epoch) appendSystemMessage(LED_ELSEWHERE_SYSTEM_TEXT)
+                return@launch
+            }
+            driveDiscussion(room, text, members, epoch)
+            // A lease that is never released would keep other devices passive until it expires.
+            editSync("releaseLease") { releaseLease(room, localDriverId, epoch) }
+        }
+    }
 
-            if (defaultProfile != null) {
-                val hasLease = acquireOrVerifyLease(defaultProfile, epoch)
-                if (!hasLease) {
-                    Log.i("GroupChatViewModel", "Passive mode active — skipping local turn drive")
-                    return@launch
+    private suspend fun driveDiscussion(
+        room: String,
+        text: String,
+        members: List<ProfileInfo>,
+        epoch: String,
+    ) {
+        var postedBotMessages = 0
+        var continuationsCount = 0
+
+        val maxBotLimit = _uiState.value.maxBotMessages
+        val maxPassLimit = _uiState.value.maxContinuationPasses
+
+        val initialResponders = GroupChatMentions.resolveResponders(text, members).toMutableList()
+        val remainingInitial = initialResponders.toMutableList()
+
+        // ── Round 1: Initial Turn ──
+        while (remainingInitial.isNotEmpty()) {
+            if (activeEpoch != epoch) return
+            if (postedBotMessages >= maxBotLimit) break
+
+            val bot = remainingInitial.removeAt(0)
+            val reply = executeBotTurn(bot, epoch, members)
+            val nonSystemSize =
+                _uiState.value.messages
+                    .filter { !it.isSystem }
+                    .size
+            memberWatermarks[bot.name] = nonSystemSize
+
+            if (reply != null) {
+                postedBotMessages++
+                persistReplies(room, epoch)
+            }
+        }
+
+        // ── Reactive Continuation Passes ──
+        while (continuationsCount < maxPassLimit && postedBotMessages < maxBotLimit) {
+            if (activeEpoch != epoch) return
+
+            val currentLog = _uiState.value.messages.filter { !it.isSystem }
+            val userIndex = currentLog.indexOfLast { it.isUser }
+            val recentAssistantMsgs =
+                if (userIndex >= 0) currentLog.drop(userIndex + 1) else currentLog
+
+            val pendingCitedBots = mutableListOf<ProfileInfo>()
+            for (msg in recentAssistantMsgs) {
+                val parsed =
+                    GroupChatMentions.parseMentions(
+                        text = msg.text,
+                        members = members,
+                        excludedSpeaker = msg.senderName,
+                    )
+                for (citedName in parsed.mentionedBots) {
+                    val bot = members.find { it.name.equals(citedName, ignoreCase = true) }
+                    if (bot != null && !pendingCitedBots.any { it.name == bot.name }) {
+                        val seenCount = memberWatermarks[bot.name] ?: 0
+                        if (seenCount < currentLog.size) {
+                            pendingCitedBots.add(bot)
+                        }
+                    }
                 }
             }
 
-            var postedBotMessages = 0
-            var continuationsCount = 0
+            if (pendingCitedBots.isEmpty()) {
+                // Quiescence / Natural Settle reached
+                break
+            }
 
-            val maxBotLimit = _uiState.value.maxBotMessages
-            val maxPassLimit = _uiState.value.maxContinuationPasses
+            continuationsCount++
+            val continuationResponders = pendingCitedBots.toMutableList()
 
-            val initialResponders = GroupChatMentions.resolveResponders(text, members).toMutableList()
-            val remainingInitial = initialResponders.toMutableList()
-
-            // ── Round 1: Initial Turn ──
-            while (remainingInitial.isNotEmpty()) {
-                if (activeEpoch != epoch) return@launch
+            while (continuationResponders.isNotEmpty()) {
+                if (activeEpoch != epoch) return
                 if (postedBotMessages >= maxBotLimit) break
 
-                val bot = remainingInitial.removeAt(0)
+                val bot = continuationResponders.removeAt(0)
                 val reply = executeBotTurn(bot, epoch, members)
                 val nonSystemSize =
                     _uiState.value.messages
@@ -1022,86 +1069,34 @@ class GroupChatViewModel(
 
                 if (reply != null) {
                     postedBotMessages++
-                    persistSyncSnapshot(_uiState.value.messages, extendLease = true)
+                    persistReplies(room, epoch)
                 }
             }
-
-            // ── Reactive Continuation Passes ──
-            while (continuationsCount < maxPassLimit && postedBotMessages < maxBotLimit) {
-                if (activeEpoch != epoch) return@launch
-
-                val currentLog = _uiState.value.messages.filter { !it.isSystem }
-                val userIndex = currentLog.indexOfLast { it.isUser }
-                val recentAssistantMsgs =
-                    if (userIndex >= 0) currentLog.drop(userIndex + 1) else currentLog
-
-                val pendingCitedBots = mutableListOf<ProfileInfo>()
-                for (msg in recentAssistantMsgs) {
-                    val parsed =
-                        GroupChatMentions.parseMentions(
-                            text = msg.text,
-                            members = members,
-                            excludedSpeaker = msg.senderName,
-                        )
-                    for (citedName in parsed.mentionedBots) {
-                        val bot = members.find { it.name.equals(citedName, ignoreCase = true) }
-                        if (bot != null && !pendingCitedBots.any { it.name == bot.name }) {
-                            val seenCount = memberWatermarks[bot.name] ?: 0
-                            if (seenCount < currentLog.size) {
-                                pendingCitedBots.add(bot)
-                            }
-                        }
-                    }
-                }
-
-                if (pendingCitedBots.isEmpty()) {
-                    // Quiescence / Natural Settle reached
-                    break
-                }
-
-                continuationsCount++
-                val continuationResponders = pendingCitedBots.toMutableList()
-
-                while (continuationResponders.isNotEmpty()) {
-                    if (activeEpoch != epoch) return@launch
-                    if (postedBotMessages >= maxBotLimit) break
-
-                    val bot = continuationResponders.removeAt(0)
-                    val reply = executeBotTurn(bot, epoch, members)
-                    val nonSystemSize =
-                        _uiState.value.messages
-                            .filter { !it.isSystem }
-                            .size
-                    memberWatermarks[bot.name] = nonSystemSize
-
-                    if (reply != null) {
-                        postedBotMessages++
-                        persistSyncSnapshot(_uiState.value.messages, extendLease = true)
-                    }
-                }
-            }
-
-            // ── Capped Exit Banner Check ──
-            val isBudgetExceeded =
-                postedBotMessages >= maxBotLimit || continuationsCount >= maxPassLimit
-            val hasUnfinishedWork = remainingInitial.isNotEmpty() || hasPendingMentions(members)
-
-            if (isBudgetExceeded && hasUnfinishedWork && activeEpoch == epoch) {
-                val cappedMessage =
-                    GroupChatMessage(
-                        id = UUID.randomUUID().toString(),
-                        senderName = "system",
-                        senderDisplayName = "System",
-                        isUser = false,
-                        isSystem = true,
-                        text = CAPPED_SYSTEM_TEXT,
-                    )
-                _uiState.update { it.copy(messages = it.messages + cappedMessage) }
-                persistSyncSnapshot(_uiState.value.messages, extendLease = false)
-            }
-
-            _uiState.update { it.copy(activeSpeaker = null) }
         }
+
+        // ── Capped Exit Banner Check ──
+        val isBudgetExceeded =
+            postedBotMessages >= maxBotLimit || continuationsCount >= maxPassLimit
+        val hasUnfinishedWork = remainingInitial.isNotEmpty() || hasPendingMentions(members)
+
+        if (isBudgetExceeded && hasUnfinishedWork && activeEpoch == epoch) {
+            appendSystemMessage(CAPPED_SYSTEM_TEXT)
+        }
+
+        _uiState.update { it.copy(activeSpeaker = null) }
+    }
+
+    private fun appendSystemMessage(text: String) {
+        val message =
+            GroupChatMessage(
+                id = UUID.randomUUID().toString(),
+                senderName = "system",
+                senderDisplayName = "System",
+                isUser = false,
+                isSystem = true,
+                text = text,
+            )
+        _uiState.update { it.copy(messages = it.messages + message) }
     }
 
     private fun hasPendingMentions(members: List<ProfileInfo>): Boolean {
@@ -1130,86 +1125,13 @@ class GroupChatViewModel(
         return false
     }
 
-    private fun persistSyncSnapshot(
-        currentMessages: List<GroupChatMessage>,
-        extendLease: Boolean = true,
-    ) {
-        viewModelScope.launch(ioDispatcher) {
-            try {
-                val allProfiles = fetchProfiles()
-                val defaultProfile =
-                    allProfiles.find { it.is_default == true || it.name == "default" } ?: return@launch
-                val existingSnapshot =
-                    defaultProfile.groupChatSyncSnapshot()
-                        ?: GroupChatSyncSnapshot(version = 3, rooms = emptyMap())
-
-                val logEntries =
-                    currentMessages.filter { !it.isSystem }.takeLast(32).map { msg ->
-                        GroupChatSyncLogEntry(
-                            id = msg.id,
-                            from =
-                                GroupChatSyncFrom(
-                                    kind = if (msg.isUser) "user" else "member",
-                                    name = if (msg.isUser) "You" else msg.senderName,
-                                ),
-                            text = msg.text,
-                            at = msg.timestamp,
-                            thread = msg.thread,
-                        )
-                    }
-
-                val now = System.currentTimeMillis()
-                val (targetKey, existingRoom) = findRoomEntry(existingSnapshot.rooms)
-
-                val updatedLease =
-                    if (extendLease) {
-                        GroupChatRoomLease(
-                            driverId = localDriverId,
-                            epoch = activeEpoch,
-                            expiresAt = now + LEASE_STEP_TTL_MS,
-                        )
-                    } else {
-                        existingRoom?.lease
-                    }
-
-                val updatedRoom =
-                    (existingRoom ?: GroupChatRoomMeta(name = groupName, createdAt = now)).copy(
-                        name = groupName,
-                        members = _uiState.value.members.map { JsonPrimitive(it.name) },
-                        log = logEntries,
-                        lease = updatedLease,
-                        maxBotMessages = _uiState.value.maxBotMessages,
-                        maxContinuationPasses = _uiState.value.maxContinuationPasses,
-                        systemPrompt = _uiState.value.systemPrompt,
-                        updatedAt = now,
-                    )
-
-                val updatedRooms = existingSnapshot.rooms.orEmpty().toMutableMap()
-                updatedRooms[targetKey] = updatedRoom
-                val newSnapshot =
-                    existingSnapshot.copy(
-                        version = 3,
-                        updatedAt = now,
-                        rooms = updatedRooms,
-                    )
-
-                val uiMetaPayload = mapOf("hermes-bots-groups" to newSnapshot.toMap())
-
-                HermesWsClient.call(
-                    RpcMethods.PROFILES_CONFIGURE,
-                    ProfilesConfigureParams(
-                        name = defaultProfile.name,
-                        uiMeta = uiMetaPayload.toJsonElement() as JsonObject,
-                    ),
-                )
-            } catch (e: Exception) {
-                Log.w("GroupChatViewModel", "persistSyncSnapshot failed: ${e.message}")
-            }
-        }
-    }
-
     private fun isPass(text: String): Boolean {
         val clean = text.trim().lowercase()
         return clean == "(pass)" || clean == "pass" || clean == "(pass)." || clean == "pass."
+    }
+
+    private companion object {
+        /** One id per process: a lease left behind by a closed screen must not block the next one on this device. */
+        val localDriverId = "android_" + UUID.randomUUID().toString().take(8)
     }
 }

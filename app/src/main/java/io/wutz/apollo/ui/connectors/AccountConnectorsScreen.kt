@@ -16,12 +16,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,12 +45,14 @@ import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.notification.NotificationHelper
 import io.wutz.apollo.theme.LocalSpacing
 import io.wutz.apollo.ui.chat.components.ConnectionSetupSheet
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.ConfirmDialog
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.LoadingState
 import io.wutz.apollo.ui.common.NavIcon
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.util.ConnectorUrlValidator
 

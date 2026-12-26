@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -22,6 +23,7 @@ internal class ReplayTracker(
     private val emitEvent: (WsEvent) -> Unit,
     private val resolveStoredSessionId: (String?) -> String? = { it },
     private val onReplayFailure: (String, Exception) -> Unit = { _, _ -> },
+    private val activeSessionId: () -> String? = { null },
 ) {
     private val lastSeenSeq = ConcurrentHashMap<String, Int>()
 
@@ -51,7 +53,9 @@ internal class ReplayTracker(
             if (lastSeenSeq.isEmpty() || replayInFlight) return
             replayInFlight = true
             generation = ++replayGeneration
-            sessionsToReplay = lastSeenSeq.keys().toList()
+            // The chat on screen first: every session's replay can take up to its full timeout.
+            val active = activeSessionId()
+            sessionsToReplay = lastSeenSeq.keys().toList().sortedByDescending { it == active }
             for (sid in sessionsToReplay) {
                 replayHold[sid] = mutableListOf()
             }
@@ -153,98 +157,118 @@ internal class ReplayTracker(
     ) {
         try {
             for (sid in sessionsToReplay) {
-                val lastSeen = lastSeenSeq[sid] ?: continue
-                try {
-                    val res =
-                        fetchEventsSince(
-                            SessionEventsSinceParams(sessionId = sid, lastSeen = lastSeen),
-                        )
-
-                    val epoch = res.epoch
-                    val epochChanged =
-                        !epoch.isNullOrEmpty() && replayEpoch != null && replayEpoch != epoch
-                    val truncated = res.truncated == true
-                    val latestSeq = res.latestSeq
-
-                    if (epochChanged) replayEpoch = epoch
-
-                    if (epochChanged || truncated) {
-                        // Ring buffer (512 events) could not cover the gap or epoch changed (gateway restarted).
-                        // Partial replay would silently hole the transcript — fast-forward watermark
-                        // and request full transcript resync.
-                        if (epochChanged) lastSeenSeq.clear()
-                        if (latestSeq != null && !epochChanged) lastSeenSeq[sid] = latestSeq
-                        emitEvent(WsEvent.TranscriptResyncRequired(sid))
-                        continue
-                    }
-                    val eventsList = res.events
-                    if (eventsList != null) {
-                        for (element in eventsList) {
-                            @Suppress("UNCHECKED_CAST")
-                            val eventMap = (element as? JsonObject)?.toAny() as? Map<String, Any?> ?: continue
-                            val eventSeq = (eventMap["seq"] as? Number)?.toInt()
-                            val eventSid = (eventMap["session_id"] as? String) ?: sid
-                            if (eventSeq != null && eventSid.isNotEmpty()) {
-                                val prev = lastSeenSeq[eventSid] ?: 0
-                                if (eventSeq <= prev) continue
-                                lastSeenSeq[eventSid] = eventSeq
-                            }
-                            val parsedEvent = EventParser.parseParams(eventMap)
-                            val finalEvent = decorateEvent(parsedEvent)
-                            emitEvent(finalEvent)
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    onReplayFailure(sid, e)
-                    emitEvent(WsEvent.TranscriptResyncRequired(sid))
-                }
+                replaySession(sid)
+                // Each session goes live again right after its own replay, not after everyone else's.
+                if (!releaseHeld(sid, generation)) return
             }
         } finally {
-            drainHeld(sessionsToReplay, generation)
+            if (sessionsToReplay.all { releaseHeld(it, generation) }) {
+                synchronized(replayLock) {
+                    if (replayGeneration == generation) replayInFlight = false
+                }
+            }
+        }
+    }
+
+    private suspend fun replaySession(sid: String) {
+        val lastSeen = lastSeenSeq[sid] ?: return
+        try {
+            val res =
+                fetchEventsSince(
+                    SessionEventsSinceParams(sessionId = sid, lastSeen = lastSeen),
+                )
+
+            val epoch = res.epoch
+            val epochChanged =
+                !epoch.isNullOrEmpty() && replayEpoch != null && replayEpoch != epoch
+            val truncated = res.truncated == true
+            val latestSeq = res.latestSeq
+
+            if (epochChanged) replayEpoch = epoch
+
+            if (epochChanged || truncated) {
+                // Ring buffer (512 events) could not cover the gap or epoch changed (gateway restarted).
+                // Partial replay would silently hole the transcript — fast-forward watermark
+                // and request full transcript resync.
+                if (epochChanged) lastSeenSeq.clear()
+                if (latestSeq != null && !epochChanged) lastSeenSeq[sid] = latestSeq
+                val completion = if (epochChanged) null else missedCompletion(sid, lastSeen, res.events)
+                emitEvent(WsEvent.TranscriptResyncRequired(sid, completion))
+                return
+            }
+            for (element in res.events.orEmpty()) {
+                @Suppress("UNCHECKED_CAST")
+                val eventMap = (element as? JsonObject)?.toAny() as? Map<String, Any?> ?: continue
+                val eventSeq = (eventMap["seq"] as? Number)?.toInt()
+                val eventSid = (eventMap["session_id"] as? String) ?: sid
+                if (eventSeq != null && eventSid.isNotEmpty()) {
+                    val prev = lastSeenSeq[eventSid] ?: 0
+                    if (eventSeq <= prev) continue
+                    lastSeenSeq[eventSid] = eventSeq
+                }
+                emitEvent(decorateEvent(EventParser.parseParams(eventMap)))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onReplayFailure(sid, e)
+            emitEvent(WsEvent.TranscriptResyncRequired(sid))
         }
     }
 
     /**
-     * Emits the live frames held during replay. Replay stays in flight (so new live frames keep
-     * queueing behind the held ones) until a pass under [replayLock] finds every hold empty; only
-     * then is the hold disarmed. Frames are emitted outside the lock, and nothing here suspends.
+     * The completion of [sid]'s latest turn from a truncated replay, or null when the events do not hold
+     * one or a newer turn is already running (that one reports its own completion).
      */
-    private fun drainHeld(
-        sessionsToReplay: List<String>,
+    private fun missedCompletion(
+        sid: String,
+        lastSeen: Int,
+        events: List<JsonElement>?,
+    ): WsEvent.MessageComplete? {
+        for (element in events.orEmpty().asReversed()) {
+            val event = element as? JsonObject ?: continue
+            val type = event["type"].eventStringOrNull()
+            if (type == "message.start") return null
+            if (type != "message.complete") continue
+
+            @Suppress("UNCHECKED_CAST")
+            val eventMap = event.toAny() as? Map<String, Any?> ?: return null
+            val seq = (eventMap["seq"] as? Number)?.toInt()
+            if (seq != null && seq <= lastSeen) return null
+            val completion = EventParser.parseParams(eventMap) as? WsEvent.MessageComplete ?: return null
+            return decorateEvent(completion.copy(sessionId = completion.sessionId ?: sid)) as WsEvent.MessageComplete
+        }
+        return null
+    }
+
+    /**
+     * Emits the live frames of [sid] held during its replay and disarms its hold. New live frames keep
+     * queueing behind the held ones until a pass under [replayLock] finds the hold empty. Frames are
+     * emitted outside the lock, and nothing here suspends. Returns false when a newer replay took over.
+     */
+    private fun releaseHeld(
+        sid: String,
         generation: Long,
-    ) {
+    ): Boolean {
         while (true) {
-            val batch =
+            val held =
                 synchronized(replayLock) {
-                    if (replayGeneration != generation) return
-                    val drained =
-                        sessionsToReplay.mapNotNull { sid ->
-                            val held = replayHold[sid]
-                            if (held.isNullOrEmpty()) {
-                                null
-                            } else {
-                                replayHold[sid] = mutableListOf()
-                                sid to held
-                            }
-                        }
-                    if (drained.isEmpty()) {
-                        sessionsToReplay.forEach(replayHold::remove)
-                        replayInFlight = false
-                        return
+                    if (replayGeneration != generation) return false
+                    val frames = replayHold[sid]
+                    if (frames.isNullOrEmpty()) {
+                        replayHold.remove(sid)
+                        return true
                     }
-                    drained
+                    replayHold[sid] = mutableListOf()
+                    frames
                 }
-            for ((sid, held) in batch) {
-                for ((heldSeq, heldEvent) in held) {
-                    if (heldSeq != null) {
-                        val prev = lastSeenSeq[sid] ?: 0
-                        if (heldSeq <= prev) continue
-                        lastSeenSeq[sid] = heldSeq
-                    }
-                    emitEvent(heldEvent)
+            for ((heldSeq, heldEvent) in held) {
+                if (heldSeq != null) {
+                    val prev = lastSeenSeq[sid] ?: 0
+                    if (heldSeq <= prev) continue
+                    lastSeenSeq[sid] = heldSeq
                 }
+                emitEvent(heldEvent)
             }
         }
     }

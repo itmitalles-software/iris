@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Key
@@ -17,11 +16,9 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pin
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,6 +41,8 @@ import io.wutz.apollo.R
 import io.wutz.apollo.ui.chat.VaultCodePromptUi
 import io.wutz.apollo.ui.chat.VaultSaveLoginPromptUi
 import io.wutz.apollo.ui.chat.VaultUnlockPromptUi
+import io.wutz.apollo.ui.common.Button
+import io.wutz.apollo.ui.common.OutlinedButton
 
 /**
  * Interactive prompt cards for mid-turn Credential Vault operations (issue #1090).
@@ -68,7 +67,7 @@ fun VaultUnlockCard(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp)
                 .testTag("vault_unlock_card"),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border =
             BorderStroke(
@@ -187,7 +186,7 @@ fun VaultSaveLoginCard(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp)
                 .testTag("vault_save_login_card"),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border =
             BorderStroke(
@@ -318,7 +317,7 @@ fun VaultCodeCard(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp)
                 .testTag("vault_code_card"),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border =
             BorderStroke(

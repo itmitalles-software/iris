@@ -22,20 +22,19 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,10 +46,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -61,7 +65,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
 import io.wutz.apollo.data.remote.ClientCertificates
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.CustomHeadersButton
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.common.transportWarningText
 
@@ -204,6 +210,32 @@ fun AuthLoginScreen(
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
+            val context = LocalContext.current
+            val canSubmit =
+                !state.isLoading &&
+                    !state.probing &&
+                    (state.authMode != DashboardAuthMode.BROWSER || state.browserSupported)
+            // Shared by the button and the keyboard's Go key, which covers the button while typing.
+            val submit: () -> Unit = {
+                if (canSubmit) {
+                    when (state.authMode) {
+                        null -> {
+                            viewModel.requestProbe(context)
+                        }
+
+                        DashboardAuthMode.BROWSER -> {
+                            viewModel.startBrowserLogin { url ->
+                                CustomTabsIntent.Builder().build().launchUrl(context, url.toUri())
+                            }
+                        }
+
+                        else -> {
+                            viewModel.connect()
+                        }
+                    }
+                }
+            }
+
             // Server URL field
             OutlinedTextField(
                 value = state.baseUrl,
@@ -211,8 +243,10 @@ fun AuthLoginScreen(
                 label = { Text(stringResource(R.string.auth_login_base_url_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                enabled = state.authMode == null && !state.probing && !state.isLoading,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { submit() }),
+                // Still editable after a successful check: an edit drops the sign-in form and asks for a new check.
+                enabled = !state.probing && !state.isLoading,
             )
 
             CustomHeadersButton(
@@ -286,12 +320,15 @@ fun AuthLoginScreen(
                 enter = fadeIn(),
                 exit = fadeOut(),
             ) {
+                // No autofill type: next to a password field, password managers would fill the password in here.
                 OutlinedTextField(
                     value = state.token,
                     onValueChange = viewModel::onTokenChange,
                     label = { Text(stringResource(R.string.auth_login_token_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { submit() }),
                     visualTransformation =
                         if (passwordVisible) {
                             VisualTransformation.None
@@ -307,7 +344,7 @@ fun AuthLoginScreen(
                                     } else {
                                         Icons.Filled.VisibilityOff
                                     },
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.keys_action_toggle_visibility),
                             )
                         }
                     },
@@ -327,7 +364,13 @@ fun AuthLoginScreen(
                     onValueChange = viewModel::onUsernameChange,
                     label = { Text(stringResource(R.string.auth_login_username_label)) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username },
+                    keyboardOptions =
+                        KeyboardOptions(
+                            capitalization = KeyboardCapitalization.None,
+                            autoCorrectEnabled = false,
+                            imeAction = ImeAction.Next,
+                        ),
                 )
             }
 
@@ -344,9 +387,10 @@ fun AuthLoginScreen(
                     onValueChange = viewModel::onPasswordChange,
                     label = { Text(stringResource(R.string.auth_login_password_label)) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
                     visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { submit() }),
                 )
             }
 
@@ -411,30 +455,10 @@ fun AuthLoginScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             // Connect / Probe button
-            val context = LocalContext.current
             Button(
-                onClick = {
-                    when (state.authMode) {
-                        null -> {
-                            viewModel.requestProbe(context)
-                        }
-
-                        DashboardAuthMode.BROWSER -> {
-                            viewModel.startBrowserLogin { url ->
-                                CustomTabsIntent.Builder().build().launchUrl(context, url.toUri())
-                            }
-                        }
-
-                        else -> {
-                            viewModel.connect()
-                        }
-                    }
-                },
+                onClick = submit,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
-                enabled =
-                    !state.isLoading &&
-                        !state.probing &&
-                        (state.authMode != DashboardAuthMode.BROWSER || state.browserSupported),
+                enabled = canSubmit,
             ) {
                 if (state.isLoading) {
                     CircularProgressIndicator(

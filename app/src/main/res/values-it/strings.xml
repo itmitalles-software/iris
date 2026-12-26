@@ -54,7 +54,6 @@
     <string name="error_unknown">Errore sconosciuto</string>
     <string name="billing_free_plan">Gratuito</string>
     <string name="billing_usage">Utilizzo</string>
-    <string name="billing_cancel">Annulla</string>
     <string name="billing_renews">Si rinnova: %1$s</string>
     <string name="billing_feature_unavailable">La fatturazione non è disponibile su questo server (metodo non supportato)</string>
     <string name="billing_no_active_plan">Nessun piano attivo — sei sul piano gratuito.</string>

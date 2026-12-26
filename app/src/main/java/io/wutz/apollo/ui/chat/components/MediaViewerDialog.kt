@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Audiotrack
@@ -71,11 +70,11 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import io.wutz.apollo.R
+import io.wutz.apollo.data.model.MediaKind
+import io.wutz.apollo.data.model.classifyMedia
+import io.wutz.apollo.data.model.mediaNameFromPath
 import io.wutz.apollo.data.remote.MediaDataSourceProvider
 import io.wutz.apollo.theme.LocalHermesStatusColors
-import io.wutz.apollo.ui.chat.MediaKind
-import io.wutz.apollo.ui.chat.classifyMedia
-import io.wutz.apollo.ui.chat.mediaNameFromPath
 import kotlinx.coroutines.delay
 
 /**
@@ -91,11 +90,12 @@ fun MediaViewerDialog(
     title: String? = null,
     mimeType: String? = null,
     allowLocalFiles: Boolean = true,
+    cacheScope: String? = null,
 ) {
-    key(mediaUri, mimeType) {
+    key(mediaUri, mimeType, cacheScope) {
         val kind = remember { classifyMedia(mimeType = mimeType, name = title, uri = mediaUri) }
         if (kind == MediaKind.IMAGE) {
-            ImageViewerContent(mediaUri, onDismissRequest, title, mimeType, allowLocalFiles)
+            ImageViewerContent(mediaUri, onDismissRequest, title, mimeType, allowLocalFiles, cacheScope)
         } else {
             MediaViewerContent(mediaUri, onDismissRequest, title, mimeType, allowLocalFiles)
         }
@@ -297,7 +297,7 @@ private fun MediaViewerContent(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Surface(
-                        shape = CircleShape,
+                        shape = MaterialTheme.shapes.small,
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.size(100.dp),
                     ) {
@@ -435,7 +435,7 @@ private fun MediaViewerContent(
                     modifier = Modifier.align(Alignment.Center),
                 ) {
                     Surface(
-                        shape = CircleShape,
+                        shape = MaterialTheme.shapes.small,
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
                         modifier =
                             Modifier

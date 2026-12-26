@@ -13,16 +13,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -49,17 +47,20 @@ import io.wutz.apollo.data.model.MessagingPlatformUpdate
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.ui.channels.components.PlatformCard
 import io.wutz.apollo.ui.channels.components.TelegramOnboardingDialog
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.ManageableFilterRow
 import io.wutz.apollo.ui.common.NavIcon
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.StatusFilter
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.common.listContentPadding
 import io.wutz.apollo.ui.common.listItemSpacing
+import io.wutz.apollo.util.formatLocalizedDateTime
 
 // ── Validation helpers ──────────────────────────────────────────────────
 
@@ -232,7 +233,7 @@ private fun RestartBanner(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
     ) {
         Row(
             modifier =
@@ -275,7 +276,7 @@ private fun RestartBanner(
 private fun GatewayOfflineBanner(gatewayCommand: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -297,7 +298,7 @@ private fun GatewayOfflineBanner(gatewayCommand: String) {
             Spacer(modifier = Modifier.height(8.dp))
             Surface(
                 color = LocalHermesStatusColors.current.warningContainer,
-                shape = RoundedCornerShape(4.dp),
+                shape = MaterialTheme.shapes.extraSmall,
             ) {
                 Text(
                     text = "  $gatewayCommand",
@@ -429,7 +430,7 @@ internal fun ConfigureForm(
 private fun AdminSection(envPath: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -464,13 +465,12 @@ private val isoTimestampParser =
         timeZone = java.util.TimeZone.getTimeZone("UTC")
     }
 
-private val displayTimestampFormatter =
-    java.text.SimpleDateFormat("MMM d, yyyy HH:mm", java.util.Locale.US)
-
+@Composable
 private fun formatTimestamp(isoDate: String): String {
+    val locale = LocalConfiguration.current.locales[0]
     return try {
         val parsed = isoTimestampParser.parse(isoDate) ?: return ""
-        displayTimestampFormatter.format(parsed)
+        formatLocalizedDateTime(parsed.time, locale)
     } catch (_: Exception) {
         ""
     }

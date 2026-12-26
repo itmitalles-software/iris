@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 
 /**
@@ -48,3 +49,11 @@ fun rememberSyncedTextFieldState(
 
     return state
 }
+
+/**
+ * Text of an editor that is saved explicitly: starts with [initialText] and is replaced only when [initialText]
+ * changes (for example once the content is loaded). Edits survive Activity recreation.
+ */
+@Composable
+fun rememberEditorTextFieldState(initialText: String): TextFieldState =
+    rememberSaveable(initialText, saver = TextFieldState.Saver) { TextFieldState(initialText) }

@@ -1,7 +1,9 @@
 package io.wutz.apollo.ui.chat
 
+import io.wutz.apollo.R
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.WsMethods
+import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,16 +24,22 @@ class ChatCredentialPromptsDelegate(
     private val uiState: MutableStateFlow<ChatUiState>,
     private val wsSend: (method: String, params: Map<String, Any>, onSent: ((String) -> Unit)?) -> Unit,
     private val trackRequest: (id: String, method: String) -> Unit,
-    private val respondToServerRequest: ((String, JsonElement) -> Unit)? = null,
+    /** Returns false when the answer could not be handed to the socket. */
+    private val respondToServerRequest: ((String, JsonElement) -> Boolean)? = null,
 ) {
     private fun sendResponse(
         serverRequestId: String?,
         result: JsonElement,
         legacyMethod: String,
         legacyParams: Map<String, Any>,
+        reopen: ((ChatUiState) -> ChatUiState)? = null,
     ) {
         if (serverRequestId != null && respondToServerRequest != null) {
-            respondToServerRequest.invoke(serverRequestId, result)
+            val sent = respondToServerRequest.invoke(serverRequestId, result)
+            // The agent is still waiting for this value: ask again instead of dropping it silently.
+            if (!sent && reopen != null) {
+                uiState.update { reopen(it).copy(errorMessage = UiText.res(R.string.chat_msg_answer_unsent)) }
+            }
         } else {
             wsSend(legacyMethod, legacyParams) { id -> trackRequest(id, legacyMethod) }
         }
@@ -176,7 +184,7 @@ class ChatCredentialPromptsDelegate(
                 buildJsonObject { put("value", password) },
                 WsMethods.SUDO_RESPOND,
                 params,
-            )
+            ) { it.copy(sudoPrompt = it.sudoPrompt ?: prompt) }
         }
     }
 
@@ -202,7 +210,7 @@ class ChatCredentialPromptsDelegate(
                 buildJsonObject { put("value", value) },
                 WsMethods.SECRET_RESPOND,
                 params,
-            )
+            ) { it.copy(secretPrompt = it.secretPrompt ?: prompt) }
         }
     }
 
@@ -285,7 +293,7 @@ class ChatCredentialPromptsDelegate(
                 buildJsonObject { put("value", password) },
                 WsMethods.VAULT_UNLOCK_RESPOND,
                 params,
-            )
+            ) { it.copy(vaultUnlockPrompt = it.vaultUnlockPrompt ?: prompt) }
         }
     }
 
@@ -372,7 +380,7 @@ class ChatCredentialPromptsDelegate(
                 buildJsonObject { put("value", loginJson) },
                 WsMethods.VAULT_SAVE_LOGIN_RESPOND,
                 params,
-            )
+            ) { it.copy(vaultSaveLoginPrompt = it.vaultSaveLoginPrompt ?: prompt) }
         }
     }
 
@@ -451,7 +459,7 @@ class ChatCredentialPromptsDelegate(
                 buildJsonObject { put("value", code) },
                 WsMethods.VAULT_CODE_RESPOND,
                 params,
-            )
+            ) { it.copy(vaultCodePrompt = it.vaultCodePrompt ?: prompt) }
         }
     }
 }

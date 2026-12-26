@@ -1,6 +1,22 @@
 package io.wutz.apollo.util
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
+
+/** Formats a point in time as date and time in the order and notation of [locale]. */
+fun formatLocalizedDateTime(
+    epochMillis: Long,
+    locale: Locale,
+    zone: ZoneId = ZoneId.systemDefault(),
+): String =
+    DateTimeFormatter
+        .ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+        .withLocale(locale)
+        .withZone(zone)
+        .format(Instant.ofEpochMilli(epochMillis))
 
 /**
  * Formats a byte count into human-readable B, KB, MB, or GB.

@@ -54,19 +54,23 @@ Your agent keeps running on your own computer. Iris is the remote control in you
 
 - **Chat:** live streaming replies, Markdown with syntax highlighting, code
   copy, tool calls and their results, reasoning, inline images and media,
-  stop/interrupt, steer, branch and compress sessions, and slash commands.
+  stop/interrupt, steer, branch and compress sessions, slash commands, and
+  `@file:`/`@folder:`/`@diff` context references with completion.
   Review the agent's code changes, then stage, commit, push or discard them.
 - **Approvals and questions:** tool approvals, clarify questions, sudo,
   secret and vault prompts, answered in the chat or from a notification.
 - **Sessions and projects:** browse, search, pin, resume and manage sessions.
-  Group sessions by project and start new chats inside a project. After a
+  Group sessions by project and start new chats inside a project. List the
+  history of all profiles together and open a row in its own profile. After a
   dropped connection Iris replays missed events and parked approvals; it
   never closes server sessions, so other clients keep their runs.
 - **Files:** attach images, PDFs and other files, or **share them into Iris
   from any app** through the Android share sheet. Browse and download files
   on the host, and open agent-generated files.
-- **Automation:** cron jobs, Kanban boards and tasks, webhooks.
-- **Agent management:** models and providers, profiles, skills, MCP servers,
+- **Automation:** cron jobs, Kanban boards and tasks (with AI decomposition of
+  triage tasks and messenger notifications per task), webhooks.
+- **Agent management:** models and providers (including custom
+  OpenAI-compatible endpoints), profiles, skills, MCP servers,
   plugins, toolsets, environment keys, config, live logs, processes, gateway
   and channel status, usage and token analytics.
 - **Android integration:** notifications for finished tasks and pending
@@ -78,9 +82,9 @@ Your agent keeps running on your own computer. Iris is the remote control in you
 - **Large screens and keyboards:** wide layouts keep the chat readable on
   tablets and foldables; Ctrl+Enter sends from a hardware keyboard.
 - **Look and language:** the Iris design system (true-black AMOLED dark by
-  default, a purple accent with a rainbow highlight, colorful accents or one accent
+  default, a white-grey or granite accent, colorful accents or one accent
   picked on a rainbow slider, classical
-  display type and purple engraving illustrations; see
+  display type and engraving illustrations in rainbow colors; see
   [docs/BRANDING.md](docs/BRANDING.md)), an optional all-white light mode, Material You
   and seven further themes. English and German follow
   the system language, with a manual switch in Settings (plus partial

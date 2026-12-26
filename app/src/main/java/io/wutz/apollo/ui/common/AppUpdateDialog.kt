@@ -13,21 +13,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +39,9 @@ import androidx.compose.ui.window.Dialog
 import io.wutz.apollo.R
 import io.wutz.apollo.data.update.AppUpdateState
 import io.wutz.apollo.data.update.releaseTag
+import io.wutz.apollo.ui.common.Button
+import io.wutz.apollo.ui.common.OutlinedButton
+import io.wutz.apollo.ui.common.TextButton
 
 @Composable
 fun AppUpdateDialog(
@@ -71,7 +70,7 @@ fun AppUpdateDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
             modifier =
@@ -94,7 +93,7 @@ fun AppUpdateDialog(
                         modifier =
                             Modifier
                                 .size(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(MaterialTheme.shapes.medium)
                                 .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -146,7 +145,7 @@ fun AppUpdateDialog(
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 180.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                                 .padding(12.dp)
                                 .verticalScroll(rememberScrollState()),
@@ -217,7 +216,7 @@ fun AppUpdateDialog(
                                         Modifier
                                             .fillMaxWidth()
                                             .height(8.dp)
-                                            .clip(RoundedCornerShape(4.dp)),
+                                            .clip(MaterialTheme.shapes.extraSmall),
                                 )
                             } else {
                                 LinearProgressIndicator(
@@ -225,7 +224,7 @@ fun AppUpdateDialog(
                                         Modifier
                                             .fillMaxWidth()
                                             .height(8.dp)
-                                            .clip(RoundedCornerShape(4.dp)),
+                                            .clip(MaterialTheme.shapes.extraSmall),
                                 )
                             }
                             Spacer(modifier = Modifier.height(12.dp))
@@ -251,7 +250,7 @@ fun AppUpdateDialog(
                                     Modifier
                                         .fillMaxWidth()
                                         .height(8.dp)
-                                        .clip(RoundedCornerShape(4.dp)),
+                                        .clip(MaterialTheme.shapes.extraSmall),
                             )
                         }
                     }
@@ -295,7 +294,7 @@ fun AppUpdateDialog(
                             Button(
                                 onClick = onStartUpdate,
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = MaterialTheme.shapes.medium,
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Download,

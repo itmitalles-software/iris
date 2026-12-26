@@ -82,10 +82,13 @@ fun HermesControlTheme(
                 dynamicLightColorScheme(context)
             }
         } else if (irisAccent != null) {
-            // Rainbow and colorful share the purple base (also everything outside an AccentScope,
+            // Neutral and colorful share the neutral base (also everything outside an AccentScope,
             // e.g. the IRIS wordmark); only a custom accent replaces it.
-            val baseHue = if (accentMode == AccentMode.CUSTOM) irisAccent.hue else DEFAULT_ACCENT_HUE
-            irisScheme(baseHue, darkTheme)
+            if (accentMode == AccentMode.CUSTOM) {
+                irisScheme(irisAccent.hue, darkTheme)
+            } else {
+                irisBaseScheme(darkTheme)
+            }
         } else {
             resolveColorScheme(themePreset, darkTheme)
         }

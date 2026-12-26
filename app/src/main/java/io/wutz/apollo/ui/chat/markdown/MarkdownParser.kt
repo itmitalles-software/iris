@@ -29,14 +29,19 @@ fun splitInlineMath(text: String): List<InlineMathSegment> {
                 continue
             }
         }
-        if (text[i] != '$' || text.isEscaped(i) || text.getOrNull(i + 1) == '$') {
+        if (text[i] != '$' || text.isEscaped(i) || text.getOrNull(i + 1) == '$' || !text.opensInlineMath(i)) {
             i++
             continue
         }
 
         var end = i + 1
         while (end < text.length && (text[end] != '$' || text.isEscaped(end))) end++
-        if (end >= text.length || end == i + 1 || text[end - 1].isWhitespace()) {
+        // A closing dollar followed by a digit starts the next price ("$3/$15").
+        if (end >= text.length ||
+            text[end - 1].isWhitespace() ||
+            text.getOrNull(end + 1)?.isDigit() == true ||
+            PRICE_AND_WORDS_RE.containsMatchIn(text.substring(i + 1, end))
+        ) {
             i++
             continue
         }
@@ -49,6 +54,19 @@ fun splitInlineMath(text: String): List<InlineMathSegment> {
 
     if (plainStart < text.length) segments.add(InlineMathSegment.Text(text.substring(plainStart)))
     return segments.ifEmpty { listOf(InlineMathSegment.Text(text)) }
+}
+
+/** An amount followed by words of a sentence ("$10 and large 5$"); words in a formula belong to a command. */
+private val PRICE_AND_WORDS_RE = Regex("""^\d[^\\{]*?\s\p{L}{3,}(?:\s|$)""")
+
+/**
+ * A dollar opens math only right before its content. After a digit ("5$/10$") it is a price, unless a letter or a
+ * command follows ("2$\pi$").
+ */
+private fun String.opensInlineMath(index: Int): Boolean {
+    val next = getOrNull(index + 1) ?: return false
+    if (next.isWhitespace()) return false
+    return getOrNull(index - 1)?.isDigit() != true || next.isLetter() || next == '\\'
 }
 
 private fun String.isEscaped(index: Int): Boolean {
@@ -64,6 +82,7 @@ private fun String.isEscaped(index: Int): Boolean {
 private fun tryParseDisplayMath(
     lines: List<String>,
     start: Int,
+    trace: MarkdownParseTrace? = null,
 ): Pair<MdBlock.Math, Int>? {
     val first = lines[start].trim()
     if (first.startsWith("\\[")) {
@@ -72,7 +91,11 @@ private fun tryParseDisplayMath(
             return latex.takeIf { it.isNotEmpty() }?.let { MdBlock.Math(it) to start + 1 }
         }
         if (first != "\\[") return null
-        val end = (start + 1 until lines.size).firstOrNull { lines[it].trim() == "\\]" } ?: return null
+        val end = (start + 1 until lines.size).firstOrNull { lines[it].trim() == "\\]" }
+        if (end == null) {
+            trace?.onUnclosedDisplayMath(start)
+            return null
+        }
         val latex = lines.subList(start + 1, end).joinToString("\n").trim()
         return latex.takeIf { it.isNotEmpty() }?.let { MdBlock.Math(it) to end + 1 }
     }
@@ -83,7 +106,11 @@ private fun tryParseDisplayMath(
     }
     if (first != "$$") return null
 
-    val end = (start + 1 until lines.size).firstOrNull { lines[it].trim() == "$$" } ?: return null
+    val end = (start + 1 until lines.size).firstOrNull { lines[it].trim() == "$$" }
+    if (end == null) {
+        trace?.onUnclosedDisplayMath(start)
+        return null
+    }
     val latex = lines.subList(start + 1, end).joinToString("\n").trim()
     return latex.takeIf { it.isNotEmpty() }?.let { MdBlock.Math(it) to end + 1 }
 }
@@ -92,24 +119,37 @@ private fun tryParseDisplayMath(
  * Splits source text into Markdown blocks. Fenced code blocks (```...```) are extracted first;
  * everything else is grouped into headings, lists, tables, rules, footnotes, or paragraphs.
  */
-fun parseBlocks(src: String): List<MdBlock> {
+fun parseBlocks(src: String): List<MdBlock> = parseBlocks(src, trace = null)
+
+/**
+ * [parseBlocks] that also reports its scan to [trace] (see [MarkdownParseTrace]); the
+ * returned blocks are identical. The incremental streaming parser uses the trace to find
+ * where the already parsed part of a growing text can no longer change.
+ */
+internal fun parseBlocks(
+    src: String,
+    trace: MarkdownParseTrace?,
+): List<MdBlock> {
     val lines = src.lines()
+    trace?.lines = lines
     val blocks = mutableListOf<MdBlock>()
     val footnotes = mutableListOf<Footnote>()
     var i = 0
 
     while (i < lines.size) {
+        trace?.onBlockStart(i, blocks.size)
         val line = lines[i]
 
         // Footnote definition: [^id]: text  (collected, not rendered inline)
         val fnMatch = FN_DEF_RE.matchAt(line, 0)
         if (fnMatch != null) {
+            trace?.onFootnote(i)
             footnotes.add(Footnote(fnMatch.groupValues[1], fnMatch.groupValues[2]))
             i++
             continue
         }
 
-        val displayMath = tryParseDisplayMath(lines, i)
+        val displayMath = tryParseDisplayMath(lines, i, trace)
         if (displayMath != null) {
             blocks.add(displayMath.first)
             i = displayMath.second
@@ -127,6 +167,7 @@ fun parseBlocks(src: String): List<MdBlock> {
                             language = codeFence.language,
                         ),
                     )
+                    trace?.onClosedFence(i)
                     i = end + 1
                 } else {
                     blocks.add(
@@ -200,7 +241,7 @@ fun parseBlocks(src: String): List<MdBlock> {
             }
 
             else -> {
-                i = fallthroughToParagraph(lines, i, blocks)
+                i = fallthroughToParagraph(lines, i, blocks, trace)
             }
         }
     }
@@ -531,6 +572,7 @@ private fun fallthroughToParagraph(
     lines: List<String>,
     start: Int,
     blocks: MutableList<MdBlock>,
+    trace: MarkdownParseTrace?,
 ): Int {
     var i = start
     val para = mutableListOf<String>()
@@ -544,7 +586,7 @@ private fun fallthroughToParagraph(
         !isHorizontalRule(lines[i]) &&
         !isTableStart(lines, i) &&
         !isDefListStart(lines, i) &&
-        tryParseDisplayMath(lines, i) == null &&
+        tryParseDisplayMath(lines, i, trace) == null &&
         FN_DEF_RE.matchAt(lines[i], 0) == null
     ) {
         para.add(lines[i])

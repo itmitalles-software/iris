@@ -2,10 +2,13 @@ package io.wutz.apollo.ui.sessions
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.wutz.apollo.NavigationController
 import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.local.SessionListCacheStore
+import io.wutz.apollo.data.local.SessionsFilterPreferences
+import io.wutz.apollo.data.local.SessionsFilterPreferencesStore
 import io.wutz.apollo.data.local.SwrCache
 import io.wutz.apollo.data.model.BulkDeleteRequest
 import io.wutz.apollo.data.model.ProjectInfo
@@ -16,6 +19,7 @@ import io.wutz.apollo.data.model.SessionLiveStatus
 import io.wutz.apollo.data.model.SessionRenameRequest
 import io.wutz.apollo.data.model.SessionSearchResult
 import io.wutz.apollo.data.remote.ApiClient
+import io.wutz.apollo.data.remote.NetworkError
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
@@ -75,6 +79,10 @@ internal fun formatCompactCount(value: Int): String {
         }
     return "$digits$suffix"
 }
+
+/** The profile the app is scoped to, with the same fallback the data scope uses. */
+private fun currentActiveProfile(): String =
+    AuthManager.activeProfileId.value?.takeIf { it.isNotBlank() } ?: AuthManager.DEFAULT_PROFILE_ID
 
 private fun String.trimZeroes(): String = dropLastWhile { it == '0' }.trimEnd('.')
 
@@ -141,8 +149,27 @@ data class SessionsUiState(
     val liveStatuses: Map<String, SessionLiveStatus> = emptyMap(),
     // Named projects used to label each row with the workspace it belongs to.
     val projects: List<ProjectInfo> = emptyList(),
+    // "All profiles" list (issue #39): rows of every profile, each tagged with its owner.
+    val allProfiles: Boolean = false,
+    // False once the server answered the unified route with 404/405 (older Hermes): the filter disappears.
+    val allProfilesSupported: Boolean = true,
+    // Profiles on the server; 0 until the first answer. A single profile has nothing to combine.
+    val profileCount: Int = 0,
+    // The profile the app is scoped to: rows of any other profile are read-only here.
+    val activeProfile: String = AuthManager.DEFAULT_PROFILE_ID,
+    // A tap on a row of another profile is switching to that profile first.
+    val isSwitchingProfile: Boolean = false,
 ) {
     val isSearchMode: Boolean get() = searchQuery.isNotBlank()
+
+    /** The unified list is what is actually requested: switched on and offered by the server. */
+    val listsAllProfiles: Boolean get() = allProfiles && allProfilesSupported
+
+    /** The filter chip: only where it can matter (several profiles) or must stay reachable (already on). */
+    val showAllProfilesFilter: Boolean get() = allProfilesSupported && (profileCount > 1 || allProfiles)
+
+    /** Rows of another profile can only be opened (which switches profile), not changed from this list. */
+    fun isOtherProfile(session: SessionInfo): Boolean = session.isOfOtherProfile(activeProfile)
 
     val archivedQuery: String? get() = if (showArchived) "only" else null
 
@@ -210,9 +237,20 @@ data class ProjectChoice(
 class SessionsViewModel(
     private val liveStatusSource: SessionLiveStatusSource = HermesSessionLiveStatusSource(),
     private val projectsSource: ProjectsSource = HermesProjectsSource(),
+    private val filterPreferences: SessionsFilterPreferences = SessionsFilterPreferencesStore,
+    private val profileSwitcher: suspend (
+        String,
+    ) -> NetworkResult<Unit> = { ProfileSwitchCoordinator.switchProfile(it) },
+    private val chatOpener: (String) -> Unit = { NavigationController.openChatSession(it) },
 ) : ViewModel(),
     ToastHost {
-    private val _uiState = MutableStateFlow(SessionsUiState())
+    private val _uiState =
+        MutableStateFlow(
+            SessionsUiState(
+                allProfiles = filterPreferences.getAllProfiles(),
+                activeProfile = currentActiveProfile(),
+            ),
+        )
     val uiState: StateFlow<SessionsUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
@@ -226,6 +264,11 @@ class SessionsViewModel(
     private var liveStatusRefreshPending = false
     private var generation: Long = 0
     private var rawPaginationOffset: Int = 0
+
+    /** The list length the server reported for the loaded rows. */
+    private var serverTotal: Int = 0
+    private var profilesJob: Job? = null
+    private var profilesLoaded = false
     private val sessionsPageCache = SwrCache<String, SessionListResponse>()
 
     init {
@@ -251,19 +294,7 @@ class SessionsViewModel(
                 val requestGeneration = generation
                 val capturedSection = _uiState.value.section
                 val requestScope = currentDataScopeOrNull()
-                when (
-                    val result =
-                        safeApiCall {
-                            ApiClient.hermesApi.getSessions(
-                                limit = PAGE_SIZE,
-                                offset = 0,
-                                order = "recent",
-                                source = capturedSection.source,
-                                excludeSources = capturedSection.excludeSources,
-                                archived = _uiState.value.archivedQuery,
-                            )
-                        }
-                ) {
+                when (val result = requestLoadedPages(capturedSection)) {
                     is NetworkResult.Success -> {
                         NetworkResult.Success(
                             Triple(requestGeneration, Pair(requestScope, capturedSection), result.data),
@@ -275,36 +306,72 @@ class SessionsViewModel(
                     }
                 }
             },
-            onSuccess = { (requestGeneration, scopeAndSection, data) ->
+            onSuccess = { (requestGeneration, scopeAndSection, pages) ->
                 val (requestScope, capturedSection) = scopeAndSection
                 val currentScope = currentDataScopeOrNull()
                 if (requestGeneration == generation && currentScope == requestScope) {
-                    if (handleStorageHealth(data)) return@refreshOnChange
+                    // A page still loading was requested for the old rows; it is requested again below.
+                    val wasLoadingMore = _uiState.value.isLoadingMore
+                    pageJob?.cancel()
+                    _uiState.update { it.copy(isLoadingMore = false) }
+                    if (pages.any(::handleStorageHealth)) return@refreshOnChange
+                    val data = pages.first()
                     val localKey = listKey(capturedSection)
                     val inMemoryKey = requestScope?.inMemoryKey(localKey)
                     val persistentKey = requestScope?.persistentKey(localKey)
                     if (inMemoryKey != null) sessionsPageCache.put(inMemoryKey, data)
                     if (persistentKey != null) SessionListCacheStore.put(persistentKey, data)
-                    rawPaginationOffset = data.nextOffset(0)
-                    _uiState.update {
-                        val newSessions = data.sessions.orEmpty()
-                        val paging =
-                            SessionsPaging.resolveInitialPaging(
-                                receivedCount = minOf(data.sessions.size, PAGE_SIZE),
-                                pageSize = PAGE_SIZE,
-                                backendTotal = data.total,
-                                accumulatedCount = newSessions.size,
-                            )
-                        it.copy(
-                            sessions = newSessions,
-                            total = paging.total,
-                            hasMore = paging.hasMore,
-                        )
-                    }
+                    showRefreshedPages(pages)
                     stitchMissingParents(requestGeneration)
+                    if (wasLoadingMore) loadMore()
                 }
             },
         )
+    }
+
+    /**
+     * Page one for a silent refresh, plus any further already-loaded pages (up to [MAX_SILENT_REFRESH_PAGES]) so
+     * rows deleted on page 2+ disappear even when new sessions keep the backend total unchanged or growing.
+     */
+    private suspend fun requestLoadedPages(section: HistorySection): NetworkResult<List<SessionListResponse>> {
+        val archived = _uiState.value.archivedQuery
+        val all = _uiState.value.listsAllProfiles
+        val pages = mutableListOf<SessionListResponse>()
+        var offset = 0
+        do {
+            when (val result = requestSessions(section, archived, offset, all)) {
+                is NetworkResult.Success -> pages += result.data
+                is NetworkResult.Failure -> return result
+            }
+            val requested = offset
+            offset = pages.last().nextOffset(requested)
+            // A server that does not report its offset must not keep this loop going.
+        } while (offset > requested && offset < rawPaginationOffset && pages.size < MAX_SILENT_REFRESH_PAGES)
+        return NetworkResult.Success(pages)
+    }
+
+    private fun showRefreshedPages(pages: List<SessionListResponse>) {
+        val first = pages.first()
+        val pagesEnd = pages.fold(0) { offset, page -> page.nextOffset(offset) }
+        val refreshed = pages.flatMap { it.sessions }.distinctBy { it.id }
+        val coveredLoadedWindow =
+            pagesEnd >= rawPaginationOffset || pages.last().sessions.size < PAGE_SIZE || first.total < serverTotal
+        val sessions =
+            if (coveredLoadedWindow) {
+                refreshed
+            } else {
+                SessionsPaging.mergeFirstPage(_uiState.value.sessions, refreshed, PAGE_SIZE)
+            }
+        rawPaginationOffset = if (coveredLoadedWindow) pagesEnd else maxOf(rawPaginationOffset, pagesEnd)
+        serverTotal = first.total
+        val paging =
+            SessionsPaging.resolveInitialPaging(
+                receivedCount = minOf(pages.last().sessions.size, PAGE_SIZE),
+                pageSize = PAGE_SIZE,
+                backendTotal = first.total,
+                accumulatedCount = sessions.size,
+            )
+        _uiState.update { it.copy(sessions = sessions, total = paging.total, hasMore = paging.hasMore) }
     }
 
     private fun onDataScopeChanged(newScope: DataScope? = AuthManager.currentDataScope()) {
@@ -317,10 +384,18 @@ class SessionsViewModel(
         searchJob?.cancel()
         searchPageJob?.cancel()
         projectsJob?.cancel()
+        profilesJob?.cancel()
+        profilesLoaded = false
         rawPaginationOffset = 0
         resolvedParentCache.clear()
         _uiState.update {
             it.copy(
+                // A new server may offer the unified route even if the last one did not; the saved choice returns.
+                allProfiles = filterPreferences.getAllProfiles(),
+                allProfilesSupported = true,
+                profileCount = 0,
+                activeProfile = currentActiveProfile(),
+                isSwitchingProfile = false,
                 sessions = emptyList(),
                 total = 0,
                 hasMore = false,
@@ -349,6 +424,7 @@ class SessionsViewModel(
      */
     private companion object {
         const val PAGE_SIZE = 50
+        const val MAX_SILENT_REFRESH_PAGES = 10
         const val SEARCH_DEBOUNCE_MS = 300L
         const val MAX_STITCH_PER_PAGE = 8
         const val MAX_STITCH_ROUNDS = 3
@@ -357,12 +433,20 @@ class SessionsViewModel(
 
     private val resolvedParentCache = mutableMapOf<String, SessionInfo>()
 
+    /** Changes reach the active profile only, so a row of another profile is never the target of one. */
+    private fun isOtherProfileRow(sessionId: String): Boolean {
+        val state = _uiState.value
+        return state.sessions.find { it.id == sessionId }?.let(state::isOtherProfile) == true
+    }
+
     fun togglePinnedExpanded() {
         _uiState.update { it.copy(pinnedExpanded = !it.pinnedExpanded) }
     }
 
     private fun stitchMissingParents(requestGeneration: Long) =
         viewModelScope.launch {
+            // A parent that is not on the page may belong to another profile, which this scope cannot read.
+            if (_uiState.value.listsAllProfiles) return@launch
             repeat(MAX_STITCH_ROUNDS) {
                 val loaded = _uiState.value.sessions
                 val known =
@@ -406,6 +490,35 @@ class SessionsViewModel(
 
     private fun io.wutz.apollo.data.model.SessionListResponse.nextOffset(requestOffset: Int): Int =
         if (limit > 0) offset + limit else requestOffset + PAGE_SIZE
+
+    /** One page of the list: the unified route when [all] is set, otherwise the active profile's own. */
+    private suspend fun requestSessions(
+        section: HistorySection,
+        archived: String?,
+        offset: Int,
+        all: Boolean,
+    ): NetworkResult<SessionListResponse> =
+        safeApiCall {
+            if (all) {
+                ApiClient.hermesApi.getProfilesSessions(
+                    limit = PAGE_SIZE,
+                    offset = offset,
+                    order = "recent",
+                    source = section.source,
+                    excludeSources = section.excludeSources,
+                    archived = archived,
+                )
+            } else {
+                ApiClient.hermesApi.getSessions(
+                    limit = PAGE_SIZE,
+                    offset = offset,
+                    order = "recent",
+                    source = section.source,
+                    excludeSources = section.excludeSources,
+                    archived = archived,
+                )
+            }
+        }
 
     fun selectSection(section: HistorySection) {
         if (_uiState.value.section == section) return
@@ -466,7 +579,9 @@ class SessionsViewModel(
         val section = _uiState.value.section
         // Capture the archived filter with the cache key so the request and the key always agree.
         val archivedQuery = _uiState.value.archivedQuery
+        val all = _uiState.value.listsAllProfiles
         val localKey = listKey(section)
+        _uiState.update { it.copy(activeProfile = currentActiveProfile()) }
         val inMemoryKey = requestScope?.inMemoryKey(localKey)
         val persistentKey = requestScope?.persistentKey(localKey)
         // #1286: keep the last good cache until a healthy refresh replaces it.
@@ -498,6 +613,7 @@ class SessionsViewModel(
         }
         pageJob?.cancel()
         loadEmptyCount()
+        loadProfileCount()
         if (trackingJob?.isActive == true) {
             refreshLiveStatuses()
             loadProjects()
@@ -505,18 +621,7 @@ class SessionsViewModel(
         loadJob =
             safeLaunchLoad(
                 currentJob = loadJob,
-                apiCall = {
-                    safeApiCall {
-                        ApiClient.hermesApi.getSessions(
-                            limit = PAGE_SIZE,
-                            offset = 0,
-                            order = "recent",
-                            source = section.source,
-                            excludeSources = section.excludeSources,
-                            archived = archivedQuery,
-                        )
-                    }
-                },
+                apiCall = { requestSessions(section, archivedQuery, offset = 0, all = all) },
                 onStart = {
                     if (cached == null) {
                         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
@@ -529,9 +634,11 @@ class SessionsViewModel(
                     if (inMemoryKey != null) sessionsPageCache.put(inMemoryKey, data)
                     if (persistentKey != null) SessionListCacheStore.put(persistentKey, data)
                     rawPaginationOffset = data.nextOffset(0)
+                    serverTotal = data.total
                     val sessionsList = data.sessions.orEmpty()
                     // Launcher and share-sheet shortcuts follow the first page of active conversations.
-                    if (section == HistorySection.CONVERSATIONS && archivedQuery == null) {
+                    // The shortcuts open through the active profile, so only its own list may feed them.
+                    if (section == HistorySection.CONVERSATIONS && archivedQuery == null && !all) {
                         SessionShortcuts.publish(requestScope, sessionsList)
                     }
                     val paging =
@@ -556,6 +663,10 @@ class SessionsViewModel(
                 onError = { errorMsg ->
                     val currentScope = currentDataScopeOrNull()
                     if (requestGeneration != generation || currentScope != requestScope) return@safeLaunchLoad
+                    if (all && errorMsg.isMissingRoute()) {
+                        fallBackToOwnProfile()
+                        return@safeLaunchLoad
+                    }
                     if (cached == null || forceRefresh) {
                         _uiState.update {
                             it.copy(
@@ -593,16 +704,7 @@ class SessionsViewModel(
         pageJob =
             viewModelScope.launch {
                 val result =
-                    safeApiCall {
-                        ApiClient.hermesApi.getSessions(
-                            limit = PAGE_SIZE,
-                            offset = offset,
-                            order = "recent",
-                            source = state.section.source,
-                            excludeSources = state.section.excludeSources,
-                            archived = state.archivedQuery,
-                        )
-                    }
+                    requestSessions(state.section, state.archivedQuery, offset, all = state.listsAllProfiles)
                 val currentScope = currentDataScopeOrNull()
                 if (requestGeneration != generation || currentScope != requestScope) return@launch
                 when (result) {
@@ -610,6 +712,8 @@ class SessionsViewModel(
                         val data = result.data
                         if (handleStorageHealth(data)) return@launch
                         rawPaginationOffset = data.nextOffset(offset)
+                        // Only a refresh may notice a shorter list, because it then reads the loaded pages again.
+                        serverTotal = maxOf(serverTotal, data.total)
                         _uiState.update {
                             val newSessions =
                                 (it.sessions + data.sessions)
@@ -800,6 +904,99 @@ class SessionsViewModel(
             )
     }
 
+    // ── All profiles (issue #39) ─────────────────────────────────────────
+
+    /** Switch between the active profile's list and the list across every profile; the choice is kept. */
+    fun toggleAllProfiles() {
+        val enabled = !_uiState.value.allProfiles
+        filterPreferences.setAllProfiles(enabled)
+        // Same as the archived switch: the other list's in-flight answer must not fill (or be cached for) this one.
+        generation++
+        loadJob?.cancel()
+        pageJob?.cancel()
+        rawPaginationOffset = 0
+        _uiState.update {
+            it.copy(
+                allProfiles = enabled,
+                sessions = emptyList(),
+                total = 0,
+                hasMore = false,
+                selectedIds = emptySet(),
+                isSelecting = false,
+                isLoadingMore = false,
+                errorMessage = null,
+                corruptStorageProfiles = emptySet(),
+            )
+        }
+        loadSessions()
+    }
+
+    /** The server has no unified route (older Hermes): show the plain list again and drop the filter. */
+    private fun fallBackToOwnProfile() {
+        generation++
+        pageJob?.cancel()
+        rawPaginationOffset = 0
+        _uiState.update {
+            it.copy(allProfiles = false, allProfilesSupported = false, sessions = emptyList(), isLoadingMore = false)
+        }
+        // This runs inside the failed load; releasing its job lets the plain reload start.
+        loadJob = null
+        loadSessions()
+    }
+
+    /** How many profiles the server has, once per scope; a failed answer leaves the filter hidden. */
+    private fun loadProfileCount() {
+        if (profilesLoaded || profilesJob?.isActive == true) return
+        val requestGeneration = generation
+        val requestScope = currentDataScopeOrNull()
+        profilesJob =
+            viewModelScope.launch {
+                val result = safeApiCall { ApiClient.hermesApi.getProfiles() }
+                val currentScope = currentDataScopeOrNull()
+                if (requestGeneration != generation || currentScope != requestScope) return@launch
+                if (result is NetworkResult.Success) {
+                    profilesLoaded = true
+                    _uiState.update { it.copy(profileCount = result.data.profiles.size) }
+                }
+            }
+    }
+
+    /**
+     * Opens a conversation. One of another profile first switches to that profile (the same atomic switch
+     * as the Profiles screen), because chat, REST and the socket all follow the active profile; a failed
+     * switch stays on the list with a message instead of opening a conversation the scope cannot read.
+     */
+    fun openSession(sessionId: String) {
+        val state = _uiState.value
+        if (state.isSwitchingProfile) return
+        val row = state.sessions.find { it.id == sessionId }
+        val target = row?.profile?.takeIf { row.isOfOtherProfile(state.activeProfile) }
+        if (target == null) {
+            chatOpener(sessionId)
+            return
+        }
+        _uiState.update { it.copy(isSwitchingProfile = true) }
+        viewModelScope.launch {
+            val result = profileSwitcher(target)
+            // The switch itself resets this list (scope change), which also clears the flag.
+            _uiState.update { it.copy(isSwitchingProfile = false) }
+            when (result) {
+                is NetworkResult.Success -> {
+                    chatOpener(sessionId)
+                }
+
+                is NetworkResult.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            toastMessage =
+                                UiText.failure(R.string.sessions_msg_profile_switch_failed, result.error.toUiText()),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     // ── Bulk selection ───────────────────────────────────────────────────
 
     fun selectSourceFilter(source: String?) {
@@ -835,6 +1032,7 @@ class SessionsViewModel(
     }
 
     fun toggleSessionSelection(id: String) {
+        if (isOtherProfileRow(id)) return
         _uiState.update {
             val updated = it.selectedIds.toMutableSet()
             if (updated.contains(id)) updated.remove(id) else updated.add(id)
@@ -843,8 +1041,10 @@ class SessionsViewModel(
     }
 
     fun selectAll(sessionIds: Set<String> = _uiState.value.sessions.mapTo(linkedSetOf()) { it.id }) {
-        _uiState.update {
-            it.copy(selectedIds = sessionIds.toSet())
+        _uiState.update { state ->
+            // Bulk delete reaches the active profile only, so rows of other profiles are never selected.
+            val others = state.sessions.filter(state::isOtherProfile).mapTo(hashSetOf()) { it.id }
+            state.copy(selectedIds = sessionIds.filterNotTo(linkedSetOf()) { it in others })
         }
     }
 
@@ -858,6 +1058,7 @@ class SessionsViewModel(
         sessionId: String,
         currentTitle: String,
     ) {
+        if (isOtherProfileRow(sessionId)) return
         _uiState.update { it.copy(renamingSessionId = sessionId, renameDraft = currentTitle) }
     }
 
@@ -933,6 +1134,7 @@ class SessionsViewModel(
      */
     fun togglePin(sessionId: String) {
         val session = _uiState.value.sessions.find { it.id == sessionId } ?: return
+        if (_uiState.value.isOtherProfile(session)) return
         setPinned(sessionId, pinned = session.pinned != true, offerUndo = true)
     }
 
@@ -996,6 +1198,7 @@ class SessionsViewModel(
      */
     fun toggleArchive(sessionId: String) {
         val session = _uiState.value.sessions.find { it.id == sessionId } ?: return
+        if (_uiState.value.isOtherProfile(session)) return
         setArchived(sessionId, archived = session.archived != true, offerUndo = true)
     }
 
@@ -1068,8 +1271,10 @@ class SessionsViewModel(
         loadSessions()
     }
 
+    // The unified list has its own entry: it holds other profiles' rows and must never answer the plain list.
     private fun listKey(section: HistorySection) =
-        "${section.name}:${section.source}:${section.excludeSources}:${_uiState.value.showArchived}"
+        "${section.name}:${section.source}:${section.excludeSources}:${_uiState.value.showArchived}" +
+            if (_uiState.value.listsAllProfiles) ":all-profiles" else ""
 
     private fun invalidateListCache() {
         val section = _uiState.value.section
@@ -1082,6 +1287,7 @@ class SessionsViewModel(
     // ── Delete (single) ──────────────────────────────────────────────────
 
     fun requestDeleteSession(sessionId: String) {
+        if (isOtherProfileRow(sessionId)) return
         _uiState.update { it.copy(sessionToDeleteConfirm = sessionId) }
     }
 

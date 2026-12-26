@@ -119,15 +119,28 @@ class ThemeAccentPaletteTest {
     }
 
     @Test
-    fun theDefaultAccentIsTheRainbowOnPurple() {
-        assertEquals(AccentMode.RAINBOW, DEFAULT_ACCENT_MODE)
-        assertEquals(275, DEFAULT_ACCENT_HUE)
-        assertTrue("purple is one of the colorful accents", DEFAULT_ACCENT_HUE in ColorfulAccentHues)
+    fun theDefaultAccentIsWhiteGreyInDarkAndGraniteInLight() {
+        assertEquals(AccentMode.NEUTRAL, DEFAULT_ACCENT_MODE)
+        assertEquals("the slider still starts at purple", 275, DEFAULT_ACCENT_HUE)
+        listOf(false, true).forEach { dark ->
+            val c = irisBaseScheme(dark)
+            listOf(c.primary, c.primaryContainer, c.secondary, c.secondaryContainer, c.tertiary, c.tertiaryContainer)
+                .forEach { color ->
+                    val chroma = maxOf(color.red, color.green, color.blue) - minOf(color.red, color.green, color.blue)
+                    assertTrue("dark=$dark $color must stay a neutral stone tone", chroma <= 0.09f)
+                }
+            textContrastPairs(c).forEach { (name, pair) -> check(-2, dark, name, pair, 4.5f) }
+            componentGraphicPairs(c).forEach { (name, pair) -> check(-2, dark, name, pair, 3f) }
+            componentTextPairs(c).forEach { (name, pair) -> check(-2, dark, name, pair, 4.5f) }
+            check(-2, dark, "inversePrimary/inverseSurface", c.inversePrimary to c.inverseSurface, 4.5f)
+        }
+        assertTrue("dark: light grey", irisBaseScheme(true).primary.red > 0.8f)
+        assertTrue("light: dark stone", irisBaseScheme(false).primary.red < 0.35f)
+        assertEquals("fixed roles", fixedRoles(irisBaseScheme(true)), fixedRoles(irisBaseScheme(false)))
     }
 
     @Test
-    fun registryIrisIsThePurpleBaseAndPalettesAreCached() {
-        assertSame(IrisTheme, irisPalette(DEFAULT_ACCENT_HUE))
+    fun palettesAreCached() {
         assertSame(irisPalette(10), irisPalette(370))
         assertSame(irisPalette(350), irisPalette(-10))
         assertEquals(0, colorfulAccentHue(5).let { ColorfulAccentHues.indexOf(it) })
@@ -166,24 +179,15 @@ class ThemeAccentPaletteTest {
     }
 
     @Test
-    fun rainbowIsSevenVividSpectrumStopsThatReadWithTheDarkContent() {
-        val rainbow = rainbowAccent()
-        val stops = rainbow.stops
-        assertEquals(7, stops.size)
-        assertEquals("every stop is its own color", 7, stops.toSet().size)
-        stops.forEachIndexed { i, stop ->
-            val ratio = contrastRatio(rainbow.onFill, stop)
-            assertTrue("rainbow stop $i has $ratio with its content color, expected >= 4.5", ratio >= 4.5f)
-            val chroma = maxOf(stop.red, stop.green, stop.blue) - minOf(stop.red, stop.green, stop.blue)
-            assertTrue("rainbow stop $i must stay vivid, chroma $chroma", chroma >= 0.5f)
+    fun everyColorOfTheArtRainbowIsVisibleOnItsBackground() {
+        listOf(false to Color.White, true to Color.Black).forEach { (dark, background) ->
+            val stops = irisArtRainbow(dark)
+            assertEquals(7, stops.toSet().size)
+            stops.forEach { stop ->
+                val ratio = contrastRatio(stop, background)
+                assertTrue("$stop has $ratio (dark=$dark), expected >= 3", ratio >= 3f)
+            }
         }
-        val (red, yellow, green, cyan) = listOf(stops[0], stops[2], stops[3], stops[4])
-        assertTrue("red", red.red > 0.9f && red.green < 0.3f && red.blue < 0.3f)
-        assertTrue("a real yellow, not gold", yellow.red > 0.9f && yellow.green > 0.9f && yellow.blue < 0.2f)
-        assertTrue("a bright green", green.green > 0.9f && green.red < 0.5f && green.blue < 0.5f)
-        assertTrue("cyan", cyan.green > 0.9f && cyan.blue > 0.9f && cyan.red < 0.2f)
-        assertTrue("blue", stops[5].blue > 0.9f && stops[5].red < 0.5f)
-        assertTrue("violet", stops[6].blue > 0.9f && stops[6].red > stops[6].green)
     }
 
     private fun forEachScheme(

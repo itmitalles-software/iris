@@ -1,4 +1,4 @@
-package io.wutz.apollo.ui.chat
+package io.wutz.apollo.data.model
 
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets

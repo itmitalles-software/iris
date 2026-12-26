@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -22,7 +20,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -45,7 +42,10 @@ import androidx.compose.ui.unit.sp
 import coil3.asDrawable
 import coil3.compose.AsyncImage
 import io.wutz.apollo.R
+import io.wutz.apollo.data.remote.buildScopedImageRequest
+import io.wutz.apollo.theme.onScrim
 import io.wutz.apollo.ui.chat.ChatImageDiagnostics
+import io.wutz.apollo.ui.common.TextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -65,7 +65,7 @@ fun ExternalImagePlaceholder(
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier.fillMaxWidth().testTag("chat_image_external_placeholder"),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -101,6 +101,7 @@ fun GifImageThumbnail(
     modifier: Modifier = Modifier,
     diagnosticId: String? = null,
     frameKey: String? = null,
+    cacheScope: String? = null,
 ) {
     // #1459: an attachment is not proof that its image loaded. Keep failures visible and retryable.
     var retry by remember(model) { mutableIntStateOf(0) }
@@ -144,13 +145,17 @@ fun GifImageThumbnail(
                 .fillMaxWidth()
                 .testTag("chat_image_frame")
                 .aspectRatio(frameRatio ?: ImageFrameStore.FALLBACK_RATIO)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .clickable(enabled = state == ThumbnailState.SUCCESS, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        key(model, retry) {
+        val imageModel =
+            remember(context, model, cacheScope, retry) {
+                buildScopedImageRequest(context, model, cacheScope, bypassCacheRead = retry > 0)
+            }
+        key(model, cacheScope, retry) {
             AsyncImage(
-                model = model,
+                model = imageModel,
                 contentDescription = contentDescription.takeIf { state == ThumbnailState.SUCCESS },
                 onLoading = {
                     state = ThumbnailState.LOADING
@@ -176,7 +181,7 @@ fun GifImageThumbnail(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(12.dp)),
+                        .clip(MaterialTheme.shapes.medium),
                 contentScale = ContentScale.Fit,
             )
         }
@@ -185,7 +190,7 @@ fun GifImageThumbnail(
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxSize(),
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
             ) {
                 Column(
                     modifier = Modifier.fillMaxSize().padding(8.dp),
@@ -224,7 +229,7 @@ fun GifImageThumbnail(
                         .padding(8.dp)
                         .background(
                             color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = MaterialTheme.shapes.medium,
                         ).clickable { togglePlayPause() }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
@@ -235,11 +240,11 @@ fun GifImageThumbnail(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = stringResource(if (isPlaying) R.string.gif_pause else R.string.gif_play),
                         modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = MaterialTheme.colorScheme.onScrim,
                     )
                     Text(
                         text = " GIF",
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.colorScheme.onScrim,
                         fontSize = 10.sp,
                         style = MaterialTheme.typography.labelSmall,
                     )
@@ -254,7 +259,7 @@ fun GifImageThumbnail(
                             .align(Alignment.Center)
                             .background(
                                 color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f),
-                                shape = CircleShape,
+                                shape = MaterialTheme.shapes.small,
                             ).clickable { togglePlayPause() }
                             .padding(12.dp),
                 ) {
@@ -262,7 +267,7 @@ fun GifImageThumbnail(
                         imageVector = Icons.Filled.PlayArrow,
                         contentDescription = stringResource(R.string.gif_play),
                         modifier = Modifier.size(32.dp),
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = MaterialTheme.colorScheme.onScrim,
                     )
                 }
             }

@@ -7,6 +7,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.BoardExportResult
 import io.wutz.apollo.data.model.BoardImportResult
@@ -14,6 +16,7 @@ import io.wutz.apollo.data.model.ImportBoardBody
 import io.wutz.apollo.data.model.KanbanBoard
 import io.wutz.apollo.data.model.ManagedFileActionResponse
 import io.wutz.apollo.data.model.ManagedFileDelete
+import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.GatewayFile
 import io.wutz.apollo.data.remote.GatewayFileResult
 import io.wutz.apollo.data.remote.HermesApiService
@@ -69,6 +72,8 @@ class KanbanBoardTransferTest {
 
     @Before
     fun setUp() {
+        mockkObject(ApiClient)
+        every { ApiClient.hermesApi } returns mockk(relaxed = true)
         // No display name or size from the picker: the defaults apply.
         every { contentResolver.query(any(), any(), any(), any(), any()) } returns null
     }
@@ -77,6 +82,8 @@ class KanbanBoardTransferTest {
     fun tearDown() {
         createdViewModels.forEach { it.viewModelScope.cancel() }
         createdViewModels.clear()
+        testDispatcher.scheduler.advanceUntilIdle()
+        unmockkObject(ApiClient)
         tempDir.deleteRecursively()
     }
 

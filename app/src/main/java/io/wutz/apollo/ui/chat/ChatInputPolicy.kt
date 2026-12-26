@@ -122,4 +122,78 @@ object ChatInputPolicy {
         val newCursor = beforeAt.length + inserted.length
         return TextFieldValue(newText, TextRange(newCursor))
     }
+
+    /** The `@` context token under the cursor: [start] is the `@`, [end] is exclusive, [word] spans [start] to [end]. */
+    data class AtToken(
+        val start: Int,
+        val end: Int,
+        val word: String,
+    )
+
+    /**
+     * Finds the `@` context token (`@file:src/a.kt`, `@diff`, a bare `@`) the collapsed cursor sits in or
+     * right behind (cursor after the `@`). The `@` must start the text or follow whitespace (so `me@host` is never a token) and the
+     * token runs to the next whitespace, so a completion replaces the whole word. Returns null for a range
+     * selection and for a cursor outside any token, including one right before the `@`.
+     */
+    fun extractAtToken(
+        text: String,
+        selection: TextRange,
+    ): AtToken? {
+        if (!selection.collapsed) return null
+        val cursor = selection.end
+        if (cursor < 0 || cursor > text.length) return null
+        var start = cursor
+        while (start > 0 && !text[start - 1].isWhitespace()) start--
+        if (start >= cursor || text[start] != '@') return null
+        var end = cursor
+        while (end < text.length && !text[end].isWhitespace()) end++
+        return AtToken(start, end, text.substring(start, end))
+    }
+
+    private val needsQuoting = Regex("""[\s()\[\]{}<>"'`]""")
+
+    /**
+     * Quotes the value of an `@kind:value` completion exactly like Hermes' `format_reference_value`
+     * (`agent/context_references.py`): its reference pattern reads an unquoted value up to the next
+     * whitespace, so `@file:my file.txt` would be cut at the space. Values that are already quoted or need
+     * no quoting stay as they are.
+     */
+    fun quoteAtCompletion(completion: String): String {
+        val colon = completion.indexOf(':')
+        if (!completion.startsWith("@") || colon < 0) return completion
+        val value = completion.substring(colon + 1)
+        if (value.length >= 2 && value.first() in "`\"'" && value.last() == value.first()) return completion
+        if (!needsQuoting.containsMatchIn(value)) return completion
+        val quote = listOf('`', '"', '\'').firstOrNull { it !in value } ?: return completion
+        return "${completion.substring(0, colon + 1)}$quote$value$quote"
+    }
+
+    /**
+     * The text that replaces [AtToken] for an accepted completion. Hermes completions that continue a
+     * path or a directive (`@file:`, `@folder:src/`) end in `:` or `/` and keep the cursor in the token so the
+     * next query refines them; a finished reference gets one trailing space unless whitespace follows already.
+     */
+    fun atInsertion(
+        completion: String,
+        textAfterToken: String,
+    ): String {
+        val text = quoteAtCompletion(completion)
+        val continues = text.endsWith(':') || text.endsWith('/')
+        val followedBySpace = textAfterToken.firstOrNull()?.isWhitespace() == true
+        return if (continues || followedBySpace) text else "$text "
+    }
+
+    /** Replaces only [token] with the accepted [completion] and puts the cursor behind the insertion. */
+    fun applyAtCompletion(
+        current: TextFieldValue,
+        token: AtToken,
+        completion: String,
+    ): TextFieldValue {
+        val text = current.text
+        if (token.start < 0 || token.end > text.length || token.start > token.end) return current
+        val inserted = atInsertion(completion, text.substring(token.end))
+        val newText = text.substring(0, token.start) + inserted + text.substring(token.end)
+        return TextFieldValue(newText, TextRange(token.start + inserted.length))
+    }
 }

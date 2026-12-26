@@ -1,6 +1,7 @@
 package io.wutz.apollo.ui.system
 
 import android.app.Application
+import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
@@ -89,7 +90,7 @@ data class SystemUiState(
     val hookApprove: Boolean = true,
     val creatingHook: Boolean = false,
     // Import (issue #786): SAF-picked backup archive staged by the screen
-    val importFileName: String? = null,
+    val importFile: ImportFile? = null,
     val isImporting: Boolean = false,
     // True while the async backup-archive retry loop is running
     val isDownloading: Boolean = false,
@@ -99,6 +100,15 @@ data class SystemUiState(
     // Update
     val checkingUpdate: Boolean = false,
     val updateConfirmOpen: Boolean = false,
+) {
+    val importFileName: String? get() = importFile?.name
+}
+
+/** A picked backup archive. Kept until the upload succeeded, so a failed restore can be retried. */
+data class ImportFile(
+    val uri: Uri,
+    val name: String,
+    val mime: String,
 )
 
 class SystemViewModel(
@@ -805,11 +815,43 @@ class SystemViewModel(
             }
     }
 
-    fun setImportFile(name: String) {
-        _uiState.update { it.copy(importFileName = name) }
+    fun setImportFile(file: ImportFile) {
+        _uiState.update { it.copy(importFile = file) }
     }
 
-    fun importArchive(
+    /** Reads the picked archive and uploads it; the screen may be recreated meanwhile. */
+    fun restoreImportFile() {
+        val file = _uiState.value.importFile ?: return
+        if (_uiState.value.isImporting) return
+        _uiState.update { it.copy(isImporting = true) }
+        viewModelScope.launch {
+            val read =
+                withContext(ioDispatcher) {
+                    runCatching {
+                        getApplication<Application>().contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
+                    }
+                }
+            val bytes = read.getOrNull()
+            if (bytes != null) {
+                importArchive(file.name, bytes, file.mime)
+            } else {
+                val reason = read.exceptionOrNull()
+                _uiState.update {
+                    it.copy(
+                        isImporting = false,
+                        toastMessage =
+                            if (reason != null) {
+                                UiText.res(R.string.file_read_failed_reason, reason.message.orEmpty())
+                            } else {
+                                UiText.res(R.string.file_read_failed)
+                            },
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun importArchive(
         fileName: String,
         bytes: ByteArray,
         mimeType: String,
@@ -822,33 +864,30 @@ class SystemViewModel(
                 fileName,
                 bytes.toRequestBody(mimeType.toMediaTypeOrNull()),
             )
-        _uiState.update { it.copy(isImporting = true) }
-        viewModelScope.launch {
-            val result =
-                withContext(ioDispatcher) {
-                    safeApiCall {
-                        ApiClient.hermesApi.importUpload(forceBody, part)
-                    }
+        val result =
+            withContext(ioDispatcher) {
+                safeApiCall {
+                    ApiClient.hermesApi.importUpload(forceBody, part)
                 }
-            when (result) {
-                is NetworkResult.Success -> {
-                    result.data.name?.let { pollActionStatus(it) }
-                    _uiState.update {
-                        it.copy(
-                            isImporting = false,
-                            importFileName = null,
-                            toastMessage = UiText.res(R.string.system_msg_import_started),
-                        )
-                    }
+            }
+        when (result) {
+            is NetworkResult.Success -> {
+                result.data.name?.let { pollActionStatus(it) }
+                _uiState.update {
+                    it.copy(
+                        isImporting = false,
+                        importFile = null,
+                        toastMessage = UiText.res(R.string.system_msg_import_started),
+                    )
                 }
+            }
 
-                is NetworkResult.Failure -> {
-                    _uiState.update {
-                        it.copy(
-                            isImporting = false,
-                            toastMessage = UiText.failure(R.string.system_msg_import_failed, result.error.toUiText()),
-                        )
-                    }
+            is NetworkResult.Failure -> {
+                _uiState.update {
+                    it.copy(
+                        isImporting = false,
+                        toastMessage = UiText.failure(R.string.system_msg_import_failed, result.error.toUiText()),
+                    )
                 }
             }
         }

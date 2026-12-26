@@ -3,7 +3,10 @@ package io.wutz.apollo.ui.kanban
 import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import io.wutz.apollo.R
 import io.wutz.apollo.data.local.InMemoryKanbanPreferencesStore
 import io.wutz.apollo.data.model.BulkTaskResult
@@ -20,6 +23,7 @@ import io.wutz.apollo.data.model.RenameBoardResponse
 import io.wutz.apollo.data.model.TaskEstimate
 import io.wutz.apollo.data.model.UpdateTaskBody
 import io.wutz.apollo.data.model.UpdateTaskResponse
+import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.NetworkError
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.repository.KanbanRepository
@@ -62,11 +66,19 @@ class KanbanMutationTest {
             createdViewModels += it
         }
 
+    @Before
+    fun setUp() {
+        mockkObject(ApiClient)
+        every { ApiClient.hermesApi } returns mockk(relaxed = true)
+    }
+
     @After
     fun tearDown() {
         testDispatcher.scheduler.advanceUntilIdle()
         createdViewModels.forEach { it.viewModelScope.cancel() }
         createdViewModels.clear()
+        testDispatcher.scheduler.advanceUntilIdle()
+        unmockkObject(ApiClient)
     }
 
     @Test
@@ -811,5 +823,30 @@ class KanbanMutationTest {
                 vm.uiState.value.toastMessage,
             )
             assertFalse(vm.uiState.value.isCreatingTask)
+        }
+
+    @Test
+    fun testCreateTaskReportsCreationOnlyOnSuccess() =
+        runTest(testDispatcher) {
+            coEvery { mockRepository.getBoard("dev") } returns
+                NetworkResult.Success(KanbanBoardResponse(columns = listOf(KanbanColumn("todo", emptyList()))))
+            coEvery { mockRepository.createTask("dev", any()) } returns
+                NetworkResult.Failure(NetworkError.Http(400, "Validation failed"))
+            val vm = createViewModel()
+            vm.selectBoard(KanbanBoard(id = "dev", name = "Dev"))
+            testDispatcher.scheduler.advanceUntilIdle()
+            var created = 0
+
+            vm.createTask(CreateTaskBody(title = "Task"), "todo") { created++ }
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(0, created)
+
+            coEvery { mockRepository.createTask("dev", any()) } returns
+                NetworkResult.Success(
+                    CreateTaskResponse(task = KanbanTask(id = "t_1", title = "Task", status = "todo")),
+                )
+            vm.createTask(CreateTaskBody(title = "Task"), "todo") { created++ }
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(1, created)
         }
 }

@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
+import io.wutz.apollo.data.local.DataScope
+import io.wutz.apollo.data.model.DecomposeTaskResponse
+import io.wutz.apollo.data.model.KanbanHomeChannel
 import io.wutz.apollo.data.model.KanbanProfile
 import io.wutz.apollo.data.model.KanbanRun
 import io.wutz.apollo.data.model.KanbanRunInspection
@@ -21,6 +24,7 @@ import io.wutz.apollo.data.repository.KanbanRepositoryImpl
 import io.wutz.apollo.data.ws.KanbanEventsClient
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.toUiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -36,6 +40,10 @@ import okhttp3.ResponseBody
 data class KanbanTaskUiState(
     val isLoading: Boolean = false,
     val detail: KanbanTaskDetailResponse? = null,
+    val requestedBoard: String? = null,
+    val requestedTaskId: String? = null,
+    val loadedBoard: String? = null,
+    val loadedTaskId: String? = null,
     val workerLog: WorkerLog? = null,
     val profiles: List<KanbanProfile> = emptyList(),
     val modelProviders: List<ModelProvider> = emptyList(),
@@ -45,6 +53,8 @@ data class KanbanTaskUiState(
     val isDeleting: Boolean = false,
     val errorMessage: UiText? = null,
     val toastMessage: UiText? = null,
+    /** Unsent comment of the open task; cleared once the server stored it. */
+    val commentDraft: String = "",
     val isSubmittingComment: Boolean = false,
     val isSavingDescription: Boolean = false,
     val isReclaiming: Boolean = false,
@@ -53,6 +63,13 @@ data class KanbanTaskUiState(
     val isUploadingAttachment: Boolean = false,
     val isDeletingAttachment: Boolean = false,
     val isSpecifying: Boolean = false,
+    // The decomposer is a model call and can take minutes; the task screen shows progress meanwhile.
+    val isDecomposing: Boolean = false,
+    // Home channels of the server's platforms and this task's subscription to each; empty hides the section
+    // (no home channel configured, or a server without the route).
+    val homeChannels: List<KanbanHomeChannel> = emptyList(),
+    // Platforms whose subscription change is in flight.
+    val homeChannelBusy: Set<String> = emptySet(),
     val isLinking: Boolean = false,
     val isInspectingRun: Boolean = false,
     val isTerminatingRun: Boolean = false,
@@ -75,6 +92,7 @@ class KanbanTaskViewModel(
     private var eventsBoard: String? = null
     private var activeTaskId: String? = null
     private var activeBoard: String? = null
+    private var activeScope: DataScope? = null
     private var currentLoadGen: Int = 0
     private var reloadJob: Job? = null
     private var logPollJob: Job? = null
@@ -104,6 +122,7 @@ class KanbanTaskViewModel(
         eventsBoard = null
     }
 
+    /** Loads a task. Reloading the open task keeps its content on screen, so drafts and scroll positions survive. */
     fun loadTask(
         board: String,
         taskId: String,
@@ -112,29 +131,40 @@ class KanbanTaskViewModel(
         reloadJob?.cancel()
         stopLogPolling()
         detailPollJob?.cancel()
-        if (activeBoard != board || activeTaskId != taskId) {
+        val scope = currentDataScopeOrNull()
+        if (activeBoard != board || activeTaskId != taskId || activeScope != scope) {
             _uiState.update {
                 it.copy(
                     runStateType = null,
                     runStateName = null,
                     selectedRun = null,
                     runInspection = null,
+                    detail = null,
+                    loadedBoard = null,
+                    loadedTaskId = null,
+                    workerLog = null,
+                    estimate = null,
+                    homeChannels = emptyList(),
+                    homeChannelBusy = emptySet(),
+                    commentDraft = "",
+                    errorMessage = null,
                 )
             }
         }
         activeTaskId = taskId
         activeBoard = board
+        activeScope = scope
         _uiState.update {
             it.copy(
                 isLoading = true,
-                detail = null,
-                workerLog = null,
-                estimate = null,
+                requestedBoard = board,
+                requestedTaskId = taskId,
                 errorMessage = null,
             )
         }
         loadProfiles()
         loadModelOptions()
+        loadHomeChannels(board, taskId)
         connectEvents(board)
         startDetailPolling(board, taskId)
 
@@ -155,6 +185,8 @@ class KanbanTaskViewModel(
                         it.copy(
                             isLoading = false,
                             detail = taskData,
+                            loadedBoard = board,
+                            loadedTaskId = taskId,
                         )
                     }
                     if (taskData.task.status.equals("running", ignoreCase = true)) {
@@ -168,11 +200,19 @@ class KanbanTaskViewModel(
                 is NetworkResult.Failure -> {
                     if (gen != currentLoadGen) return@launch
                     stopLogPolling()
+                    val reason = result.error.toUiText()
                     _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = UiText.res(R.string.kanban_msg_load_task_failed, result.error.toUiText()),
-                        )
+                        if (it.detail == null) {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = UiText.res(R.string.kanban_msg_load_task_failed, reason),
+                            )
+                        } else {
+                            it.copy(
+                                isLoading = false,
+                                toastMessage = UiText.failure(R.string.kanban_msg_load_task_failed, reason),
+                            )
+                        }
                     }
                 }
             }
@@ -319,7 +359,11 @@ class KanbanTaskViewModel(
         if (result is NetworkResult.Success) {
             val taskData = result.data
             _uiState.update { state ->
-                state.copy(detail = taskData.copy(attachments = taskData.attachments ?: state.detail?.attachments))
+                state.copy(
+                    detail = taskData.copy(attachments = taskData.attachments ?: state.detail?.attachments),
+                    loadedBoard = board,
+                    loadedTaskId = taskId,
+                )
             }
             if (taskData.task.status.equals("running", ignoreCase = true)) {
                 if (logPollJob == null) startLogPolling(board, taskId)
@@ -327,6 +371,20 @@ class KanbanTaskViewModel(
                 stopLogPolling()
             }
         }
+    }
+
+    /** Whether another task was opened since an action for [taskId] started; its answer must not touch that task. */
+    private fun hasLeft(
+        board: String,
+        taskId: String,
+    ): Boolean = activeTaskId != null && (activeTaskId != taskId || activeBoard != board)
+
+    /** Shows the result of an action, unless the user has moved on to another task meanwhile. */
+    private fun reloadIfOpen(
+        board: String,
+        taskId: String,
+    ) {
+        if (!hasLeft(board, taskId)) loadTask(board, taskId)
     }
 
     fun updateDescription(
@@ -348,8 +406,10 @@ class KanbanTaskViewModel(
                         state.copy(
                             isSavingDescription = false,
                             detail =
-                                state.detail?.let { d ->
-                                    d.copy(task = d.task.copy(body = newBody))
+                                if (hasLeft(board, taskId)) {
+                                    state.detail
+                                } else {
+                                    state.detail?.let { d -> d.copy(task = d.task.copy(body = newBody)) }
                                 },
                             toastMessage = UiText.res(R.string.kanban_msg_description_saved),
                         )
@@ -392,7 +452,7 @@ class KanbanTaskViewModel(
                             UiText.res(R.string.kanban_msg_task_unassigned)
                         }
                     _uiState.update { it.copy(isReassigning = false, toastMessage = msg) }
-                    loadTask(board, taskId)
+                    reloadIfOpen(board, taskId)
                 }
 
                 is NetworkResult.Failure -> {
@@ -422,7 +482,7 @@ class KanbanTaskViewModel(
                             toastMessage = UiText.res(R.string.kanban_msg_model_override_updated),
                         )
                     }
-                    loadTask(board, taskId)
+                    reloadIfOpen(board, taskId)
                 }
 
                 is NetworkResult.Failure -> {
@@ -453,7 +513,7 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isEstimating = false,
-                            estimate = res.data,
+                            estimate = if (hasLeft(board, taskId)) it.estimate else res.data,
                             toastMessage = UiText.res(R.string.kanban_msg_estimate_completed),
                         )
                     }
@@ -489,8 +549,7 @@ class KanbanTaskViewModel(
                     }
                     // The coroutine outlives the screen: only leave the screen that is still showing this task,
                     // otherwise goBack() would pop whatever the user navigated to meanwhile.
-                    val stale = activeTaskId != null && (activeTaskId != taskId || activeBoard != board)
-                    if (!liveUpdatesPaused && !stale) onSuccess()
+                    if (!liveUpdatesPaused && !hasLeft(board, taskId)) onSuccess()
                 }
 
                 is NetworkResult.Failure -> {
@@ -505,6 +564,16 @@ class KanbanTaskViewModel(
         }
     }
 
+    fun setCommentDraft(text: String) {
+        _uiState.update { it.copy(commentDraft = text) }
+    }
+
+    /** The draft without the comment just stored for [taskId]; another task's draft stays. */
+    private fun KanbanTaskUiState.draftAfterComment(
+        board: String,
+        taskId: String,
+    ): String = if (activeBoard == board && activeTaskId == taskId) "" else commentDraft
+
     fun addComment(
         board: String,
         taskId: String,
@@ -518,10 +587,11 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isSubmittingComment = false,
+                            commentDraft = it.draftAfterComment(board, taskId),
                             toastMessage = UiText.res(R.string.kanban_msg_comment_added),
                         )
                     }
-                    loadTask(board, taskId)
+                    reloadIfOpen(board, taskId)
                 }
 
                 is NetworkResult.Failure -> {
@@ -562,6 +632,8 @@ class KanbanTaskViewModel(
                 }
                 return@launch
             }
+            // The note is stored now, so a failed requeue must not offer it for sending again.
+            _uiState.update { it.copy(commentDraft = it.draftAfterComment(board, taskId)) }
 
             val reclaimRes = repository.reclaimTask(taskId = taskId, board = board, reason = "Requeued with note")
             when (reclaimRes) {
@@ -572,7 +644,7 @@ class KanbanTaskViewModel(
                             toastMessage = UiText.res(R.string.kanban_msg_note_posted_requeued),
                         )
                     }
-                    loadTask(board, taskId)
+                    reloadIfOpen(board, taskId)
                 }
 
                 is NetworkResult.Failure -> {
@@ -606,7 +678,7 @@ class KanbanTaskViewModel(
                             toastMessage = UiText.res(R.string.kanban_msg_task_reclaimed),
                         )
                     }
-                    loadTask(board, taskId)
+                    reloadIfOpen(board, taskId)
                 }
 
                 is NetworkResult.Failure -> {
@@ -729,7 +801,7 @@ class KanbanTaskViewModel(
         viewModelScope.launch {
             val run = repository.getRun(runId, board)
             val inspection = if (run is NetworkResult.Success) repository.inspectRun(runId, board) else null
-            if (activeTaskId != null && (activeTaskId != taskId || activeBoard != board)) {
+            if (hasLeft(board, taskId)) {
                 // Stale answer for a task the user left: drop it, but keep Inspect usable.
                 _uiState.update { it.copy(isInspectingRun = false) }
                 return@launch
@@ -828,6 +900,119 @@ class KanbanTaskViewModel(
             }
         }
     }
+
+    /**
+     * Splits a triage task into child tasks (`POST /tasks/{id}/decompose`). The caller confirms first because
+     * a success creates tasks. A refusal by the model is reported as the server words it; on success the
+     * detail reloads, so the children show up as links, and the repository nudges the dispatcher.
+     */
+    fun decomposeTask(
+        board: String,
+        taskId: String,
+    ) {
+        if (_uiState.value.isDecomposing) return
+        _uiState.update { it.copy(isDecomposing = true) }
+        viewModelScope.launch {
+            when (val result = repository.decomposeTask(taskId, board)) {
+                is NetworkResult.Success -> {
+                    val outcome = result.data
+                    _uiState.update {
+                        it.copy(
+                            isDecomposing = false,
+                            toastMessage = decomposeToast(outcome),
+                        )
+                    }
+                    if (outcome.ok && activeTaskId == taskId && activeBoard == board) {
+                        loadTaskSilently(board, taskId)
+                    }
+                }
+
+                is NetworkResult.Failure -> {
+                    _uiState.update {
+                        it.copy(isDecomposing = false, toastMessage = UiText.Failure(result.error.toUiText()))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun decomposeToast(outcome: DecomposeTaskResponse): UiText =
+        when {
+            !outcome.ok -> {
+                outcome.reason?.let { UiText.raw(it) } ?: UiText.res(R.string.kanban_msg_decompose_failed)
+            }
+
+            outcome.fanout && outcome.childIds.isNotEmpty() -> {
+                UiText.plural(R.plurals.kanban_msg_task_decomposed, outcome.childIds.size)
+            }
+
+            else -> {
+                UiText.res(R.string.kanban_msg_task_decomposed_single)
+            }
+        }
+
+    /** Reads the home channels and this task's subscription to each. A failed read leaves the section hidden. */
+    private fun loadHomeChannels(
+        board: String,
+        taskId: String,
+    ) {
+        viewModelScope.launch {
+            val result = repository.getHomeChannels(taskId, board)
+            if (activeTaskId != taskId || activeBoard != board) return@launch
+            if (result is NetworkResult.Success) {
+                _uiState.update { it.copy(homeChannels = result.data.homeChannels) }
+            }
+        }
+    }
+
+    /**
+     * Subscribes or unsubscribes the task to [platform]'s home channel. The switch flips at once and goes back,
+     * with the reason, when the server refuses; the server's answer is read again either way.
+     */
+    fun setHomeChannelSubscribed(
+        board: String,
+        taskId: String,
+        platform: String,
+        subscribed: Boolean,
+    ) {
+        val state = _uiState.value
+        if (platform in state.homeChannelBusy || state.homeChannels.none { it.platform == platform }) return
+        _uiState.update {
+            it.copy(
+                homeChannels = it.homeChannels.withSubscribed(platform, subscribed),
+                homeChannelBusy = it.homeChannelBusy + platform,
+            )
+        }
+        viewModelScope.launch {
+            val result = repository.setHomeChannelSubscribed(taskId, board, platform, subscribed)
+            val stillHere = activeTaskId == taskId && activeBoard == board
+            _uiState.update {
+                if (!stillHere) {
+                    it.copy(homeChannelBusy = it.homeChannelBusy - platform)
+                } else {
+                    it.copy(
+                        homeChannels =
+                            if (result is NetworkResult.Failure) {
+                                it.homeChannels.withSubscribed(platform, !subscribed)
+                            } else {
+                                it.homeChannels
+                            },
+                        homeChannelBusy = it.homeChannelBusy - platform,
+                        toastMessage =
+                            (result as? NetworkResult.Failure)?.let { failure ->
+                                UiText.failure(R.string.kanban_msg_home_channel_failed, failure.error.toUiText())
+                            } ?: it.toastMessage,
+                    )
+                }
+            }
+            if (stillHere) loadHomeChannels(board, taskId)
+        }
+    }
+
+    private fun List<KanbanHomeChannel>.withSubscribed(
+        platform: String,
+        subscribed: Boolean,
+    ): List<KanbanHomeChannel> = map { if (it.platform == platform) it.copy(subscribed = subscribed) else it }
 
     fun createParentLink(
         board: String,

@@ -1,11 +1,16 @@
 package io.wutz.apollo
 
 import android.app.Application
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import io.mockk.*
+import io.wutz.apollo.data.config.CleartextPolicy
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.ActionResponse
+import io.wutz.apollo.data.model.ActionStatusResponse
 import io.wutz.apollo.data.model.ActiveProfileResponse
 import io.wutz.apollo.data.model.AuxiliaryModelsResponse
 import io.wutz.apollo.data.model.BackupTriggerRequest
@@ -47,10 +52,9 @@ import io.wutz.apollo.data.model.SystemStatsResponse
 import io.wutz.apollo.data.model.ToggleSkillRequest
 import io.wutz.apollo.data.model.UpdateCheckResponse
 import io.wutz.apollo.data.remote.ApiClient
-import io.wutz.apollo.data.remote.CleartextPolicy
 import io.wutz.apollo.data.remote.HermesApiService
-import io.wutz.apollo.data.remote.ServerEndpoint
 import io.wutz.apollo.data.remote.mapHttpError
+import io.wutz.apollo.data.repository.KanbanDispatcherNudger
 import io.wutz.apollo.data.repository.KanbanRepositoryImpl
 import io.wutz.apollo.data.ws.KanbanEventsClient
 import io.wutz.apollo.data.ws.ModelCatalogStore
@@ -71,6 +75,7 @@ import io.wutz.apollo.ui.skills.SkillsViewModel
 import io.wutz.apollo.ui.system.SystemViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -89,6 +94,7 @@ class E2eIntegrationTest {
     private val testDispatcher = mainDispatcherRule.dispatcher
     private lateinit var mockApiService: HermesApiService
     private val mockApp = mockk<Application>(relaxed = true)
+    private val createdViewModels = mutableListOf<ViewModel>()
 
     @Before
     fun setUp() {
@@ -130,13 +136,18 @@ class E2eIntegrationTest {
 
     @After
     fun tearDown() {
+        createdViewModels.forEach { it.viewModelScope.cancel() }
+        createdViewModels.clear()
+        testDispatcher.scheduler.advanceUntilIdle()
         unmockkAll()
         NavigationController.backStack = null
     }
 
+    private fun <T : ViewModel> T.tracked(): T = also { createdViewModels += it }
+
     private fun SkillsViewModel.onTestIo() = also { it.ioDispatcher = testDispatcher }
 
-    private fun CronJobsViewModel.onTestIo() = also { it.ioDispatcher = testDispatcher }
+    private fun CronJobsViewModel.onTestIo() = tracked().also { it.ioDispatcher = testDispatcher }
 
     private fun KeysViewModel.onTestIo() = also { it.ioDispatcher = testDispatcher }
 
@@ -408,16 +419,18 @@ class E2eIntegrationTest {
         runTest {
             val installed = Skill("New Skill", "Just installed", "General", false)
             coEvery { mockApiService.installHubSkill(any()) } returns
-                Response.success(ActionResponse("success", "Installed"))
+                Response.success(ActionResponse(ok = true, name = "skills-install"))
+            coEvery { mockApiService.getActionStatus("skills-install") } returns
+                Response.success(ActionStatusResponse(running = false, exit_code = 0))
             coEvery { mockApiService.getSkills() } returns
                 Response.success(listOf(installed))
 
             val viewModel = SkillsViewModel(mockApp).onTestIo()
-            viewModel.installSkill("new-skill")
+            viewModel.installSkill(HubSkill("new-skill"))
 
             advanceUntilIdle()
             assertFalse(viewModel.uiState.value.isInstalling)
-            assertNull(viewModel.uiState.value.installingSkillName)
+            assertNull(viewModel.uiState.value.installingSkillId)
             assertNotNull(viewModel.uiState.value.toastMessage)
             assertEquals(
                 UiText.res(R.string.skills_msg_installed, "new-skill"),
@@ -435,11 +448,11 @@ class E2eIntegrationTest {
                 createErrorResponse(500)
 
             val viewModel = SkillsViewModel(mockApp).onTestIo()
-            viewModel.installSkill("failing-skill")
+            viewModel.installSkill(HubSkill("failing-skill"))
 
             advanceUntilIdle()
             assertFalse(viewModel.uiState.value.isInstalling)
-            assertNull(viewModel.uiState.value.installingSkillName)
+            assertNull(viewModel.uiState.value.installingSkillId)
             assertNotNull(viewModel.uiState.value.toastMessage)
             assertEquals(
                 UiText.failure(R.string.skills_msg_install_failed, "failing-skill", mapHttpError(500).toUiText()),
@@ -451,7 +464,9 @@ class E2eIntegrationTest {
     fun testSkillsHub_uninstall_success() =
         runTest {
             coEvery { mockApiService.uninstallHubSkill(any()) } returns
-                Response.success(ActionResponse("success", "Uninstalled"))
+                Response.success(ActionResponse(ok = true, name = "skills-uninstall"))
+            coEvery { mockApiService.getActionStatus("skills-uninstall") } returns
+                Response.success(ActionStatusResponse(running = false, exit_code = 0))
             coEvery { mockApiService.getSkills() } returns
                 Response.success(emptyList())
 
@@ -652,7 +667,7 @@ class E2eIntegrationTest {
                 mockApiService.getSessions(any(), any(), any(), null, "cron")
             } returns Response.success(SessionListResponse(listOf(session)))
 
-            val viewModel = SessionsViewModel()
+            val viewModel = SessionsViewModel().tracked()
             viewModel.loadSessions()
             assertTrue(viewModel.uiState.value.isLoading)
 
@@ -687,7 +702,7 @@ class E2eIntegrationTest {
         runTest {
             coEvery { mockApiService.getSessions(any(), any(), any(), null, "cron") } returns createErrorResponse(500)
 
-            val viewModel = SessionsViewModel()
+            val viewModel = SessionsViewModel().tracked()
             viewModel.loadSessions()
             advanceUntilIdle()
 
@@ -1106,7 +1121,7 @@ class E2eIntegrationTest {
             coEvery { mockApiService.configurePlatform("telegram", any()) } returns
                 Response.success(MessagingPlatformUpdateResponse(ok = true))
 
-            val viewModel = ChannelsViewModel()
+            val viewModel = ChannelsViewModel().tracked()
             viewModel.loadPlatforms()
             advanceUntilIdle()
 
@@ -1198,9 +1213,16 @@ class E2eIntegrationTest {
 
             val viewModel =
                 KanbanViewModel(
-                    repository = KanbanRepositoryImpl(ioDispatcher = testDispatcher),
+                    repository =
+                        KanbanRepositoryImpl(
+                            ioDispatcher = testDispatcher,
+                            nudger =
+                                object : KanbanDispatcherNudger {
+                                    override fun scheduleNudge(board: String?) = Unit
+                                },
+                        ),
                     eventsClientProvider = { mockk<KanbanEventsClient>(relaxed = true) },
-                ).also { it.ioDispatcher = testDispatcher }
+                ).tracked().also { it.ioDispatcher = testDispatcher }
             viewModel.loadBoards()
             advanceUntilIdle()
 

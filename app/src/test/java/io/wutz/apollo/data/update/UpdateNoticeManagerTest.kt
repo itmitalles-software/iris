@@ -475,4 +475,25 @@ class UpdateNoticeManagerTest {
 
         assertNull(UpdateNoticeManager.noticeTag(currentVersion))
     }
+
+    @Test
+    fun checkOnLaunch_namesTheReasonWhenGithubAnswersUnusably() =
+        runTest {
+            val reasons =
+                mapOf(
+                    GitHubHttpException(403) to UiText.res(R.string.update_msg_rate_limited),
+                    GitHubHttpException(429) to UiText.res(R.string.update_msg_rate_limited),
+                    GitHubHttpException(502) to UiText.res(R.string.update_msg_github_error, 502),
+                    GitHubResponseException("bad") to UiText.res(R.string.update_msg_unreadable_response),
+                )
+            for ((failure, message) in reasons) {
+                val checker = mockk<AppUpdateChecker>()
+                coEvery { checker.fetchLatestRelease() } throws failure
+
+                UpdateNoticeManager.checkNow(checker, currentVersion, testDispatcher)
+                advanceUntilIdle()
+
+                assertEquals(AppUpdateState.Error(message, isCheckError = true), AppUpdateCache.state.value)
+            }
+        }
 }

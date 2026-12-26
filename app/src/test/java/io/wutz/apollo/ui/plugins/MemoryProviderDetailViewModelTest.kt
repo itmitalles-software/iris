@@ -7,6 +7,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.MemoryProviderConfigResponse
 import io.wutz.apollo.data.model.MemoryProviderConfigUpdateRequest
 import io.wutz.apollo.data.model.MemoryProviderConfigUpdateResponse
@@ -140,6 +141,7 @@ class MemoryProviderDetailViewModelTest {
 
     @After
     fun tearDown() {
+        AuthManager.resetAuthStateForTest()
         unmockkAll()
     }
 
@@ -357,5 +359,27 @@ class MemoryProviderDetailViewModelTest {
             vm.uiState.value.config
                 ?.name,
         )
+    }
+
+    @Test
+    fun `the same provider of another server starts over and ignores the old server's answer`() {
+        AuthManager.setBaseUrlForTest("http://server-a/")
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockApi.getMemoryProviderConfig("web") } coAnswers {
+            gate.await()
+            Response.success(webConfig)
+        }
+        val vm = MemoryProviderDetailViewModel()
+        vm.setProvider("web")
+        vm.load()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        AuthManager.setBaseUrlForTest("http://server-b/")
+        vm.setProvider("web")
+        assertFalse(vm.uiState.value.isLoading)
+        gate.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertNull(vm.uiState.value.config)
     }
 }

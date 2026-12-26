@@ -1,7 +1,8 @@
 /* iris.wutz.io — tokens mirror the app's Iris theme
    (app/src/main/java/io/wutz/apollo/theme/presets/IrisScheme.kt): true black
-   and anthracite with antique gold in dark, warm marble with deep gold in
-   light. The illustrations add Iris's purple (#8D4BA3). */
+   and anthracite with a white-grey accent in dark, warm marble with a granite
+   accent in light. The illustrations are ink masks filled with a rainbow
+   (theme/IrisAccents.kt, irisArtRainbow). */
 
 @font-face {
   font-family: "Cinzel";
@@ -18,9 +19,10 @@
   --line: #34343b;
   --surface: #0b0b0d;
   --surface-2: #17171b;
-  --accent: #d4af72;
-  --button-bg: #d4af72;
-  --button-fg: #1a1408;
+  --accent: #dadade;
+  --button-bg: #dadade;
+  --button-fg: #1b1b1e;
+  --rainbow: #ff4b47, #fe8000, #fcfc00, #49f942, #00fdfd, #3d76ff, #a250ff;
   color-scheme: dark;
 }
 
@@ -31,9 +33,10 @@
   --line: #cfc7b8;
   --surface: #f2eee6;
   --surface-2: #ece7dd;
-  --accent: #765719;
-  --button-bg: #765719;
+  --accent: #4b4f54;
+  --button-bg: #4b4f54;
   --button-fg: #ffffff;
+  --rainbow: #d92b20, #c96100, #a88400, #2e8b2e, #008a97, #2b5be0, #8a3fd9;
   color-scheme: light;
 }
 
@@ -110,7 +113,13 @@ h3 { font-size: clamp(22px, 2.2vw, 30px); margin-bottom: 12px; }
 .small { font-size: 14px; color: var(--muted); }
 .hero .small { margin-top: 20px; }
 .hero-art { margin: 0; border-left: 1px solid var(--line); overflow: hidden; }
-.art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ink {
+  width: 100%; height: 100%;
+  background: linear-gradient(90deg, var(--rainbow));
+  -webkit-mask-position: center; mask-position: center;
+  -webkit-mask-size: cover; mask-size: cover;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+}
 
 /* Features */
 .features {
@@ -121,7 +130,8 @@ h3 { font-size: clamp(22px, 2.2vw, 30px); margin-bottom: 12px; }
 }
 .card p { color: var(--muted); margin: 0 0 24px; }
 .card .tag { margin-bottom: 12px; }
-.card .art { margin: 0; aspect-ratio: 1; overflow: hidden; background: var(--surface); }
+/* content-visibility loads the art only near the viewport, as loading="lazy" did. */
+.card .art { margin: 0; aspect-ratio: 1; overflow: hidden; background: var(--surface); content-visibility: auto; }
 
 /* Setup */
 .setup, .privacy {

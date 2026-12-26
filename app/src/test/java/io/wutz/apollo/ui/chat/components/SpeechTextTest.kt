@@ -247,4 +247,22 @@ class SpeechTextTest {
         assertFalse(result.contains("---"))
         assertFalse(result.contains("***"))
     }
+
+    @Test
+    fun `comparisons and placeholders between angle brackets are read`() {
+        assertEquals(
+            "Use A if x < 5 and B if y > 3",
+            SpeechText.stripMarkdownForSpeech("Use A if x < 5 and B if y > 3"),
+        )
+        assertEquals(
+            "Replace <file name> and List<String>.",
+            SpeechText.stripMarkdownForSpeech("Replace <file name> and List<String>."),
+        )
+    }
+
+    @Test
+    fun `tags with attributes, comments and autolinks are still dropped`() {
+        val input = "A <a href=\"https://x.y/z\">link</a><!-- note --> and <https://example.com> end<BR>"
+        assertEquals("A link and end", SpeechText.stripMarkdownForSpeech(input))
+    }
 }

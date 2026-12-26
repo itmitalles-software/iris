@@ -1,4 +1,4 @@
-package io.wutz.apollo.ui.chat
+package io.wutz.apollo.data.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

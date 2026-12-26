@@ -14,18 +14,17 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,8 +34,11 @@ import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.GatewayMigrationPlan
 import io.wutz.apollo.theme.Spacing
+import io.wutz.apollo.theme.flatCardBorder
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.ConfirmDialog
 import io.wutz.apollo.ui.common.InfoRow
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.SectionHeader
 import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
@@ -59,6 +61,7 @@ fun LazyListScope.gatewaySection(
                     CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ),
+                border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
             ) {
                 Column(modifier = Modifier.padding(spacing.md)) {
                     // Status badge + version
@@ -212,7 +215,10 @@ private fun GatewayMigrationCard(
     plan: GatewayMigrationPlan,
     onStartMigration: () -> Unit,
 ) {
-    var showConfirmation by remember(plan) { mutableStateOf(false) }
+    val migrationPlanKey =
+        plan.profiles.mapNotNull { it.profile }.joinToString(",") +
+            "|" + plan.liveServed.orEmpty().joinToString(",")
+    var showConfirmation by rememberSaveable(migrationPlanKey) { mutableStateOf(false) }
     val profileNames =
         plan.profiles
             .mapNotNull { it.profile?.takeIf(String::isNotBlank) }
@@ -224,6 +230,7 @@ private fun GatewayMigrationCard(
             CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
+        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(

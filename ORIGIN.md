@@ -58,7 +58,7 @@ are in `CHANGELOG.md`.
 - **CI** — PR-template gate exempts repository members; the stale bot and
   upstream funding config are removed.
 - **Share target** — `share/ShareInbox.kt` and `share/ShareTargetActivity.kt`
-  (manifest entry), consumed in `MainActivity.consumeShareIntent`,
+  (manifest entry), consumed in `MainActivity.consumeShareIntent` and `LaunchIntentDelivery`,
   `ChatLifecycleEffects` and `ChatViewModel.stageSharedContent`.
 - **Large screens** — `Navigation.kt` (persistent sidebar ≥ 840 dp; drawer
   content extracted into `drawerItems`), `ChatScreen.kt` (`CHAT_MAX_CONTENT_WIDTH`).

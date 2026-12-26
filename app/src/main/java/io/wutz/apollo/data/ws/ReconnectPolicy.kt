@@ -33,7 +33,7 @@ internal class ReconnectPolicy(
     companion object {
         private const val INITIAL_BACKOFF_MS = 1_000L
         private const val BACKOFF_BASE_MS = 300L
-        private const val MAX_BACKOFF_MS = 30_000L
+        private const val MAX_BACKOFF_MS = 300_000L
         private const val BACKOFF_MULTIPLIER = 2.0
     }
 }

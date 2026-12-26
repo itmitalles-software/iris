@@ -5,6 +5,7 @@ import io.wutz.apollo.data.ws.contract.HermesRpcCaller
 import io.wutz.apollo.data.ws.contract.PluginsManageParams
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.TypedRpcCaller
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -15,6 +16,12 @@ import kotlinx.serialization.json.decodeFromJsonElement
 class PluginManageRepository(
     private val caller: TypedRpcCaller = HermesRpcCaller,
 ) {
+    /** Enum values a newer server adds become UNKNOWN, so one row cannot make the whole list fail. */
+    private val json =
+        Json(OkHttpProvider.json) {
+            coerceInputValues = true
+        }
+
     suspend fun listPlugins(profile: String? = null): List<AgentPluginRow> {
         val element =
             caller.call(
@@ -22,7 +29,7 @@ class PluginManageRepository(
                 PluginsManageParams(action = "list", profile = profile.orNullIfBlank()),
             )
         val pluginsElement = (element as? JsonObject)?.get("plugins") ?: return emptyList()
-        return OkHttpProvider.json.decodeFromJsonElement<List<AgentPluginRow>>(pluginsElement)
+        return json.decodeFromJsonElement<List<AgentPluginRow>>(pluginsElement)
     }
 
     suspend fun saveSettings(
@@ -38,7 +45,7 @@ class PluginManageRepository(
                 profile = profile.orNullIfBlank(),
             )
         val result = caller.call(RpcMethods.PLUGINS_MANAGE, params)
-        return OkHttpProvider.json.decodeFromJsonElement<PluginsManageSettingsResult>(result)
+        return json.decodeFromJsonElement<PluginsManageSettingsResult>(result)
     }
 
     private fun String?.orNullIfBlank(): String? = this?.takeIf { it.isNotBlank() }

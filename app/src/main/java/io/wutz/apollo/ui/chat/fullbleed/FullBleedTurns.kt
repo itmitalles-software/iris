@@ -87,6 +87,10 @@ fun groupIntoTurns(messages: List<ChatMessage>): List<ChatTurn> {
 
     messages.forEach { message ->
         when {
+            message.displayKind == DisplayKind.HIDDEN -> {
+                // An entry without content would still take up space.
+            }
+
             // Timeline markers (display_kind) ride as role=user rows but are
             // NOT user turns — group them as system-style timeline entries so
             // they render as centered chips, not fake user bubbles (issue #904).

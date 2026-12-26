@@ -1264,4 +1264,114 @@ class ChatPagingMergeTest {
         val more = mergeCachedTranscriptPage(listOf(older, olderMid), merged)
         assertEquals(listOf("rest-s-10", "cmd", "rest-s-11", "rest-s-50", "rest-s-51"), more.map { it.id })
     }
+
+    @Test
+    fun resumedRunningTurnKeepsToolRowBelowPendingAndConfirmedUserMessage() {
+        val user =
+            ChatMessage(
+                id = "user-pending",
+                role = MessageRole.USER,
+                content = "run checks",
+                timestamp = 100L,
+                localOrder = 1L,
+                messageProvenance = MessageProvenance.LOCAL_PENDING,
+            )
+        val tool1 =
+            ChatMessage(
+                id = "tool-1",
+                role = MessageRole.TOOL,
+                content = """{"name":"terminal","args":{"command":"ls"}}""",
+                toolName = "terminal",
+                toolCallId = "call-1",
+                toolStatus = ToolStatus.RUNNING,
+                timestamp = 101L,
+                localOrder = 2L,
+                isHistoricalCache = true,
+            ).withLiveTranscriptAnchor(listOf(user))
+        val tool2 =
+            ChatMessage(
+                id = "tool-2",
+                role = MessageRole.TOOL,
+                content = """{"name":"terminal","args":{"command":"pwd"}}""",
+                toolName = "terminal",
+                toolCallId = "call-2",
+                toolStatus = ToolStatus.RUNNING,
+                timestamp = 102L,
+                localOrder = 3L,
+                isHistoricalCache = true,
+            ).withLiveTranscriptAnchor(listOf(user, tool1))
+
+        val cached = mergeCachedTranscriptPage(listOf(user, tool1, tool2), emptyList())
+        assertEquals(listOf("user-pending", "tool-1", "tool-2"), cached.map { it.id })
+
+        val restUser =
+            ChatMessage(
+                id = "rest-s-10",
+                role = MessageRole.USER,
+                content = "run checks",
+                timestamp = 100L,
+                serverRowId = 10L,
+            )
+        val afterRest = mergeTranscriptWithLive(listOf(restUser), cached, preserveLiveIds = true)
+        assertEquals(listOf("user-pending", "tool-1", "tool-2"), afterRest.map { it.id })
+    }
+
+    @Test
+    fun resumedRunningTurnWithPriorHistoryPreservesExactOrder() {
+        val r0 = ChatMessage(id = "rest-s-0", role = MessageRole.USER, content = "hi", timestamp = 10L)
+        val r1 = ChatMessage(id = "rest-s-1", role = MessageRole.ASSISTANT, content = "hello", timestamp = 11L)
+        val user =
+            ChatMessage(
+                id = "user-pending",
+                role = MessageRole.USER,
+                content = "run",
+                timestamp = 20L,
+                localOrder = 1L,
+                messageProvenance = MessageProvenance.LOCAL_PENDING,
+            )
+        val tool1 =
+            ChatMessage(
+                id = "tool-1",
+                role = MessageRole.TOOL,
+                content = """{"name":"terminal","args":{"command":"echo 1"}}""",
+                toolName = "terminal",
+                toolCallId = "call-1",
+                toolStatus = ToolStatus.RUNNING,
+                timestamp = 21L,
+                localOrder = 2L,
+                isHistoricalCache = true,
+            ).withLiveTranscriptAnchor(listOf(r0, r1, user))
+        val tool2 =
+            ChatMessage(
+                id = "tool-2",
+                role = MessageRole.TOOL,
+                content = """{"name":"terminal","args":{"command":"echo 2"}}""",
+                toolName = "terminal",
+                toolCallId = "call-2",
+                toolStatus = ToolStatus.RUNNING,
+                timestamp = 22L,
+                localOrder = 3L,
+                isHistoricalCache = true,
+            ).withLiveTranscriptAnchor(listOf(r0, r1, user, tool1))
+
+        val cached = mergeCachedTranscriptPage(listOf(r0, r1, user, tool1, tool2), emptyList())
+        assertEquals(listOf("rest-s-0", "rest-s-1", "user-pending", "tool-1", "tool-2"), cached.map { it.id })
+
+        val confirmedTool =
+            ChatMessage(
+                id = "tool-after-confirmed",
+                role = MessageRole.TOOL,
+                content = """{"name":"terminal","args":{"command":"echo 3"}}""",
+                toolName = "terminal",
+                toolCallId = "call-3",
+                toolStatus = ToolStatus.RUNNING,
+                timestamp = 23L,
+                localOrder = 4L,
+                localAnchorOrder = 2L,
+                isHistoricalCache = true,
+            )
+        val r2 = ChatMessage(id = "rest-s-2", role = MessageRole.USER, content = "run", timestamp = 20L)
+        val withConfirmed = mergeCachedTranscriptPage(listOf(r0, r1, r2, confirmedTool), emptyList())
+        assertEquals(listOf("rest-s-0", "rest-s-1", "rest-s-2", "tool-after-confirmed"), withConfirmed.map { it.id })
+    }
 }

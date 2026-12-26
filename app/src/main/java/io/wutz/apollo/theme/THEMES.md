@@ -19,8 +19,9 @@ app/src/main/java/io/wutz/apollo/theme/
 ├── HermesStatusColors.kt          # semantic status color model (success/warning/error/info + on*)
 ├── Type.kt / Shapes.kt            # typography + shape tokens
 ├── IrisType.kt                  # Cinzel display styles + wordmark (Iris preset only)
-├── IrisAccents.kt                 # Iris accent mode, colorful hues, AccentScope, rainbow fill
+├── IrisAccents.kt                 # Iris accent mode, colorful hues, AccentScope, menu highlight
 ├── AccentPalette.kt               # hue -> contrast-checked accent families (OKLCH)
+├── OnScrim.kt                     # content color on `scrim` (image viewer, media badges)
 ├── Spacing.kt / Motion.kt         # spacing + motion tokens
 ├── SystemBars.kt                  # system bar icons/scrims follow the in-app light/dark choice
 └── presets/                       # one file per ThemePreset — same skeleton everywhere
@@ -126,8 +127,11 @@ identity. Unlike the other presets it fixes only its neutrals and status colors
   hairlines (`outlineVariant`) and `outline` borders, not tinted fills. The one
   exception is `surfaceContainerHighest` and `surfaceVariant` (`#F0F0F0`): Material
   uses them as the only boundary of default cards, filled text fields and the
-  unchecked switch track. `ThemeAccentPaletteTest` pins both rules; the tool row
-  adds an `outlineVariant` hairline in light Iris.
+  unchecked switch track. `ThemeAccentPaletteTest` pins both rules. Cards and
+  panels filled with a white tier (they would stand white on white) get a
+  1 dp `outlineVariant` hairline through `flatCardBorder(fill)`
+  (`theme/FlatCardBorder.kt`): only in light Iris, never in dark mode, other
+  presets or Material You; the tool row uses the same helper.
 
 Only while Iris is active, the app also uses the Cinzel display styles
 (`IrisTypography`) and the Iris component accents (user bubbles in the accent
@@ -137,28 +141,26 @@ documented in [docs/BRANDING.md](../../../../../../../../docs/BRANDING.md).
 ### Accent system (Iris only)
 
 `AccentMode` + `accentHue` live in `ServerStoreState` (defaults:
-`DEFAULT_ACCENT_MODE` = `RAINBOW`, `DEFAULT_ACCENT_HUE` = 275, Iris purple) and
+`DEFAULT_ACCENT_MODE` = `NEUTRAL`, `DEFAULT_ACCENT_HUE` = 275, where the slider starts) and
 reach `HermesControlTheme(accentMode, accentHue)` through `AuthManager` flows.
-Settings → Appearance shows "Rainbow (default)" and "Colorful" chips and a
+Settings → Appearance shows "Neutral (default)" and "Colorful" chips and a
 rainbow hue slider while Iris is the preset and Material You is off.
 
-- `RAINBOW` (default): one purple base accent for the whole app (also the IRIS
-  wordmark); the selected drawer destination is filled with the Iris rainbow
-  (`irisRainbowFill()`: a horizontal gradient of seven vivid stops, red, orange,
-  yellow, green, cyan, blue, violet, with one dark content color that holds AA
-  on every stop; `AccentPalette.kt`, `rainbowAccent()`). The same stops serve both modes.
+- `NEUTRAL` (default, stored as `RAINBOW`): one neutral base accent (`IrisTheme`:
+  white-grey in dark mode, granite in light mode) for the whole app, also the IRIS
+  wordmark and the selected drawer destination (`primaryContainer`).
 - `COLORFUL`: `ColorfulAccentHues` = cyan 180, yellow 60, purple 275,
   green 120, orange 30 (HSV hues, the rainbow's own colors). `ScreenRegistry.accentSlotFor` assigns them
   round-robin in drawer order, so every accent is used equally often (±1).
   Chat is grey (`NEUTRAL_ACCENT_SLOT`, the palette of one hue turned into the
   greys of equal luminance, `greyed()`), but still counts in the rotation, so
   History is yellow and Cron cyan. Drill-downs take their owner's slot; screens
-  outside the drawer (landing, sign-in) keep the base purple (`BASE_ACCENT_SLOT`).
+  outside the drawer (landing, sign-in) keep the base accent (`BASE_ACCENT_SLOT`).
   `Navigation.kt` wraps each entry in `AccentScope(slot)`, which re-provides
   `MaterialTheme` with that accent's primary/secondary/tertiary families.
 - `CUSTOM`: one palette from the user's hue for the whole app.
 - In every mode the drawer icons stay grey (`onSurfaceVariant`); only the selected
-  destination is colored (rainbow fill or its accent container).
+  destination is filled, with its accent container.
 
 The generator converts the HSV hue to the OKLCH hue of the saturated sRGB
 color, builds every role in OKLCH at that hue (chroma reduced to the sRGB gamut)
@@ -172,7 +174,7 @@ and its ink can be close in luminance, draw content on `primaryContainer` with
 
 `ThemeAccentPaletteTest` sweeps hues 0..355 (step 5), the five colorful
 accents and the grey accent in both modes with the same pair lists as the preset
-tests (`ThemeContrastContracts.kt`) and checks the rainbow stops against their
+tests (`ThemeContrastContracts.kt`) and checks the menu highlight against its
 content color; `ScreenAccentTest` checks the even, stable assignment.
 
 ## Garnet

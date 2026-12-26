@@ -9,6 +9,7 @@ import io.mockk.mockkObject
 import io.mockk.slot
 import io.mockk.unmockkAll
 import io.mockk.verify
+import io.mockk.verifyOrder
 import io.wutz.apollo.R
 import io.wutz.apollo.data.config.ConnectionProfile
 import io.wutz.apollo.data.local.AuthManager
@@ -91,10 +92,10 @@ class SettingsViewModelTest {
         assertEquals("the custom hue is kept", 48, viewModel.uiState.value.accentHue)
         verify(exactly = 1) { AuthManager.setAccent(AccentMode.COLORFUL, 48) }
 
-        viewModel.onRainbowAccentSelected()
-        assertEquals(AccentMode.RAINBOW, viewModel.uiState.value.accentMode)
+        viewModel.onNeutralAccentSelected()
+        assertEquals(AccentMode.NEUTRAL, viewModel.uiState.value.accentMode)
         assertEquals("the custom hue is kept", 48, viewModel.uiState.value.accentHue)
-        verify(exactly = 1) { AuthManager.setAccent(AccentMode.RAINBOW, 48) }
+        verify(exactly = 1) { AuthManager.setAccent(AccentMode.NEUTRAL, 48) }
     }
 
     @Test
@@ -201,6 +202,8 @@ class SettingsViewModelTest {
         every { AuthManager.setProfileToken(any(), any()) } returns Unit
         every { AuthManager.getProfileToken(any()) } returns null
         every { AuthManager.ensureDefaultProfile() } returns Unit
+        every { AuthManager.setActiveProfileId(any()) } returns Unit
+        every { AuthManager.setSessionCookie(any()) } returns Unit
 
         // selectProfile/deleteProfile route the switch through the coordinator
         // (selection + Retrofit + WebSocket re-dial). Mirror the selection
@@ -361,18 +364,31 @@ class SettingsViewModelTest {
     @Test
     fun testDeleteProfile_removesProfileAndToken() {
         every { AuthManager.getConnectionProfiles() } returns testProfiles
-        every { AuthManager.getSelectedProfileId() } returns "prof-1"
+        storedSelectedProfileId = "prof-1"
+        // Like the store (selfHealed): a saved list without the selected profile clears the selection.
+        every { AuthManager.saveConnectionProfiles(any()) } answers {
+            val ids = firstArg<List<ConnectionProfile>>().map { it.id }
+            storedSelectedProfileId = storedSelectedProfileId.takeIf { it in ids }
+        }
 
         val viewModel = createViewModel()
 
         viewModel.deleteProfile("prof-1")
+        // The deleted server's login must not stay active until the switch has run.
+        assertEquals("prof-2", storedSelectedProfileId)
+        verifyOrder {
+            AuthManager.setSessionCookie(null)
+            AuthManager.saveConnectionProfiles(any())
+            AuthManager.setProfileToken("prof-1", null)
+            AuthManager.setSelectedProfileId("prof-2")
+        }
         testDispatcher.scheduler.advanceUntilIdle()
 
         verify { AuthManager.saveConnectionProfiles(any()) }
         verify { AuthManager.setProfileToken("prof-1", null) }
         // The deleted profile was selected — the fallback switch re-homes
-        // everything (selection + Retrofit + WebSocket) to default.
-        coVerify { ProfileSwitchCoordinator.switchConnectionProfile(AuthManager.DEFAULT_PROFILE_ID) }
+        // everything (selection + Retrofit + WebSocket) to the remaining profile.
+        coVerify { ProfileSwitchCoordinator.switchConnectionProfile("prof-2") }
     }
 
     @Test
@@ -389,6 +405,7 @@ class SettingsViewModelTest {
         verify { AuthManager.setProfileToken("prof-2", null) }
         // Selected profile (prof-1) was NOT deleted — should NOT change selection
         verify(exactly = 0) { AuthManager.setSelectedProfileId(any()) }
+        verify(exactly = 0) { AuthManager.setSessionCookie(any()) }
         coVerify(exactly = 0) { ProfileSwitchCoordinator.switchConnectionProfile(any()) }
         verify { ApiClient.rebuild() }
     }

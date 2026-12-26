@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AnalyticsCacheStore
+import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.model.AnalyticsResponse
 import io.wutz.apollo.data.model.ModelsAnalyticsResponse
 import io.wutz.apollo.data.remote.ApiClient
@@ -48,48 +49,70 @@ data class AnalyticsUiState(
 
 class AnalyticsViewModel(
     application: Application,
+    private val cacheStore: AnalyticsCacheStore = AnalyticsCacheStore(application),
 ) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(AnalyticsUiState())
     val uiState: StateFlow<AnalyticsUiState> = _uiState.asStateFlow()
-
-    private val cacheStore = AnalyticsCacheStore(application)
 
     private val api get() = ApiClient.hermesApi
 
     private var loadJob: Job? = null
 
-    /** In-memory cache keyed by days for instant tab switching. */
+    /** One day window of one server/profile: usage and costs are never shown or stored under another one. */
+    private data class Window(
+        val scope: DataScope?,
+        val days: Int,
+    )
+
+    /** In-memory cache for instant tab switching. */
     private data class CacheEntry(
         val usage: AnalyticsResponse,
         val models: ModelsAnalyticsResponse?,
     )
 
-    private val cache = mutableMapOf<Int, CacheEntry>()
+    private val cache = mutableMapOf<Window, CacheEntry>()
 
-    init {
-        // Issue #537 follow-up (C): seed the in-memory cache from disk so a cold
-        // app launch renders last session's analytics instantly, then refreshes.
-        // Disk read is async (viewModelScope) so we never block the UI thread
-        // on startup — the first load() call falls back to on-demand fetch if
-        // the seed hasn't landed yet.
+    /** The window that the usage and models in [uiState] belong to. */
+    private var shownWindow: Window? = null
+
+    /**
+     * Issue #537 follow-up (C): seed the in-memory cache from disk so a cold app launch renders last
+     * session's analytics instantly, then refreshes. The read is async, so it never blocks the UI thread;
+     * the first [load] falls back to an on-demand fetch if the seed hasn't landed yet.
+     */
+    private fun seedFromDisk(scope: DataScope?) {
         viewModelScope.launch {
-            val dataScope = cacheStore.currentScope()
             DAY_OPTIONS.forEach { days ->
-                cacheStore.load(days, _uiState.value.profile, dataScope)?.let { (usage, models) ->
-                    cache[days] = CacheEntry(usage, models)
-                }
+                val window = Window(scope, days)
+                val (usage, models) = cacheStore.load(days, _uiState.value.profile, scope) ?: return@forEach
+                if (window !in cache) cache[window] = CacheEntry(usage, models)
             }
         }
     }
 
-    /** Reload both analytics endpoints for the current [days]/[profile]. */
+    /**
+     * Called whenever the screen appears. This ViewModel outlives the screen, so the server or profile may have
+     * changed meanwhile: then reload. Otherwise (rotation, coming back) keep what is already loaded.
+     */
+    fun loadForCurrentScope() {
+        val state = _uiState.value
+        val hasData = state.usage != null || state.models != null
+        if (!hasData || shownWindow?.scope != cacheStore.currentScope()) load()
+    }
+
+    /** Reload both analytics endpoints for the current server/profile and [AnalyticsUiState.days]. */
     fun load() {
         loadJob?.cancel()
-        val days = _uiState.value.days
         val profile = _uiState.value.profile
+        val window = Window(cacheStore.currentScope(), _uiState.value.days)
+        if (window != shownWindow) {
+            if (window.scope != shownWindow?.scope) seedFromDisk(window.scope)
+            shownWindow = window
+            _uiState.update { it.copy(usage = null, models = null) }
+        }
 
         // Serve from cache instantly if available.
-        cache[days]?.let { cached ->
+        cache[window]?.let { cached ->
             _uiState.update {
                 it.copy(
                     isLoading = false,
@@ -100,62 +123,67 @@ class AnalyticsViewModel(
                 )
             }
             // Refresh in background silently.
-            fetchAndCache(days, profile, showLoading = false)
+            fetchAndCache(window, profile, showLoading = false)
             return
         }
 
         _uiState.update { it.copy(isLoading = true, usageLoading = true, errorMessage = null) }
-        fetchAndCache(days, profile, showLoading = true)
+        fetchAndCache(window, profile, showLoading = true)
+    }
+
+    /** False once the server or profile changed: a late response must not be filed under [window]. */
+    private fun isScopeCurrent(window: Window): Boolean = cacheStore.currentScope() == window.scope
+
+    /** Forgets the half-loaded window, so the next [loadForCurrentScope] starts over even back on its server. */
+    private fun dropLoad() {
+        shownWindow = null
     }
 
     private fun fetchAndCache(
-        days: Int,
+        window: Window,
         profile: String?,
         showLoading: Boolean,
     ) {
+        val days = window.days
+        // [load] cancels this job before it shows another window, so the state below always belongs to [window].
         loadJob =
             viewModelScope.launch {
-                val dataScope = cacheStore.currentScope()
                 // Issue #537 follow-up (B): fetch the two endpoints independently and
                 // surface the fast one (/models, ~0.1s, carries the totals card) the
                 // instant it lands, while /usage streams in behind a placeholder. The
                 // usage call is what's slow on a cold backend, so we must not let it
                 // block the models/totals render.
-                val modelsDeferred =
-                    async { safeApiCall<ModelsAnalyticsResponse> { api.getModelsAnalytics(days, profile) } }
-
-                // Surface models immediately when it arrives (before usage finishes).
-                val modelsResult = modelsDeferred.await()
+                val modelsResult = safeApiCall<ModelsAnalyticsResponse> { api.getModelsAnalytics(days, profile) }
+                if (!isScopeCurrent(window)) return@launch dropLoad()
                 val models = (modelsResult as? NetworkResult.Success)?.data
                 if (models != null) {
                     // Surface models now; only fold it into the cache entry if we
                     // already have usage (otherwise the usage block below creates
                     // the full entry). Never bail the coroutine on a missing usage.
-                    cache[days]?.let { existing -> cache[days] = existing.copy(models = models) }
-                    if (_uiState.value.days == days) {
-                        _uiState.update {
-                            it.copy(
-                                isLoading = false,
-                                models = models,
-                                usageLoading = it.usage == null,
-                                errorMessage = null,
-                            )
-                        }
+                    cache[window]?.let { existing -> cache[window] = existing.copy(models = models) }
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            models = models,
+                            usageLoading = it.usage == null,
+                            errorMessage = null,
+                        )
                     }
                 }
 
                 // Now the slow usage call.
-                val usageDeferred =
-                    async { safeApiCall<AnalyticsResponse> { api.getAnalytics(days, profile) } }
-                val usageResult = usageDeferred.await()
-                val usage = (usageResult as? NetworkResult.Success)?.data ?: _uiState.value.usage
+                val usageResult = safeApiCall<AnalyticsResponse> { api.getAnalytics(days, profile) }
+                if (!isScopeCurrent(window)) return@launch dropLoad()
+                val freshUsage = (usageResult as? NetworkResult.Success)?.data
 
-                if (usage != null) {
+                if (freshUsage != null) {
                     val finalModels = models ?: _uiState.value.models
-                    cache[days] = CacheEntry(usage, finalModels)
+                    cache[window] = CacheEntry(freshUsage, finalModels)
                     // Write-through to disk so a cold app launch stays instant (C).
-                    cacheStore.save(days, profile, usage, finalModels, dataScope)
+                    cacheStore.save(days, profile, freshUsage, finalModels, window.scope)
                 }
+                // A failed refresh keeps this window's earlier usage on screen.
+                val usage = freshUsage ?: _uiState.value.usage
 
                 // Surface the REAL failure (HTTP code / connection / parse error)
                 // instead of a generic string so the root cause is never hidden.
@@ -183,32 +211,30 @@ class AnalyticsViewModel(
                             null
                         }
                     }
-                // Only update UI if this is still the active day window.
-                if (_uiState.value.days == days) {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            usage = usage,
-                            models = models ?: it.models,
-                            usageLoading = false,
-                            errorMessage = error,
-                        )
-                    }
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        usage = usage,
+                        models = models ?: it.models,
+                        usageLoading = false,
+                        errorMessage = error,
+                    )
                 }
                 // Prefetch other day windows in the background.
                 if (showLoading) {
-                    prefetchOtherWindows(days, profile)
+                    prefetchOtherWindows(window, profile)
                 }
             }
     }
 
     /** Prefetch the other two day windows silently so tab switching is instant. */
     private fun prefetchOtherWindows(
-        currentDays: Int,
+        current: Window,
         profile: String?,
     ) {
-        DAY_OPTIONS.filter { it != currentDays }.forEach { otherDays ->
-            if (cache.containsKey(otherDays)) return@forEach
+        DAY_OPTIONS.filter { it != current.days }.forEach { otherDays ->
+            val window = current.copy(days = otherDays)
+            if (window in cache) return@forEach
             viewModelScope.launch {
                 val usageDeferred =
                     async { safeApiCall<AnalyticsResponse> { api.getAnalytics(otherDays, profile) } }
@@ -216,8 +242,8 @@ class AnalyticsViewModel(
                     async { safeApiCall<ModelsAnalyticsResponse> { api.getModelsAnalytics(otherDays, profile) } }
                 val usageResult = (usageDeferred.await() as? NetworkResult.Success)?.data
                 val modelsResult = (modelsDeferred.await() as? NetworkResult.Success)?.data
-                if (usageResult != null) {
-                    cache[otherDays] = CacheEntry(usageResult, modelsResult)
+                if (usageResult != null && isScopeCurrent(window)) {
+                    cache[window] = CacheEntry(usageResult, modelsResult)
                 }
             }
         }

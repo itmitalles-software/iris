@@ -12,23 +12,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,7 +35,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,16 +46,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
+import io.wutz.apollo.data.model.CustomEndpoint
 import io.wutz.apollo.data.model.OAuthProvider
 import io.wutz.apollo.data.model.OAuthStartResponse
 import io.wutz.apollo.theme.LocalHermesStatusColors
+import io.wutz.apollo.theme.flatCardBorder
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.NavIcon
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.SkeletonListState
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import io.wutz.apollo.ui.common.listContentPadding
 import io.wutz.apollo.ui.common.listItemSpacing
 
@@ -71,7 +76,7 @@ fun ProvidersScreen(
     val context = LocalContext.current
 
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
         viewModel.load()
     }
 
@@ -104,26 +109,79 @@ fun ProvidersScreen(
         )
     }
 
+    val custom = state.custom
+    if (custom.addOpen) {
+        AddCustomEndpointDialog(
+            state = custom,
+            onValidate = viewModel::validateCustomEndpoint,
+            onSave = viewModel::saveCustomEndpoint,
+            onResetValidation = viewModel::resetEndpointValidation,
+            onDismiss = viewModel::dismissAddEndpoint,
+        )
+    }
+    CustomEndpointConfirmDialog(
+        state = custom,
+        onConfirm = viewModel::confirmEndpointAction,
+        onDismiss = viewModel::dismissEndpointConfirm,
+    )
+
+    ProvidersContent(
+        state = state,
+        onOpenDrawer = onOpenDrawer,
+        actions =
+            ProvidersActions(
+                onRefresh = { viewModel.load(forceRefresh = true) },
+                onRetry = { viewModel.load() },
+                onConnect = viewModel::startOAuthFlow,
+                onDisconnect = viewModel::disconnectProvider,
+                onAddEndpoint = viewModel::openAddEndpoint,
+                onRetryEndpoints = viewModel::loadCustomEndpoints,
+                onActivateEndpoint = viewModel::requestActivateEndpoint,
+                onDeleteEndpoint = viewModel::requestDeleteEndpoint,
+            ),
+    )
+}
+
+/** What the list can ask for; the stateful screen wires these to the view model, a render test to nothing. */
+internal class ProvidersActions(
+    val onRefresh: () -> Unit = {},
+    val onRetry: () -> Unit = {},
+    val onConnect: (OAuthProvider) -> Unit = {},
+    val onDisconnect: (String) -> Unit = {},
+    val onAddEndpoint: () -> Unit = {},
+    val onRetryEndpoints: () -> Unit = {},
+    val onActivateEndpoint: (CustomEndpoint) -> Unit = {},
+    val onDeleteEndpoint: (CustomEndpoint) -> Unit = {},
+)
+
+/** The stateless Providers screen: scaffold, OAuth providers and the custom-endpoints section. */
+@Composable
+internal fun ProvidersContent(
+    state: ProvidersUiState,
+    onOpenDrawer: (() -> Unit)?,
+    actions: ProvidersActions,
+) {
+    val custom = state.custom
     HermesScaffold(
         title = { Text(stringResource(R.string.screen_providers)) },
         navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) },
         isRefreshing = state.isLoading,
-        onRefresh = { viewModel.load(forceRefresh = true) },
+        onRefresh = actions.onRefresh,
     ) { paddingValues ->
         when {
-            state.isLoading && state.providers.isEmpty() -> {
+            state.isLoading && state.providers.isEmpty() && !custom.visible -> {
                 SkeletonListState(modifier = Modifier.padding(paddingValues))
             }
 
-            state.errorMessage != null && state.providers.isEmpty() -> {
+            state.errorMessage != null && state.providers.isEmpty() && !custom.visible -> {
                 ErrorState(
                     message = state.errorMessage?.asString() ?: "",
-                    onRetry = { viewModel.load() },
+                    onRetry = actions.onRetry,
                     modifier = Modifier.padding(paddingValues),
                 )
             }
 
-            state.providers.isEmpty() -> {
+            state.providers.isEmpty() && !custom.visible -> {
                 EmptyState(
                     title = stringResource(R.string.providers_empty_title),
                     subtitle = stringResource(R.string.providers_empty_desc),
@@ -137,13 +195,49 @@ fun ProvidersScreen(
                     contentPadding = listContentPadding,
                     verticalArrangement = listItemSpacing,
                 ) {
+                    if (custom.visible) {
+                        item(key = "oauth-heading") {
+                            Text(
+                                text = stringResource(R.string.providers_oauth_heading),
+                                modifier = Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                    if (state.providers.isEmpty() && !state.isLoading) {
+                        item(key = "oauth-empty") {
+                            Text(
+                                text =
+                                    state.errorMessage?.asString()
+                                        ?: stringResource(R.string.providers_empty_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color =
+                                    if (state.errorMessage != null) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                            )
+                        }
+                    }
                     items(state.providers, key = { it.id }) { provider ->
                         ProviderCard(
                             provider = provider,
                             isActing = state.actingId == provider.id,
                             flowPhase = state.flowPhase,
-                            onConnect = { viewModel.startOAuthFlow(provider) },
-                            onDisconnect = { viewModel.disconnectProvider(provider.id) },
+                            onConnect = { actions.onConnect(provider) },
+                            onDisconnect = { actions.onDisconnect(provider.id) },
+                        )
+                    }
+                    if (custom.visible) {
+                        customEndpointsSection(
+                            state = custom,
+                            onAdd = actions.onAddEndpoint,
+                            onRetry = actions.onRetryEndpoints,
+                            onActivate = actions.onActivateEndpoint,
+                            onDelete = actions.onDeleteEndpoint,
                         )
                     }
                 }
@@ -167,6 +261,7 @@ private fun ProviderCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Row(
             modifier =
@@ -371,7 +466,7 @@ private fun ExternalFlowContent(provider: OAuthProvider) {
         provider.cliCommand.takeIf { it.isNotBlank() }?.let { cmd ->
             Surface(
                 color = LocalHermesStatusColors.current.infoContainer,
-                shape = RoundedCornerShape(4.dp),
+                shape = MaterialTheme.shapes.extraSmall,
             ) {
                 Text(
                     text = "  $cmd",
@@ -446,7 +541,7 @@ private fun DeviceCodeFlowContent(
         start?.userCode?.let { code ->
             Surface(
                 color = LocalHermesStatusColors.current.infoContainer,
-                shape = RoundedCornerShape(4.dp),
+                shape = MaterialTheme.shapes.extraSmall,
             ) {
                 Text(
                     text = "  $code",

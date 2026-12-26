@@ -17,16 +17,14 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +40,8 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.model.BotAvatarMeta
 import io.wutz.apollo.theme.parseHexColor
 import io.wutz.apollo.ui.common.BotAvatar
+import io.wutz.apollo.ui.common.Button
+import io.wutz.apollo.ui.common.TextButton
 
 private val AVAILABLE_SHAPES = listOf("circle", "square", "rounded", "hexagon")
 private val PALETTE_COLORS =
@@ -63,11 +63,11 @@ fun CreateBotDialog(
     onDismiss: () -> Unit,
     onCreate: (name: String, title: String, description: String, shape: String, color: String) -> Unit,
 ) {
-    var name by remember { mutableStateOf("") }
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var selectedShape by remember { mutableStateOf("circle") }
-    var selectedColor by remember { mutableStateOf(PALETTE_COLORS[0]) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var selectedShape by rememberSaveable { mutableStateOf("circle") }
+    var selectedColor by rememberSaveable { mutableStateOf(PALETTE_COLORS[0]) }
 
     val isValid = name.isNotBlank() && name.trim().matches(Regex("^[a-zA-Z0-9_-]+$"))
 

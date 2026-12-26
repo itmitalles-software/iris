@@ -1,12 +1,12 @@
-package io.wutz.apollo.data.remote
+package io.wutz.apollo.data.config
 
 import android.content.SharedPreferences
+import io.wutz.apollo.data.local.SecretStore
+import io.wutz.apollo.data.local.SharedPreferencesSecretStore
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
-import okhttp3.Interceptor
-import okhttp3.Response
 import java.io.IOException
 import java.util.Locale
 
@@ -66,17 +66,22 @@ class ScopedServerHeaders(
             )
 }
 
-/** Uses AuthManager's encrypted preferences, never the plaintext server_store.json. */
+/** Uses AuthManager's encrypted store, never the plaintext server_store.json. */
 object ServerHeaders {
     private const val KEY = "server_custom_headers"
 
     @Volatile
     private var configured: List<ScopedServerHeaders> = emptyList()
-    private var preferences: SharedPreferences? = null
+    private var secretStore: SecretStore? = null
 
     @Synchronized
     fun initialize(encryptedPreferences: SharedPreferences) {
-        val stored = encryptedPreferences.getString(KEY, null)
+        initialize(SharedPreferencesSecretStore(encryptedPreferences))
+    }
+
+    @Synchronized
+    fun initialize(store: SecretStore) {
+        val stored = store.getString(KEY, null)
         configured =
             if (stored == null) {
                 emptyList()
@@ -92,7 +97,7 @@ object ServerHeaders {
                     ScopedServerHeaders(ServerEndpoint.parseForBuild(url).baseUrl, CustomHeaders.parse(values.toList()))
                 }
             }
-        preferences = encryptedPreferences
+        secretStore = store
     }
 
     fun get(baseUrl: HttpUrl): CustomHeaders =
@@ -107,30 +112,10 @@ object ServerHeaders {
         baseUrl: HttpUrl,
         headers: CustomHeaders,
     ) {
-        val prefs = checkNotNull(preferences) { "Server headers are not initialized" }
+        val store = checkNotNull(secretStore) { "Server headers are not initialized" }
         val updated = configured.filterNot { it.baseUrl == baseUrl } + ScopedServerHeaders(baseUrl, headers)
         val serialized = Json.encodeToString(updated.associate { it.baseUrl.toString() to it.headers.entries })
-        if (!prefs.edit().putString(KEY, serialized).commit()) throw IOException("Could not save custom headers")
+        if (!store.edit().putString(KEY, serialized).commit()) throw IOException("Could not save custom headers")
         configured = updated
-    }
-}
-
-/**
- * HTTP uses this as a network interceptor so redirects are checked before every exchange.
- * OkHttp skips network interceptors for WebSockets, which use it as an application interceptor
- * with redirects disabled. Credentials never follow a request outside its original server scope.
- */
-class ServerHeadersInterceptor(
-    private val resolve: (HttpUrl) -> ScopedServerHeaders? = ServerHeaders::forRequest,
-) : Interceptor {
-    override fun intercept(chain: Interceptor.Chain): Response {
-        val request = chain.request()
-        val scope = resolve(chain.call().request().url) ?: return chain.proceed(request)
-        val builder = request.newBuilder()
-        val withinScope = scope.contains(request.url) && resolve(request.url)?.baseUrl == scope.baseUrl
-        scope.headers.entries.forEach { (name, value) ->
-            if (withinScope) builder.header(name, value) else builder.removeHeader(name)
-        }
-        return chain.proceed(builder.build())
     }
 }

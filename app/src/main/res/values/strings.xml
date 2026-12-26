@@ -22,6 +22,8 @@
     <string name="chat_secret_body">The agent needs a secret value (token or password) to continue. It will not be shown.</string>
     <string name="chat_secret_value">Secret</string>
     <string name="chat_search_placeholder">Search messages\u2026</string>
+    <string name="chat_search_older">Search older messages</string>
+    <string name="chat_search_older_running">Searching older messages…</string>
     <string name="chat_clear_search_desc">Clear</string>
     <string name="chat_prev_match_desc">Previous match</string>
     <string name="chat_next_match_desc">Next match</string>
@@ -65,7 +67,13 @@
     <string name="error_unknown">Unknown error</string>
     <string name="billing_free_plan">Free</string>
     <string name="billing_usage">Usage</string>
-    <string name="billing_cancel">Cancel</string>
+    <string name="billing_cancel_subscription">Cancel subscription</string>
+    <string name="billing_keep_subscription">Keep subscription</string>
+    <string name="billing_resume_subscription">Resume subscription</string>
+    <string name="billing_cancel_confirm_title">Cancel subscription?</string>
+    <string name="billing_cancel_confirm_desc">Your plan stays active until the end of the paid period and does not renew. You can resume it until then.</string>
+    <string name="billing_cancelled">Cancelled</string>
+    <string name="billing_cancelled_ends">Cancelled, ends: %1$s</string>
     <string name="billing_renews">Renews: %1$s</string>
     <string name="billing_feature_unavailable">Billing is unavailable on this server (method not supported)</string>
     <string name="billing_no_active_plan">No active plan — you\'re on the free tier.</string>
@@ -204,6 +212,10 @@
     <string name="notif_channel_chat_desc">Alerts for new replies from Hermes</string>
     <string name="notif_session_complete">Session finished: %1$s</string>
     <string name="notif_session_failed">Session failed: %1$s</string>
+    <plurals name="notif_group_summary">
+        <item quantity="one">%d new notification</item>
+        <item quantity="other">%d new notifications</item>
+    </plurals>
     <string name="action_reply">Reply</string>
 
     <!-- Chat Screen & Bubble -->
@@ -230,6 +242,7 @@
     <string name="chat_relogin_submit">Login</string>
     <string name="chat_relogin_cancel">Cancel</string>
     <string name="chat_relogin_error_empty">Username and password cannot be empty</string>
+    <string name="chat_relogin_superseded">Sign-in cancelled because the server or session changed.</string>
     <string name="chat_empty_title">Ready to chat</string>
     <string name="chat_empty_subtitle">Send a message to start a conversation</string>
     <string name="chat_status_connecting">Connecting to Hermes\u2026</string>
@@ -242,6 +255,16 @@
     <string name="chat_input_placeholder_waiting">Waiting for response\u2026</string>
     <string name="chat_input_placeholder_queue">Queued \u2014 sends when agent is free\u2026</string>
     <string name="chat_input_placeholder_type_message">Type a message\u2026</string>
+    <!-- Composer @-context completion (complete.path) -->
+    <string name="chat_at_suggestions_description">Context reference suggestions</string>
+    <string name="chat_at_suggestion_description">Insert %1$s</string>
+    <string name="chat_at_meta_folder">Folder</string>
+    <string name="chat_at_hint_diff">Working-tree git diff</string>
+    <string name="chat_at_hint_staged">Staged git diff</string>
+    <string name="chat_at_hint_file">Attach a file</string>
+    <string name="chat_at_hint_folder">Attach a folder</string>
+    <string name="chat_at_hint_url">Fetch a web page</string>
+    <string name="chat_at_hint_git">Recent git log</string>
     <string name="chat_busy_mode_title">While the agent is working</string>
     <string name="chat_busy_mode_desc">Choose how a new message reaches the current chat. Idle messages send normally.</string>
     <string name="chat_busy_correct">Correct current turn</string>
@@ -251,6 +274,15 @@
     <string name="chat_busy_interrupt_warning">Hard interrupt can stop child agents. Queue and guide let current work continue.</string>
     <string name="chat_pending_sends">Pending messages</string>
     <string name="chat_send_accepted">Accepted by server</string>
+    <plurals name="chat_voice_kept">
+        <item quantity="one">%d voice note not transcribed</item>
+        <item quantity="other">%d voice notes not transcribed</item>
+    </plurals>
+    <string name="chat_voice_kept_discard_title">Discard voice notes?</string>
+    <plurals name="chat_voice_kept_discard_text">
+        <item quantity="one">%d recording will be deleted from this device.</item>
+        <item quantity="other">%d recordings will be deleted from this device.</item>
+    </plurals>
     <plurals name="chat_pending_count">
         <item quantity="one">%d pending message</item>
         <item quantity="other">%d pending messages</item>
@@ -310,6 +342,7 @@
     <string name="settings_field_token">Auth Token</string>
     <string name="settings_keep_connected_in_background_title">Stay connected in background</string>
     <string name="settings_keep_connected_in_background_desc">Keep Hermes connected to receive approval requests in the background. Allow notifications to see the alerts. This shows an ongoing notification and may use more battery.</string>
+    <string name="settings_keep_connected_in_background_hint">Approval requests need a live connection. While this is off, Iris can disconnect in the background, so a request may only reach you after you reopen Iris. The agent waits at most 5 minutes for your answer (server default).</string>
     <string name="settings_notify_session_completions_title">Notify when a session completes</string>
     <string name="settings_notify_session_completions_desc">Alert when any Hermes session finishes while the app is in the background. Keeps Hermes connected in the background (ongoing notification, extra battery use) so finished sessions can alert you.</string>
     <string name="settings_sec_behavior">Behavior</string>
@@ -403,8 +436,8 @@
     <string name="settings_desc_use_dynamic_colors">Derive scheme from wallpaper (Android 12+)</string>
     <string name="settings_item_theme_preset">Preset Theme</string>
     <string name="settings_item_accent">Accent color</string>
-    <string name="settings_desc_accent">Rainbow keeps one purple accent and marks the selected destination with the Iris rainbow. Colorful gives every screen its own color. Move the slider to use one color everywhere.</string>
-    <string name="accent_rainbow">Rainbow (default)</string>
+    <string name="settings_desc_accent">Neutral is white-grey in dark mode and granite in light mode everywhere. Colorful gives every screen its own color. Move the slider to use one color everywhere.</string>
+    <string name="accent_neutral">Neutral (default)</string>
     <string name="accent_colorful">Colorful</string>
     <string name="accent_hue_slider">Accent hue</string>
     <string name="accent_hue_state">Hue %1$d degrees</string>
@@ -526,6 +559,7 @@
     <string name="kanban_default_workdir">Default Workdir</string>
     <string name="kanban_workdir_example">e.g. /home/user/project</string>
     <string name="kanban_orchestration_settings">Orchestration Settings</string>
+    <string name="kanban_orchestration_load_failed">The settings could not be loaded.</string>
     <string name="kanban_orchestrator_profile">Orchestrator Profile</string>
     <string name="kanban_default_assignee">Default Assignee</string>
     <string name="kanban_auto_decompose">Auto-decompose</string>
@@ -836,6 +870,11 @@
     <string name="system_hooks_field_approve">Approve now (grant consent so it fires; otherwise it stays configured but inactive)</string>
     <string name="system_hooks_warning">Shell hooks run arbitrary commands on this host. Only add scripts you trust. Takes effect on the next gateway/session restart.</string>
     <string name="system_hooks_create">Create hook</string>
+    <string name="system_hooks_delete_confirm_title">Delete hook</string>
+    <plurals name="system_hooks_delete_confirm_desc">
+        <item quantity="one">This removes the hook for “%2$s” that runs %3$s.</item>
+        <item quantity="other">This removes all %1$d hooks for “%2$s” that run %3$s.</item>
+    </plurals>
 
     <!-- Action log viewer -->
     <string name="system_action_log_title">Action log</string>
@@ -963,6 +1002,10 @@
     <string name="chat_project_picker_title">Start in project</string>
     <string name="sessions_project_new_chat">New chat in %1$s</string>
     <string name="sessions_group_by_project">Group by project</string>
+    <string name="sessions_filter_all_profiles">All profiles</string>
+    <string name="sessions_all_profiles_search_hint">Search covers the active profile only.</string>
+    <string name="sessions_profile_badge_desc">Profile %1$s</string>
+    <string name="sessions_open_in_profile">Switch to profile %1$s and open</string>
     <string name="sessions_project_group_collapse">Collapse %1$s</string>
     <string name="sessions_project_group_expand">Expand %1$s</string>
     <string name="sessions_fork_indicator">Forked session</string>
@@ -1020,6 +1063,8 @@
     <string name="webhooks_dialog_create_title">Create Subscription</string>
     <string name="webhooks_dialog_delete_title">Delete Subscription</string>
     <string name="webhooks_dialog_delete_message">Are you sure you want to delete \"%1$s\"? This action cannot be undone. All events sent to this URL will be rejected.</string>
+    <string name="webhooks_dialog_secret_title">Webhook secret</string>
+    <string name="webhooks_dialog_secret_message">Hermes generated this secret for \"%1$s\". Copy it now, it is shown only once.</string>
     <string name="webhooks_field_name">Name *</string>
     <string name="webhooks_field_description">Description</string>
     <string name="webhooks_field_events">Events</string>
@@ -1158,10 +1203,12 @@
     <string name="plugins_settings_secret_hint">Stored in .env as %1$s (leave blank to keep)</string>
     <string name="plugins_server_state_connected">Connected</string>
     <string name="plugins_server_state_app_not_running">App not running</string>
+    <string name="plugins_server_state_hermes_not_connected">Hermes not connected</string>
     <string name="plugins_server_state_endpoint_unavailable">Endpoint unavailable</string>
     <string name="plugins_server_state_no_interactive_session">No interactive session</string>
     <string name="plugins_server_state_version_too_old">Version too old</string>
     <string name="plugins_server_state_missing_app">App missing</string>
+    <string name="plugins_server_state_unsupported_gpu">GPU not supported</string>
     <string name="plugins_server_state_unknown">Status unknown</string>
     <string name="plugins_auth_command_hint">Auth command: %1$s</string>
     <string name="plugins_dashboard_slots">Dashboard slots: %1$s</string>
@@ -1494,6 +1541,38 @@
     <string name="providers_expires_in">Expires in %1$s</string>
     <string name="providers_flow_success">OAuth connected successfully.</string>
     <string name="providers_action_fix">Fix</string>
+    <string name="providers_oauth_heading">OAuth providers</string>
+    <string name="providers_custom_heading">Custom endpoints</string>
+    <string name="providers_custom_add">Add</string>
+    <string name="providers_custom_empty">No custom endpoints yet. Add an OpenAI-compatible endpoint, for example a local model server.</string>
+    <string name="providers_custom_loading">Loading custom endpoints…</string>
+    <string name="providers_custom_badge_default">Default</string>
+    <string name="providers_custom_badge_key_set">API key set</string>
+    <string name="providers_custom_badge_no_key">No API key</string>
+    <string name="providers_custom_model_line">Model: %1$s</string>
+    <string name="providers_custom_action_activate">Activate</string>
+    <string name="providers_custom_action_validate">Check endpoint</string>
+    <string name="providers_custom_current_none">none</string>
+    <string name="providers_custom_activate_title">Activate “%1$s”?</string>
+    <string name="providers_custom_activate_message">This changes the default model provider on the Hermes server to this endpoint (model: %1$s). The current default (%2$s) is replaced, and new sessions use the endpoint from now on.</string>
+    <string name="providers_custom_delete_title">Delete “%1$s”?</string>
+    <string name="providers_custom_delete_message">The endpoint is removed from the server configuration together with its stored API key.</string>
+    <string name="providers_custom_delete_message_current">The endpoint is removed from the server configuration together with its stored API key. It is the current default, so the default model provider is cleared and you need to pick a new one.</string>
+    <string name="providers_custom_add_title">Add custom endpoint</string>
+    <string name="providers_custom_add_hint">Any OpenAI-compatible server works. The server checks the endpoint and stores the key; the app does not keep it.</string>
+    <string name="providers_custom_field_name">Name</string>
+    <string name="providers_custom_field_url">Base URL</string>
+    <string name="providers_custom_field_url_placeholder">https://host:8000/v1</string>
+    <string name="providers_custom_field_key">API key (optional)</string>
+    <string name="providers_custom_field_model">Model</string>
+    <string name="providers_custom_key_show">Show API key</string>
+    <string name="providers_custom_key_hide">Hide API key</string>
+    <string name="providers_custom_validate_required">Check the endpoint before saving it.</string>
+    <string name="providers_custom_validate_running">Checking the endpoint…</string>
+    <string name="providers_custom_validate_ok">Endpoint reachable. Models found: %1$d</string>
+    <string name="providers_custom_validate_warning">Check did not pass: %1$s You can still save it, for example while its server is offline.</string>
+    <string name="providers_custom_validate_no_detail">No details from the server.</string>
+    <string name="providers_custom_validate_failed">The check could not run: %1$s</string>
     <string name="action_dismiss">Dismiss</string>
     <string name="action_done">Done</string>
     <string name="action_close">Close</string>
@@ -1606,6 +1685,7 @@
     <string name="timeline_marker_personality_switch">Personality switched</string>
     <string name="timeline_marker_auto_continue">Turn auto-continued</string>
     <string name="timeline_marker_delegation_complete">Delegated task completed</string>
+    <string name="timeline_marker_process_complete">Background process ended</string>
     <string name="timeline_marker_skill_invocation">Skill invoked</string>
     <string name="timeline_marker_internal_notification">System notification</string>
     <string name="timeline_marker_max_iterations">Reached tool-call limit</string>
@@ -1647,6 +1727,7 @@
     <string name="profile_command">Command: %1$s</string>
     <string name="profile_remove_server">Remove Server</string>
     <string name="profile_transport">Transport: %1$s</string>
+    <string name="profile_url">URL: %1$s</string>
     <string name="profiles_create">Create Profile</string>
     <string name="profiles_more_options">More options</string>
     <string name="providers_via">via %1$s</string>
@@ -1745,6 +1826,7 @@
     <string name="group_chat_settings_high_limits_adjust">Adjust Limits</string>
     <string name="group_chat_action_settings">Settings</string>
     <string name="group_chat_stopped_by_user">Discussion stopped</string>
+    <string name="group_chat_led_elsewhere">Another device is leading this discussion. Send again once it has finished.</string>
     <string name="group_chat_action_stop">Stop generation</string>
 
     <!-- Credential Vault (issue #1090) -->
@@ -1868,6 +1950,13 @@
 
     <!-- Kanban task detail -->
     <string name="kanban_specify_task">Specify task</string>
+    <string name="kanban_decompose_task">Decompose into subtasks</string>
+    <string name="kanban_decompose_confirm_title">Decompose this task?</string>
+    <string name="kanban_decompose_confirm_message">Hermes asks its helper model to split this task into subtasks and assign them to your profiles. This creates new tasks on the board and can take a few minutes.</string>
+    <string name="kanban_decompose_confirm_action">Decompose</string>
+    <string name="kanban_decompose_progress">Decomposing the task… this can take a few minutes.</string>
+    <string name="kanban_notifications_title">Notifications</string>
+    <string name="kanban_notifications_hint">Get updates about this task in a messenger home channel.</string>
     <string name="kanban_add_parent">Add parent</string>
     <string name="kanban_parent_id">Parent task ID</string>
     <string name="kanban_run_details">Run details</string>
@@ -1956,6 +2045,8 @@
     <string name="notif_replied">Replied</string>
     <string name="notif_reply_failed">Reply not sent</string>
     <string name="notif_reply_failed_with_text">Reply not sent: %1$s</string>
+    <string name="notif_reply_uncertain">Delivery unclear</string>
+    <string name="notif_reply_uncertain_with_text">Delivery unclear. Check the chat before sending this again: %1$s</string>
     <string name="notif_locked_reply_text">New message — unlock Iris to read</string>
     <string name="notif_locked_action_text">Action required — unlock Iris</string>
     <string name="notif_locked_session_complete_text">Session completed — unlock Iris to view</string>
@@ -2030,7 +2121,7 @@
     <string name="model_action_configure">Configure</string>
     <string name="model_aux_summary_overrides">%1$d override · %2$d auto</string>
     <string name="model_moa_not_loaded">not loaded</string>
-    <string name="model_aux_tasks_desc">Auxiliary tasks handle side-jobs like vision, session search, and compression. \"auto\" means use the main model.</string>
+    <string name="model_aux_tasks_desc">Auxiliary tasks handle side-jobs like vision, session titles, and compression. \"auto\" means use the main model.</string>
     <string name="model_aux_auto_main">auto (use main model)</string>
     <string name="model_provider_default">(provider default)</string>
     <string name="content_desc_pin_model">Pin model</string>
@@ -2040,12 +2131,26 @@
     <string name="model_aux_session_search_hint">past conversation search</string>
     <string name="model_aux_compression">Compression</string>
     <string name="model_aux_compression_hint">context compression</string>
-    <string name="model_aux_code_exec">Code execution</string>
-    <string name="model_aux_code_exec_hint">runtime for code blocks</string>
-    <string name="model_aux_computer_use">Computer use</string>
-    <string name="model_aux_computer_use_hint">desktop/browser automation</string>
-    <string name="model_aux_web_search">Web search</string>
-    <string name="model_aux_web_search_hint">live search queries</string>
+    <string name="model_aux_skills_hub">Skills hub</string>
+    <string name="model_aux_skills_hub_hint">skill search</string>
+    <string name="model_aux_approval">Approval</string>
+    <string name="model_aux_approval_hint">smart auto-approve</string>
+    <string name="model_aux_mcp">MCP</string>
+    <string name="model_aux_mcp_hint">MCP tool routing</string>
+    <string name="model_aux_title_generation">Title generation</string>
+    <string name="model_aux_title_generation_hint">session titles</string>
+    <string name="model_aux_review">Review</string>
+    <string name="model_aux_review_hint">/review subagent</string>
+    <string name="model_aux_voice_chat">Voice chat</string>
+    <string name="model_aux_voice_chat_hint">spoken replies</string>
+    <string name="model_aux_triage_specifier">Triage specifier</string>
+    <string name="model_aux_triage_specifier_hint">fleshes out Kanban tasks</string>
+    <string name="model_aux_kanban_decomposer">Kanban decomposer</string>
+    <string name="model_aux_kanban_decomposer_hint">splits up tasks</string>
+    <string name="model_aux_profile_describer">Profile describer</string>
+    <string name="model_aux_profile_describer_hint">automatic profile descriptions</string>
+    <string name="model_aux_curator">Curator</string>
+    <string name="model_aux_curator_hint">skill usage review</string>
     <plurals name="model_aux_summary_all_auto">
         <item quantity="one">%1$d task · all auto</item>
         <item quantity="other">%1$d tasks · all auto</item>
@@ -2267,6 +2372,10 @@
     <string name="skills_source_badge_hub">hub</string>
     <string name="skills_source_badge_builtin">built-in</string>
     <string name="skills_source_badge_optional">opt</string>
+    <string name="skills_source_badge_external">external</string>
+    <string name="skills_source_badge_agent">custom</string>
+    <string name="skills_uninstall_confirm_title">Uninstall %1$s?</string>
+    <string name="skills_uninstall_confirm_msg">The skill and its files are removed from the server. You can install it again from the hub.</string>
     <plurals name="credentials_key_count">
         <item quantity="one">%1$d key</item>
         <item quantity="other">%1$d keys</item>
@@ -2323,8 +2432,10 @@
     <string name="skills_msg_search_failed">Search failed: %1$s</string>
     <string name="skills_msg_hub_sources_failed">Failed to load hub sources: %1$s</string>
     <string name="skills_msg_installed">Installed: %1$s</string>
+    <string name="skills_msg_install_started">Install started: %1$s</string>
     <string name="skills_msg_install_failed">Failed to install %1$s: %2$s</string>
     <string name="skills_msg_uninstalled">Uninstalled: %1$s</string>
+    <string name="skills_msg_uninstall_started">Uninstall started: %1$s</string>
     <string name="skills_msg_uninstall_failed">Failed to uninstall %1$s: %2$s</string>
     <string name="skills_msg_toggle_failed">Failed to toggle skill: %1$s</string>
     <string name="skills_msg_content_load_failed">Failed to load skill content: %1$s</string>
@@ -2505,6 +2616,13 @@
     <string name="kanban_msg_run_not_terminated">Run was not terminated</string>
     <string name="kanban_msg_task_specified">Task specified</string>
     <string name="kanban_msg_specification_failed">Specification failed</string>
+    <string name="kanban_msg_decompose_failed">Decomposition failed</string>
+    <string name="kanban_msg_task_decomposed_single">The task was refined, not split</string>
+    <plurals name="kanban_msg_task_decomposed">
+        <item quantity="one">Split into %1$d subtask</item>
+        <item quantity="other">Split into %1$d subtasks</item>
+    </plurals>
+    <string name="kanban_msg_home_channel_failed">Could not change the notification: %1$s</string>
     <string name="kanban_msg_parent_link_not_created">Parent link was not created</string>
     <string name="kanban_msg_parent_linked_gated">Linked; task gated by parent</string>
     <string name="kanban_msg_parent_linked">Parent linked</string>
@@ -2648,6 +2766,14 @@
     <string name="providers_msg_oauth_connected">OAuth connected</string>
     <string name="providers_msg_expiry_min_sec">%1$d min %2$ds</string>
     <string name="providers_msg_expiry_sec">%1$ds</string>
+    <string name="providers_custom_load_failed">Failed to load custom endpoints: %1$s</string>
+    <string name="providers_custom_msg_saved">Endpoint saved</string>
+    <string name="providers_custom_name_taken">An endpoint named “%1$s” already exists and would be overwritten. Choose another name, or delete the old one first.</string>
+    <string name="providers_custom_msg_save_failed">Saving failed: %1$s</string>
+    <string name="providers_custom_msg_activated">“%1$s” is now the default provider</string>
+    <string name="providers_custom_msg_activate_failed">Activation failed: %1$s</string>
+    <string name="providers_custom_msg_deleted">“%1$s” deleted</string>
+    <string name="providers_custom_msg_delete_failed">Deleting failed: %1$s</string>
     <!-- Model -->
     <string name="model_msg_load_options_failed">Failed to load model options: %1$s</string>
     <string name="model_msg_expensive_confirm">This model is expensive. Continue?</string>
@@ -3022,7 +3148,9 @@
     <string name="chat_msg_btw_usage">Usage: `/btw &lt;question&gt;` — Ask a side question about this session without mutating its history.</string>
     <string name="chat_msg_command_no_output">/%1$s: no output</string>
     <string name="chat_msg_command_not_supported_mobile">%1$s is not supported on mobile</string>
+    <string name="chat_msg_compress_aborted">Compression aborted. No messages were removed.</string>
     <string name="chat_msg_compress_no_session">No active session to compress.</string>
+    <string name="chat_msg_compress_pending">Compression is still running in the background.</string>
     <string name="chat_msg_compressed_history_incomplete">%1$s\nHistory refresh incomplete; cached history retained.</string>
     <string name="chat_msg_context_compressed">Context compressed.</string>
     <string name="chat_msg_create_session_failed">Failed to create session: %1$s</string>
@@ -3077,6 +3205,8 @@
     <string name="chat_msg_voice_note_failed">Voice note transcription failed: %1$s</string>
     <string name="chat_msg_voice_note_offline">Voice note not sent — not connected</string>
     <string name="chat_msg_voice_note_unsent">Voice note not sent — transcript kept in the input field</string>
+    <string name="chat_msg_first_prompt_unsent">Your first message was not sent because the connection dropped. It is back in the input field.</string>
+    <string name="chat_msg_answer_unsent">Not sent: no connection. Please answer again once Iris is connected.</string>
     <!-- Sessions -->
     <string name="sessions_msg_load_failed">Failed to load sessions: %1$s</string>
     <string name="sessions_msg_load_more_failed_reason">Failed to load more: %1$s</string>
@@ -3088,6 +3218,7 @@
     <string name="sessions_msg_pinned">Session pinned</string>
     <string name="sessions_msg_unpinned">Session unpinned</string>
     <string name="sessions_msg_pin_failed">Pin failed: %1$s</string>
+    <string name="sessions_msg_profile_switch_failed">Could not switch profile: %1$s</string>
     <string name="sessions_msg_archived">Session archived</string>
     <string name="sessions_msg_unarchived">Session unarchived</string>
     <string name="sessions_msg_archive_failed">Archive failed: %1$s</string>
@@ -3201,6 +3332,9 @@
     <string name="profiles_msg_create_failed">Failed to create profile: %1$s</string>
     <!-- App update -->
     <string name="update_msg_network_error">Network error — check your connection</string>
+    <string name="update_msg_rate_limited">Too many requests to GitHub — try again later</string>
+    <string name="update_msg_github_error">GitHub reported an error (%1$d) — try again later</string>
+    <string name="update_msg_unreadable_response">Couldn\'t read GitHub\'s response — try again later</string>
     <string name="update_msg_check_failed">Couldn\'t check for updates</string>
     <string name="update_msg_no_release">No release found yet</string>
     <string name="update_msg_no_apk">Release has no APK asset</string>

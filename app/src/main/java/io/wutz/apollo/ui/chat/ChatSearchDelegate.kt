@@ -110,6 +110,12 @@ class ChatSearchDelegate(
         applySearchResult(query, epoch, preserveCurrent, messages, result)
     }
 
+    /** Scans the current transcript now, for a caller that just changed it and needs the result. */
+    suspend fun rescan() {
+        val query = searchState.query
+        if (searchState.isActive && query.isNotBlank()) runSearch(query, queryEpoch, preserveCurrent = true)
+    }
+
     /** Called on the caller/UI context; no suspension between validation and publication. */
     private fun applySearchResult(
         query: String,

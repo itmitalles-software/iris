@@ -1,5 +1,6 @@
 package io.wutz.apollo.ui.sessions
 
+import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -28,6 +29,8 @@ import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,11 +84,16 @@ class SessionsViewModelTest {
         }
     }
 
+    // refreshOnChange subscribes to the global ChangeEventHub; cancel every VM in tearDown so it cannot leak into
+    // later test classes in the same JVM fork.
+    private val createdViewModels = mutableListOf<SessionsViewModel>()
+
     private fun createViewModel(
         source: SessionLiveStatusSource = FakeSessionLiveStatusSource(),
         projectsSource: ProjectsSource = FakeProjectsSource(),
     ): SessionsViewModel {
         val vm = SessionsViewModel(liveStatusSource = source, projectsSource = projectsSource)
+        createdViewModels += vm
         testDispatcher.scheduler.advanceUntilIdle()
         return vm
     }
@@ -98,6 +106,9 @@ class SessionsViewModelTest {
 
     @After
     fun tearDown() {
+        createdViewModels.forEach { it.viewModelScope.cancel() }
+        createdViewModels.clear()
+        testDispatcher.scheduler.advanceUntilIdle()
         unmockkAll()
     }
 
@@ -1271,5 +1282,145 @@ class SessionsViewModelTest {
         // Request 2 was coalesced and launched as the trailing request
         assertEquals(2, source.fetchCallCount)
         vm.stopLiveStatusTracking()
+    }
+
+    // ── Silent refresh (sessions.changed) ──────────────────────────────────
+
+    private fun activeRow(
+        id: String,
+        lastActive: Int,
+    ) = SessionInfo(id, last_active = lastActive.toDouble())
+
+    /** Serves [rows] in pages of 50, like the server; page requests at [slowOffset] take a second. */
+    private fun serve(
+        slowOffset: Int? = null,
+        rows: () -> List<SessionInfo>,
+    ) {
+        coEvery { mockApi.getSessions(any(), any(), any(), any(), any(), any()) } coAnswers {
+            val offset = secondArg<Int>()
+            if (offset == slowOffset) delay(1_000)
+            val all = rows()
+            Response.success(SessionListResponse(all.drop(offset).take(50), all.size, limit = 50, offset = offset))
+        }
+    }
+
+    private fun sessionsChanged() {
+        ChangeEventHub.emit(WsEvent.ChangeEvent(ChangeEvents.SESSIONS, null))
+    }
+
+    @Test
+    fun `a server change keeps the loaded pages and continues after them`() {
+        var rows = (1..170).map { activeRow("s-$it", 1_000 - it) }
+        serve { rows }
+        val vm = createViewModel()
+        vm.loadSessions()
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.loadMore()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(100, vm.uiState.value.sessions.size)
+
+        // s-80 of page two becomes active.
+        rows = listOf(activeRow("s-80", 2_000)) + rows.filterNot { it.id == "s-80" }
+        sessionsChanged()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(rows.take(100), vm.uiState.value.sessions)
+        assertTrue(vm.uiState.value.hasMore)
+
+        vm.loadMore()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(rows.take(150), vm.uiState.value.sessions)
+        vm.loadMore()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(rows, vm.uiState.value.sessions)
+        assertFalse(vm.uiState.value.hasMore)
+    }
+
+    @Test
+    fun `a session removed on a later page leaves the list`() {
+        var rows = (1..170).map { activeRow("s-$it", 1_000 - it) }
+        serve { rows }
+        val vm = createViewModel()
+        vm.loadSessions()
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.loadMore()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        rows = rows.filterNot { it.id == "s-80" }
+        sessionsChanged()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(rows.take(100), vm.uiState.value.sessions)
+
+        vm.loadMore()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(rows.take(150), vm.uiState.value.sessions)
+    }
+
+    @Test
+    fun `a session removed on a later page leaves the list even when a new session keeps total unchanged`() {
+        var rows = (1..170).map { activeRow("s-$it", 1_000 - it) }
+        serve { rows }
+        val vm = createViewModel()
+        vm.loadSessions()
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.loadMore()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(100, vm.uiState.value.sessions.size)
+
+        rows = listOf(activeRow("new-1", 2_000)) + rows.filterNot { it.id == "s-80" }
+        assertEquals(170, rows.size)
+        sessionsChanged()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(rows.take(100), vm.uiState.value.sessions)
+        assertFalse(
+            vm.uiState.value.sessions
+                .any { it.id == "s-80" },
+        )
+        assertTrue(vm.uiState.value.hasMore)
+    }
+
+    @Test
+    fun `a session removed on a later page leaves the list even when new sessions grow total`() {
+        var rows = (1..170).map { activeRow("s-$it", 1_000 - it) }
+        serve { rows }
+        val vm = createViewModel()
+        vm.loadSessions()
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.loadMore()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(100, vm.uiState.value.sessions.size)
+
+        rows = listOf(activeRow("new-2", 2_001), activeRow("new-1", 2_000)) + rows.filterNot { it.id == "s-80" }
+        assertEquals(171, rows.size)
+        sessionsChanged()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(rows.take(100), vm.uiState.value.sessions)
+        assertFalse(
+            vm.uiState.value.sessions
+                .any { it.id == "s-80" },
+        )
+        assertTrue(vm.uiState.value.hasMore)
+    }
+
+    @Test
+    fun `a server change during a page load leaves no gap and finishes the page`() {
+        var rows = (1..170).map { activeRow("s-$it", 1_000 - it) }
+        serve(slowOffset = 100) { rows }
+        val vm = createViewModel()
+        vm.loadSessions()
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.loadMore()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        vm.loadMore()
+        testDispatcher.scheduler.advanceTimeBy(500)
+        rows = listOf(activeRow("new", 2_000)) + rows
+        sessionsChanged()
+        testDispatcher.scheduler.advanceTimeBy(100)
+        assertEquals(rows.take(100), vm.uiState.value.sessions)
+        assertTrue(vm.uiState.value.isLoadingMore)
+
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(rows.take(150), vm.uiState.value.sessions)
+        assertFalse(vm.uiState.value.isLoadingMore)
     }
 }

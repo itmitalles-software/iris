@@ -3,7 +3,6 @@ package io.wutz.apollo.ui.chat.fullbleed
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -19,9 +18,8 @@ import io.wutz.apollo.ui.chat.DisplayKind
 
 /**
  * Friendly label resource for a `display_kind` timeline marker (issue #904).
- * Returns `null` for kinds we don't have a label for — the caller falls back
- * to the generic system-event rendering (raw content) instead of inventing
- * copy for a marker we don't understand.
+ * A kind this version does not know gets the general notification label, so the
+ * row never leaves an empty gap. `null` means there is no marker to show.
  */
 internal fun timelineMarkerLabelRes(kind: String?): Int? =
     when (kind) {
@@ -29,10 +27,12 @@ internal fun timelineMarkerLabelRes(kind: String?): Int? =
         DisplayKind.PERSONALITY_SWITCH -> R.string.timeline_marker_personality_switch
         DisplayKind.AUTO_CONTINUE -> R.string.timeline_marker_auto_continue
         DisplayKind.ASYNC_DELEGATION_COMPLETE -> R.string.timeline_marker_delegation_complete
+        DisplayKind.PROCESS_COMPLETE -> R.string.timeline_marker_process_complete
         DisplayKind.SKILL_INVOCATION -> R.string.timeline_marker_skill_invocation
         DisplayKind.INTERNAL_NOTIFICATION -> R.string.timeline_marker_internal_notification
         DisplayKind.MAX_ITERATIONS_REACHED -> R.string.timeline_marker_max_iterations
-        else -> null
+        null, "", DisplayKind.HIDDEN -> null
+        else -> R.string.timeline_marker_internal_notification
     }
 
 /**
@@ -80,7 +80,7 @@ internal fun TimelineMarkerChip(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = RoundedCornerShape(50),
+            shape = MaterialTheme.shapes.extraSmall,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.testTag("timeline_marker"),
         ) {

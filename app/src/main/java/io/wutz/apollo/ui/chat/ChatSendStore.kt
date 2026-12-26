@@ -29,6 +29,9 @@ data class PendingSend(
     val userOrderingReleased: Boolean = false,
 )
 
+/** [PendingSend.sessionId] of prompts whose chat was never stored; the next new chat adopts them. */
+internal const val UNSENT_NEW_CHAT_ID = "unsent-new-chat"
+
 @Serializable
 enum class PendingSendState {
     QUEUED,

@@ -34,17 +34,19 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +57,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.Achievement
 import io.wutz.apollo.data.model.RecentUnlock
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
@@ -64,10 +67,13 @@ import io.wutz.apollo.ui.common.SectionHeader
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import io.wutz.apollo.ui.common.expandToggleLabels
 import io.wutz.apollo.ui.common.expandToggleSemantics
+import io.wutz.apollo.util.formatLocalizedDateTime
 
 @Composable
 fun AchievementsScreen(
@@ -79,7 +85,7 @@ fun AchievementsScreen(
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var showMenu by remember { mutableStateOf(false) }
-    var showResetDialog by remember { mutableStateOf(false) }
+    var showResetDialog by rememberSaveable { mutableStateOf(false) }
 
     val filteredAchievements =
         remember(query, state.activeCategory, state.activeState, state.achievements) {
@@ -98,7 +104,7 @@ fun AchievementsScreen(
         }
 
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
         viewModel.loadAchievements()
         viewModel.loadRecentUnlocks()
     }
@@ -353,7 +359,7 @@ private fun StatPill(
 ) {
     androidx.compose.material3.Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = color.copy(alpha = 0.12f),
     ) {
         Column(
@@ -546,20 +552,19 @@ private fun AchievementCard(
     val isUnlocked = achievement.unlocked
     val isDiscovered = achievement.discovered && !isUnlocked
 
+    val containerColor =
+        when {
+            isUnlocked -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            isDiscovered -> MaterialTheme.colorScheme.surfaceVariant
+            else -> MaterialTheme.colorScheme.surfaceContainerLow
+        }
+
     Card(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp)),
-        colors =
-            CardDefaults.cardColors(
-                containerColor =
-                    when {
-                        isUnlocked -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                        isDiscovered -> MaterialTheme.colorScheme.surfaceVariant
-                        else -> MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-            ),
+                .clip(MaterialTheme.shapes.medium),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
         border =
             if (isUnlocked) {
                 androidx.compose.foundation.BorderStroke(
@@ -567,7 +572,7 @@ private fun AchievementCard(
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
                 )
             } else {
-                null
+                flatCardBorder(containerColor)
             },
     ) {
         Column(
@@ -719,7 +724,7 @@ private fun AchievementCard(
                 ) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Text(
@@ -738,7 +743,7 @@ private fun AchievementCard(
 @Composable
 private fun Surface(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape,
+    shape: Shape,
     color: Color = MaterialTheme.colorScheme.surface,
     content: @Composable () -> Unit,
 ) {
@@ -752,7 +757,6 @@ private fun Surface(
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
-private fun formatTimestamp(epochSeconds: Long): String {
-    val sdf = java.text.SimpleDateFormat("MMM d, HH:mm", java.util.Locale.getDefault())
-    return sdf.format(java.util.Date(epochSeconds * 1000))
-}
+@Composable
+private fun formatTimestamp(epochSeconds: Long): String =
+    formatLocalizedDateTime(epochSeconds * 1000, LocalConfiguration.current.locales[0])

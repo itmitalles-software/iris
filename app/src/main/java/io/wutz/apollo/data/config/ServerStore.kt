@@ -2,7 +2,6 @@ package io.wutz.apollo.data.config
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.Serializer
-import io.wutz.apollo.data.remote.ServerEndpoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow

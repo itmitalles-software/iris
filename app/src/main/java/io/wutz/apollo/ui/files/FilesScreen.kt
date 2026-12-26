@@ -3,6 +3,8 @@
 package io.wutz.apollo.ui.files
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -19,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,7 +42,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,15 +59,20 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.ManagedFileEntry
+import io.wutz.apollo.theme.flatCardBorder
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.ConfirmDialog
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
+import io.wutz.apollo.ui.common.LocalDrawerGestureController
 import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.common.SkeletonListState
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import io.wutz.apollo.ui.common.toUiText
 import java.io.File
 import java.text.SimpleDateFormat
@@ -98,16 +102,22 @@ fun FilesScreen(
             },
         )
 
+    val activity = LocalActivity.current
     DisposableEffect(Unit) {
-        onDispose { viewModel.clearTransientState() }
+        // Rotation, dark mode or language changes recreate the Activity: open dialogs and an upload stay.
+        onDispose { if (activity?.isChangingConfigurations != true) viewModel.clearTransientState() }
     }
 
     // Scope-aware load: a new server/profile context must never keep the old
     // server's directory path or entries on screen (PR #1192 cache scoping).
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
-        viewModel.load()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
+        viewModel.loadCurrent()
     }
+
+    // An open drawer closes first.
+    val drawer = LocalDrawerGestureController.current
+    BackHandler(enabled = state.isBelowRoot && drawer?.isDrawerOpen != true, onBack = viewModel::navigateUp)
 
     val hasEntries = state.entries.isNotEmpty()
 
@@ -361,7 +371,8 @@ private fun FileRow(
             CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ),
-        shape = RoundedCornerShape(12.dp),
+        border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Row(
             modifier =

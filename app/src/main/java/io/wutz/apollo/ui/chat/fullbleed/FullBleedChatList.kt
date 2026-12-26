@@ -48,9 +48,13 @@ import io.wutz.apollo.ui.chat.components.ReasoningCard
 import io.wutz.apollo.ui.chat.components.VaultCodeCard
 import io.wutz.apollo.ui.chat.components.VaultSaveLoginCard
 import io.wutz.apollo.ui.chat.components.VaultUnlockCard
+import io.wutz.apollo.ui.chat.markdown.MarkdownBlockCache
 import io.wutz.apollo.ui.chat.toolCallMilestones
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.IrisArt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 private object FullBleedContentType {
     const val USER: String = "user"
@@ -282,6 +286,15 @@ fun FullBleedChatList(
         LaunchedEffect(listState, prefetch) {
             snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
                 if (!scrolling) prefetch.endGesture()
+            }
+        }
+        // Parse the Markdown of the settled replies around the viewport off the main thread,
+        // so the first scroll through a freshly opened session reads parsed blocks from the
+        // shared cache instead of parsing each reply while it is composed.
+        LaunchedEffect(pagingSessionId, messages) {
+            val anchor = markdownPrewarmAnchor(messages, listState.layoutInfo.visibleItemsInfo.map { it.key })
+            withContext(Dispatchers.Default) {
+                MarkdownBlockCache.shared.prewarm(markdownPrewarmTexts(messages, anchor)) { isActive }
             }
         }
 

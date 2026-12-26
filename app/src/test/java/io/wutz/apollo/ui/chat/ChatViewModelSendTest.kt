@@ -20,6 +20,7 @@ import io.mockk.verify
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.local.HermesDatabase
+import io.wutz.apollo.data.local.VoiceNoteStore
 import io.wutz.apollo.data.model.Attachment
 import io.wutz.apollo.data.model.AttachmentSource
 import io.wutz.apollo.data.model.AudioTranscriptionResponse
@@ -61,6 +62,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -90,6 +92,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import retrofit2.Response
+import java.util.concurrent.Executor
 
 /** ChatViewModel behaviour: Send pipeline: receipts, queueing, voice notes and turn correlation. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -1141,8 +1144,16 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             assertEquals("session-456", viewModel.uiState.value.currentSessionId)
-            assertTrue(store.all().isEmpty())
-            assertFalse(stagedFile.exists())
+            // Never submitted, but kept in its own chat: the composer was already cleared.
+            val kept = store.all().single()
+            assertEquals(sessionId, kept.sessionId)
+            assertEquals("Old session queued", kept.text)
+            assertEquals(PendingSendState.REJECTED, kept.state)
+            assertTrue(stagedFile.exists())
+            assertTrue(
+                viewModel.uiState.value.pendingSends
+                    .isEmpty(),
+            )
             verify(exactly = 0) { HermesWsClient.sendMessage(any(), "Old session queued", any(), any()) }
         }
 
@@ -2757,7 +2768,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
         }
 
     @Test
-    fun sendVoiceNote_reportsTranscriptionFailureAndDeletesClip() =
+    fun sendVoiceNote_reportsTranscriptionFailureAndKeepsTheClipForARetry() =
         runTest {
             val api = mockk<io.wutz.apollo.data.remote.HermesApiService>(relaxed = true)
             every { ApiClient.hermesApi } returns api
@@ -2778,8 +2789,47 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
                     ?.en()
                     ?.contains("Voice note transcription failed") == true,
             )
-            assertFalse(voiceFile.exists())
             assertFalse(viewModel.uiState.value.isTranscribingVoiceNote)
+            assertEquals(1, viewModel.uiState.value.keptVoiceNotes)
+
+            coEvery { api.transcribeAudio(any()) } returns
+                Response.success(AudioTranscriptionResponse(ok = true, transcript = "said once"))
+            viewModel.retryVoiceNote()
+            advanceUntilIdle()
+
+            // Back in the input field, not sent: the clip may belong to another chat.
+            assertEquals("said once", viewModel.uiState.value.composerTextToRestore)
+            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            assertEquals(0, viewModel.uiState.value.keptVoiceNotes)
+            assertEquals(emptyList<java.io.File>(), VoiceNoteStore(attachmentFilesDir).list(null))
+        }
+
+    @Test
+    fun keptVoiceNotesAreReadableWhileTheViewModelIsStillBeingCreated() =
+        runTest {
+            val clip = java.io.File(attachmentCacheDir, "voice_early.m4a").apply { writeBytes(byteArrayOf(5)) }
+            VoiceNoteStore(attachmentFilesDir).keep(clip, null)
+
+            // Runs the IO work of the init block at once, as a fast background thread can do on a phone.
+            val viewModel = createViewModel(ioDispatcher = Executor { it.run() }.asCoroutineDispatcher())
+            advanceUntilIdle()
+
+            assertEquals(1, viewModel.uiState.value.keptVoiceNotes)
+        }
+
+    @Test
+    fun keptVoiceNotesSurviveANewViewModelAndCanBeDiscarded() =
+        runTest {
+            val clip = java.io.File(attachmentCacheDir, "voice_old.m4a").apply { writeBytes(byteArrayOf(4)) }
+            VoiceNoteStore(attachmentFilesDir).keep(clip, null)
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+            assertEquals(1, viewModel.uiState.value.keptVoiceNotes)
+
+            viewModel.discardVoiceNotes()
+            advanceUntilIdle()
+
+            assertEquals(0, viewModel.uiState.value.keptVoiceNotes)
         }
 
     @Test
@@ -2807,7 +2857,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
         }
 
     @Test
-    fun sendVoiceNote_whileDisconnectedDropsClipLocallyWithoutUploading() =
+    fun sendVoiceNote_whileDisconnectedKeepsTheClipWithoutUploading() =
         runTest {
             val viewModel = createViewModel()
             advanceUntilIdle()
@@ -2819,7 +2869,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             viewModel.sendVoiceNote(voiceFile)
             advanceUntilIdle()
 
-            assertFalse(voiceFile.exists())
+            assertEquals(1, viewModel.uiState.value.keptVoiceNotes)
             assertEquals(
                 UiText.res(io.wutz.apollo.R.string.chat_msg_voice_note_offline),
                 viewModel.uiState.value.errorMessage,
@@ -2895,7 +2945,7 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
         }
 
     @Test
-    fun sendVoiceNote_whileATranscriptionIsInFlight_dropsTheSecondClip() =
+    fun sendVoiceNote_whileATranscriptionIsInFlight_keepsTheSecondClip() =
         runTest {
             stubActiveProfile()
             val api = mockk<io.wutz.apollo.data.remote.HermesApiService>(relaxed = true)
@@ -2924,8 +2974,8 @@ class ChatViewModelSendTest : ChatViewModelTestBase() {
             viewModel.sendVoiceNote(secondFile)
             advanceUntilIdle()
 
-            // Single-flight: the second clip is dropped without a second upload.
-            assertFalse(secondFile.exists())
+            // Single-flight: the second clip waits without a second upload.
+            assertEquals(1, viewModel.uiState.value.keptVoiceNotes)
             coVerify(exactly = 1) { api.transcribeAudio(any()) }
 
             transcription.complete(

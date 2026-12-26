@@ -2,7 +2,7 @@ package io.wutz.apollo.data.ws
 
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.mockkObject
+import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.unmockkAll
 import io.wutz.apollo.data.model.SubagentListItem
@@ -31,11 +31,11 @@ class SubagentRepositoryTest {
     @Test
     fun listSubagentsPreservesSuppressedErrorsAndDecodesResult() {
         val captured = slot<SessionIdParams>()
-        mockkObject(HermesWsClient)
-        coEvery { HermesWsClient.call(RpcMethods.SUBAGENT_LIST, capture(captured), any(), true) } returns
+        val wsClient = mockk<HermesWsConnection>()
+        coEvery { wsClient.call(RpcMethods.SUBAGENT_LIST, capture(captured), any(), true) } returns
             buildJsonObject { put("subagents", kotlinx.serialization.json.buildJsonArray { }) }
 
-        val response = runBlocking { SubagentRepository.listSubagents("s1") }
+        val response = runBlocking { SubagentRepository.listSubagents("s1", wsClient = wsClient) }
 
         assertEquals(SessionIdParams("s1"), captured.captured)
         assertNotNull(response)
@@ -46,23 +46,23 @@ class SubagentRepositoryTest {
     fun tailSubagentSendsExactlySessionIdAndSubagentId() {
         // #1379: the contract forbids extra keys (max_bytes) and requires session_id.
         val captured = slot<SubagentTailParams>()
-        mockkObject(HermesWsClient)
-        coEvery { HermesWsClient.call(RpcMethods.SUBAGENT_TAIL, capture(captured), any(), true) } returns
+        val wsClient = mockk<HermesWsConnection>()
+        coEvery { wsClient.call(RpcMethods.SUBAGENT_TAIL, capture(captured), any(), true) } returns
             buildJsonObject { put("subagent_id", "sub-1") }
 
-        runBlocking { SubagentRepository.tailSubagent("s1", "sub-1") }
+        runBlocking { SubagentRepository.tailSubagent("s1", "sub-1", wsClient = wsClient) }
 
         assertEquals(SubagentTailParams("s1", "sub-1"), captured.captured)
     }
 
     @Test
     fun tailSubagentSkipsTheCallWhenAnIdIsBlank() {
-        mockkObject(HermesWsClient)
+        val wsClient = mockk<HermesWsConnection>()
         runBlocking {
-            assertNull(SubagentRepository.tailSubagent("", "sub-1"))
-            assertNull(SubagentRepository.tailSubagent("s1", " "))
+            assertNull(SubagentRepository.tailSubagent("", "sub-1", wsClient = wsClient))
+            assertNull(SubagentRepository.tailSubagent("s1", " ", wsClient = wsClient))
         }
-        coVerify(exactly = 0) { HermesWsClient.call(RpcMethods.SUBAGENT_TAIL, any(), any(), any()) }
+        coVerify(exactly = 0) { wsClient.call(RpcMethods.SUBAGENT_TAIL, any(), any(), any()) }
     }
 
     @Test

@@ -236,4 +236,36 @@ class PluginManageRepositoryTest {
                 // Expected
             }
         }
+
+    @Test
+    fun `listPlugins keeps all rows when one reports values this app does not know`() =
+        runTest {
+            val payload =
+                OkHttpProvider.json.parseToJsonElement(
+                    """
+                    {"plugins": [
+                        {"name": "a", "servers": [
+                            {"name": "s1", "state": "hermes_not_connected"},
+                            {"name": "s2", "state": "some_future_state", "sentence": "Why"}
+                        ]},
+                        {"name": "b", "settings_schema": [
+                            {"key": "k1", "type": "some_future_type", "label": "K1"},
+                            {"key": "k2", "type": "string", "label": "K2"}
+                        ]}
+                    ]}
+                    """.trimIndent(),
+                )
+
+            val plugins = pluginRepo { _, _ -> payload }.listPlugins()
+
+            assertEquals(listOf("a", "b"), plugins.map { it.name })
+            assertEquals(
+                listOf(PluginServerState.HERMES_NOT_CONNECTED, PluginServerState.UNKNOWN),
+                plugins[0].servers.map { it.state },
+            )
+            assertEquals(
+                listOf(PluginSettingFieldType.UNKNOWN, PluginSettingFieldType.STRING),
+                plugins[1].settingsSchema?.map { it.type },
+            )
+        }
 }

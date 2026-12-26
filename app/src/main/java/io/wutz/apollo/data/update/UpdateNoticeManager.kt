@@ -130,7 +130,7 @@ object UpdateNoticeManager {
                             if (activeCheck === thisJob && generation == channelGeneration) {
                                 failed = true
                                 if (AppUpdateCache.state.value is AppUpdateState.Checking) {
-                                    AppUpdateCache.update(AppUpdateState.Error(NETWORK_ERROR, isCheckError = true))
+                                    AppUpdateCache.update(AppUpdateState.Error(checkErrorText(e), isCheckError = true))
                                 }
                             }
                         }
@@ -158,7 +158,14 @@ object UpdateNoticeManager {
         }
     }
 
-    private val NETWORK_ERROR = UiText.res(R.string.update_msg_network_error)
+    private fun checkErrorText(error: IOException): UiText =
+        when {
+            error is GitHubHttpException && error.isRateLimit -> UiText.res(R.string.update_msg_rate_limited)
+            error is GitHubHttpException -> UiText.res(R.string.update_msg_github_error, error.code)
+            error is GitHubResponseException -> UiText.res(R.string.update_msg_unreadable_response)
+            else -> UiText.res(R.string.update_msg_network_error)
+        }
+
     private val GENERIC_CHECK_ERROR = UiText.res(R.string.update_msg_check_failed)
     private val NO_RELEASE_ERROR = UiText.res(R.string.update_msg_no_release)
     private val NO_APK_ERROR = UiText.res(R.string.update_msg_no_apk)

@@ -3,6 +3,7 @@ package io.wutz.apollo.shortcuts
 import android.content.Context
 import android.os.PersistableBundle
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -42,8 +43,13 @@ object SessionShortcuts {
     private var appContext: Context? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @VisibleForTesting
+    internal var scopeOverride: CoroutineScope? = null
+
     @Volatile
     private var lastPublished: List<SessionShortcutEntry>? = null
+
+    private fun activeScope(): CoroutineScope = scopeOverride ?: scope
 
     /**
      * Starts pruning shortcuts of a stale scope; [signedInScopes] emits the current scope, or null
@@ -55,7 +61,7 @@ object SessionShortcuts {
         appLockEnabled: Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false),
     ) {
         appContext = context.applicationContext
-        scope.launch {
+        activeScope().launch {
             // Null means signed out or AppLock enabled: every session shortcut goes.
             combine(signedInScopes, appLockEnabled) { signedInScope, locked ->
                 if (locked) null else AppShortcuts.scopeKey(signedInScope)
@@ -99,11 +105,11 @@ object SessionShortcuts {
     ) {
         val context = appContext ?: return
         if (appLockEnabled()) {
-            scope.launch { prune(null) }
+            activeScope().launch { prune(null) }
             return
         }
         val scopeKey = AppShortcuts.scopeKey(dataScope) ?: return
-        scope.launch {
+        activeScope().launch {
             runCatching {
                 val room =
                     (ShortcutManagerCompat.getMaxShortcutCountPerActivity(context) - STATIC_SHORTCUT_COUNT)
@@ -183,6 +189,13 @@ object SessionShortcuts {
             val shortcut = ShortcutManagerCompat.getDynamicShortcuts(context).firstOrNull { it.id == shortcutId }
             matchesScope(shortcut?.extras?.getString(AppShortcuts.EXTRA_SCOPE_KEY), current)
         }.getOrDefault(false)
+
+    @VisibleForTesting
+    internal fun resetForTest() {
+        appContext = null
+        lastPublished = null
+        scopeOverride = null
+    }
 
     private fun String.ellipsize(max: Int): String = if (length <= max) this else take(max - 1).trimEnd() + "…"
 }

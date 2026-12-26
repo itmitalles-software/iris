@@ -59,7 +59,7 @@ class AudioTrackPcmSink(
     init {
         val mask = if (channels == 2) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
         val minBuffer = AudioTrack.getMinBufferSize(sampleRate, mask, AudioFormat.ENCODING_PCM_16BIT)
-        bufferBytes = maxOf(minBuffer, sampleRate * frameBytes / 4)
+        bufferBytes = PcmAudio.playbackBufferBytes(minBuffer, sampleRate, frameBytes)
         track =
             AudioTrack
                 .Builder()

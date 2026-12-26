@@ -40,6 +40,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class HermesWsClientTypedSendTest {
+    private lateinit var ws: TestWsConnection
+    private val client: HermesWsConnection get() = ws.client
+
     private lateinit var mockWebServer: MockWebServer
 
     @Before
@@ -69,10 +72,11 @@ class HermesWsClientTypedSendTest {
         coEvery { DashboardSessionTokenRefresher.refreshAsync() } returns null
         every { DashboardSessionTokenRefresher.refresh() } returns null
 
-        HermesWsClient.disconnect(clearPendingMessages = true)
-        HermesWsClient.releaseExternalActivityConnectionLease()
-        HermesWsClient.releaseBackgroundConnectionLease()
-        HermesWsClient.setAppForeground(true)
+        ws = TestWsConnection()
+        client.disconnect(clearPendingMessages = true)
+        client.releaseExternalActivityConnectionLease()
+        client.releaseBackgroundConnectionLease()
+        client.setAppForeground(true)
         AuthManager.resetAuthStateForTest()
     }
 
@@ -80,12 +84,11 @@ class HermesWsClientTypedSendTest {
     fun tearDown() {
         try {
             AuthManager.resetAuthStateForTest()
-            HermesWsClient.releaseExternalActivityConnectionLease()
-            HermesWsClient.releaseBackgroundConnectionLease()
-            HermesWsClient.disconnect(clearPendingMessages = true)
-            awaitWsHandshakeForTest()
+            client.releaseExternalActivityConnectionLease()
+            client.releaseBackgroundConnectionLease()
+            ws.close()
             runBlocking {
-                withTimeout(5000) { HermesWsClient.connectionStatus.first { it == ConnectionStatus.DISCONNECTED } }
+                withTimeout(5000) { client.connectionStatus.first { it == ConnectionStatus.DISCONNECTED } }
             }
         } finally {
             try {
@@ -97,9 +100,9 @@ class HermesWsClientTypedSendTest {
     }
 
     private fun connectClient() {
-        HermesWsClient.connect()
+        client.connect()
         runBlocking {
-            withTimeout(5000) { HermesWsClient.connectionStatus.first { it == ConnectionStatus.CONNECTED } }
+            withTimeout(5000) { client.connectionStatus.first { it == ConnectionStatus.CONNECTED } }
         }
     }
 
@@ -137,7 +140,7 @@ class HermesWsClientTypedSendTest {
 
         var onSentId: String? = null
         val returnedId =
-            HermesWsClient.send(
+            client.send(
                 method = RpcMethods.SESSION_RESUME,
                 params = SessionResumeParams(sessionId = "sess-1", omitMessages = true),
                 onSent = { id -> onSentId = id },
@@ -197,7 +200,7 @@ class HermesWsClientTypedSendTest {
         connectClient()
         assertTrue(opened.await(5, TimeUnit.SECONDS))
 
-        HermesWsClient.send(
+        client.send(
             method = RpcMethods.SESSION_RESUME,
             params = SessionResumeParams(sessionId = "sess-active", omitMessages = true),
         )
@@ -250,7 +253,7 @@ class HermesWsClientTypedSendTest {
         connectClient()
         assertTrue(opened.await(5, TimeUnit.SECONDS))
 
-        HermesWsClient.send(
+        client.send(
             method = RpcMethods.SESSION_RESUME,
             params =
                 SessionResumeParams(
@@ -308,7 +311,7 @@ class HermesWsClientTypedSendTest {
         connectClient()
         assertTrue(opened.await(5, TimeUnit.SECONDS))
 
-        HermesWsClient.send(
+        client.send(
             method = RpcMethods.SESSION_CREATE,
             params = SessionCreateParams(profile = "bot-1"),
         )
@@ -360,7 +363,7 @@ class HermesWsClientTypedSendTest {
 
         var onSentId: String? = null
         val returnedId =
-            HermesWsClient.sendMessage(
+            client.sendMessage(
                 sessionId = "sess-msg-1",
                 text = "plain message",
                 onSent = { id -> onSentId = id },
@@ -415,7 +418,7 @@ class HermesWsClientTypedSendTest {
         connectClient()
         assertTrue(opened.await(5, TimeUnit.SECONDS))
 
-        HermesWsClient.sendMessage(
+        client.sendMessage(
             sessionId = "sess-msg-2",
             text = "queued message",
             queued = true,
@@ -470,7 +473,7 @@ class HermesWsClientTypedSendTest {
         connectClient()
         assertTrue(opened.await(5, TimeUnit.SECONDS))
 
-        HermesWsClient.sendMessage(
+        client.sendMessage(
             sessionId = "sess-msg-3",
             text = "un为其queued message",
             queued = false,

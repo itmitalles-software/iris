@@ -7,6 +7,8 @@ data class AuxiliaryTaskAssignment(
     val provider: String,
     val model: String,
     val base_url: String? = null,
+    /** Description of a task registered by a plugin; built-in tasks have none. */
+    val hint: String? = null,
 )
 
 @Serializable

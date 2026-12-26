@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -41,12 +40,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,9 +59,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.ToolsetConfigResponse
 import io.wutz.apollo.data.model.ToolsetEnvVar
 import io.wutz.apollo.data.model.ToolsetProvider
+import io.wutz.apollo.theme.flatCardBorder
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
@@ -70,6 +72,7 @@ import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.common.expandToggleLabels
@@ -93,11 +96,16 @@ fun ToolsetDetailScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val config = state.config
 
-    var deleteTarget by remember { mutableStateOf<ToolsetEnvVar?>(null) }
+    var deleteTargetKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val deleteTarget =
+        deleteTargetKey?.let { key ->
+            config?.providers?.flatMap { it.envVars }?.firstOrNull { it.key == key }
+        }
 
     // The VM is shared across all toolset detail entries (activity-level
     // ViewModelStoreOwner) — drive it with the CURRENT entry's toolset.
-    LaunchedEffect(name) {
+    val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(name, dataScope) {
         viewModel.setToolset(name)
         viewModel.loadConfig()
     }
@@ -106,13 +114,13 @@ fun ToolsetDetailScreen(
 
     deleteTarget?.let { envVar ->
         AlertDialog(
-            onDismissRequest = { deleteTarget = null },
+            onDismissRequest = { deleteTargetKey = null },
             title = { Text(stringResource(R.string.toolset_delete_env_title)) },
             text = { Text(stringResource(R.string.toolset_delete_env_message, envVar.key)) },
             confirmButton = {
                 Button(
                     onClick = {
-                        deleteTarget = null
+                        deleteTargetKey = null
                         viewModel.clearEnvVar(envVar.key)
                     },
                     colors =
@@ -124,7 +132,7 @@ fun ToolsetDetailScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
+                TextButton(onClick = { deleteTargetKey = null }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -168,7 +176,7 @@ fun ToolsetDetailScreen(
                     onToggleExpanded = viewModel::toggleProviderExpanded,
                     onSelectProvider = viewModel::selectProvider,
                     onSaveEnv = viewModel::saveEnvVar,
-                    onRequestDeleteEnv = { deleteTarget = it },
+                    onRequestDeleteEnv = { deleteTargetKey = it.key },
                     onRevealEnv = viewModel::revealEnvVar,
                     onHideEnv = viewModel::hideEnvVar,
                     onRunPostSetup = viewModel::runPostSetup,
@@ -419,6 +427,7 @@ private fun ToolsetEnvVarRow(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
+        border = flatCardBorder(MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -601,6 +610,7 @@ private fun PostSetupRunner(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
+        border = flatCardBorder(MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

@@ -1,10 +1,15 @@
 # Iris (formerly Apollo) — verified state
 
-_Last updated: 2026-12-21 (brand assets, Hermes TUI skin and the cron editor boundary)_
+_Last updated: 2026-12-26 (PRs #218, #219, #220, #221 merged into main @ 96d19c9a; refactor branches parked locally until after #178; v0.3.0 still on hold, handover #180)_
 
 Owner decisions are in `DECISIONS.md`; open work is in GitHub Issues
 (#4 real-phone check, #28 credential recovery after a device transfer, and
 the deferred improvement items #29-#41).
+
+**Where to continue:** the handover issue #180 (state, next steps in order, open owner
+decisions, working notes). Its checklists are #177 (device verification of the 2026-12-21
+features), #178 (landing the held-back PRs #150, #158, #161) and #179 (unit tests that reach
+the real `ApiClient`).
 
 ## Repository
 
@@ -26,9 +31,19 @@ the deferred improvement items #29-#41).
   `~/local-archive/apollo-hermes-android-before-history-rewrite-20261013.bundle`.
   GitHub may still serve old commits by SHA until support purges them.
 - Branch `pr-assets-13` only holds a PR screenshot, not app code.
+- PR evidence (Robolectric renders) lives on orphan branches `pr-assets-*`, for example
+  `pr-assets-features`, and is linked from PR bodies by commit-pinned URLs. Do not rewrite or
+  delete these branches without checking which PR bodies link them. An early set of renders on
+  `pr-assets-features` is an open owner decision (#180).
 
 ## Releases
 
+- Prepared, not released: v0.3.0 (versionCode 300). `CHANGELOG.md` has `## 0.3.0 — 2026-12-21`
+  and `fastlane/metadata/android/{en-US,de-DE}/changelogs/300.txt` exist; the tag `v0.3.0` is
+  cut only on the owner's go (BUILD.md, "Cutting a release"). Change the CHANGELOG date if
+  the tag is cut on another day. The postponed PRs #161, #158 and #150 are not in the notes.
+- The daily-use round of 2026-12-24 is on `main` under `## Unreleased`. A `v0.3.0` tag cut from
+  `main` contains it, so move those entries into the 0.3.0 section and extend `300.txt` first.
 - Latest: v0.2.0 (versionCode 200), released 2026-10-14 from the improvement
   round (see below). v0.1.6 (versionCode 106) was the full code review
   (v0.1.5 = security hotfix S1-S3, PR #21; PRs #22-#27 the rest).
@@ -50,6 +65,13 @@ the deferred improvement items #29-#41).
 - Last combined gate (2026-10-14, before merging #22-#27): 3,701 unit tests
   green, Lint 0 errors. GitHub CI on main green, including instrumented tests
   (API 34 ATD). CodeQL default setup is disabled so `codeql.yml` runs.
+- Last full local gate (2026-12-21, on `86467a32`): ktlint, colour and German-string checks,
+  lint, release and androidTest compile, 407 test classes, 4,165 unit tests, 0 failures; main CI
+  green on `80e39e05`.
+- CI job limits: Android Lint 20 minutes (it takes 6 to 10; a 10-minute limit cancelled a run and
+  failed CI Summary, #176), unit tests 25, release build and instrumented tests 20.
+  `Dispatchers.Main is used concurrently with setting it` in an unrelated test means some test
+  reached the real `ApiClient` (`docs/ARCHITECTURE.md`, "Testing Conventions"; #179).
 - Known load-sensitive tests (pass alone, failed once under heavy load):
   `HermesWsClientTest.testOpenRequestsReplayUsesTheLiveServerRequestDispatcher`
   and the `ChatViewModelSendTest` case `sendMessage while session create is in
@@ -94,12 +116,14 @@ conventions are in `docs/ARCHITECTURE.md`.
   decision page are in `~/reviews/apollo-improvements-2026-10-14/` (local).
   The owner confirmed all recommendations; deferred items are issues #29-#41.
 - Wave 1 = PRs #42-#48, wave 2 = PR #54 (one merge commit per area).
-- Release workflow: verify (SemVer tag on main, green CI Summary, CHANGELOG
+- Release workflow: verify (SemVer tag on main, green tests and builds, CHANGELOG
   section) -> build (environment `release`, the only job with the signing
   secrets) -> publish (SHA256SUMS, provenance). The signer is pinned in
   `.github/release-cert.sha256`; release notes come from CHANGELOG.md via
-  `scripts/release-notes.sh`. A tag must point at a main commit whose CI
-  Summary passed (older main commits are often cancelled by concurrency).
+  `scripts/release-notes.sh`. A tag must point at a main commit with a CI run on
+  main in which the test and build jobs really succeeded, not only the CI Summary
+  (since 2026-12-25; pushes to main always run them). Older main commits are often
+  cancelled by concurrency and need a re-run first.
 - Signing secrets live in the `release` environment (tag policy `v*`); the
   repository-level copies are deleted once a release built from the
   environment succeeded.
@@ -217,3 +241,79 @@ adb -s emulator-5580 reverse tcp:19120 tcp:19120   # app URL: http://127.0.0.1:1
   `tts.providers.<name>` / `stt.providers.<name>` with `type: command`.
 - The emulator's PulseAudio input fails on this PipeWire host ("Failed to
   initialize PA context"), so the spoken loop needs a real phone (#4).
+
+## Daily-use round, 2026-12-24
+
+- Unsent prompts: rows of a chat the gateway never stored move to `UNSENT_NEW_CHAT_ID` in
+  `ChatSendStore`; the next created chat adopts them. Current Hermes materializes a minted
+  chat on resume, so after a drop the row usually stays in its own chat as "delivery unknown".
+- `ChatNotificationService` must not stop before `PendingAnnouncements` are posted: the
+  disconnect status can arrive milliseconds after the reply.
+- Screens that clear state per server/profile use `clearOnScopeChange` (`ui/common/ScopeOwnedState.kt`),
+  not a bare `LaunchedEffect(dataScope)`, which also runs after rotation.
+- Verified on an API 37 emulator against an isolated Hermes with a stubbed model, not on a
+  physical phone. Unit tests only: config YAML error state, kanban drafts, SOUL.md editor.
+
+## Full code review, 2026-12-25
+
+- Reviewed at 80c25e94; all 60 findings fixed in #201 (security, 10), #202 (data loss and
+  unwanted actions, 12), #203 (broken features, 22) and #204 (display and handling, 16).
+  Entries are under `## Unreleased`; follow-ups and unverified parts are in #205.
+- Group chats: edit the shared document only through `GroupChatSyncDocument` (raw JSON, so
+  unknown fields, member objects and other rooms survive). Writes send the expected revision
+  and retry a bounded number of times; never take over another device's lease.
+- Shares and shortcuts reach the UI through `LaunchIntentDelivery`, once per intent and
+  independent of activity recreation.
+- Sent files are opened through the FileProvider; only `chat-send/` is exposed.
+- Events that carry a session id are filtered by the open session before they touch chat state.
+- Auxiliary model slots come from the server's task list, not from a fixed list in the app.
+- Inline math: a dollar after a digit, or an amount followed by sentence words, is a price
+  (`splitInlineMath`, `InlineMathTest`).
+- A full local `gate` needs `-Pkotlin.daemon.jvmargs=-Xmx5g` when the host is busy; the
+  default daemon heap ran out of memory once.
+- Verified on an API 37 emulator against an isolated Hermes with a stubbed model: empty login
+  fields after logout, duplicate shell hooks, code indentation next to a file, auxiliary
+  tasks, prices, image viewer in the light theme, keyboard and newest message, editable
+  server address. Not on a physical phone; billing and group chats with a desktop only in tests.
+
+## Architecture, security, follow-ups and F-Droid check, 2026-12-26
+
+Per the owner's confirmed review decisions (`~/reviews/iris-arch-security-refactor-20261226/`
+and `~/reviews/iris-merge-prs-20261226/`):
+
+- **Merged into `main` (head `96d19c9a`, all with green CI Summary + CodeQL before merge):**
+  - **PR #218** (`02c548cf`, part of `#30`, `#28`): replaces deprecated `EncryptedSharedPreferences`
+    with Android Keystore AES-256-GCM + DataStore (`LegacyEncryptedPrefsReader.kt` is the sole
+    `app/src/main/` importer of `androidx.security.crypto.*`), adds read-back-verified one-time
+    migration, raw-key SQLCipher `PRAGMA rekey` migration, and hardened `CredentialRecovery`.
+    `app/schemas/` untouched. Verified: `worker` `./gradlew gate` 449/4,507, `apollo_api37` 14/14,
+    GitHub Actions **13/13 green**.
+  - **PR #219** (`678fc454`, part of `#29`, `#205`, `#60`, `#179`): lighter background idle
+    keepalive + 300 s backoff cap, multi-provider password re-login, `NoRealApiClientRule` guard +
+    expanded `ApiClient`/draft tests, standardized RPC callers across 4 chat delegates. Verified:
+    `worker` `./gradlew gate` 447/4,506, `apollo_api37` `ChatScreenTest` 2/2 (smoke screenshot on
+    `pr-assets-219-keepalive-tests` @ `90055dd6`), GitHub Actions **13/13 green**.
+  - **PR #220** (`595d1c53`, part of `#205`, `#60`): `SessionsViewModel` refreshes loaded pages
+    (up to 10) on `sessions.changed` so deleted page 2+ rows drop even if `total` stays equal or
+    grows; `ChatCompressionDelegate`/`ChatViewModel` reloads history/usage/sessions when
+    `status.update(kind="compacted")` finishes a `pending` `/compress`; removes both
+    `Thread.sleep(5)` loops in `ChatViewModelReconnectTest`. Verified: `worker` `./gradlew gate`
+    446/4,500, `apollo_api37` 18/18 (`ChatScreenTest` 2/2, `SessionsScreenTest` 16/16; smoke
+    screenshot on `pr-assets-review-followups-205` @ `a99a57d4`), GitHub Actions **13/13 green**.
+  - **PR #221** (`96d19c9a`, part of `#34`): records verified byte-for-byte identical local double
+    clean unsigned `assemblePlay` build of `6fb152b3` (`0.3.0`/`300`, `13,538,552` bytes, SHA-256
+    `1eaaecf3fbc28d494bcb3019f6866278f0aaa9f45e25ce60135f1c56fca3efee`, 177 identical ZIP entries)
+    in `docs/FDROID.md`. GitHub Actions **5/5 green** (docs-only, 6 code jobs skipped).
+- **GitHub hygiene:** created missing `dependencies` label (referenced by `.github/dependabot.yml`
+  and PR `#116`).
+- **Parked locally (NOT pushed, held until after `#178`):**
+  - `refactor/ws-stage3b-and-chat-phase2` @ `b83798f0` (`#32` stage 3b, `#31` phase 2, `#60`
+    `ChatViewModelSendTest` split into 4 files / 92 tests): `worker` `./gradlew gate` 450/4,501.
+  - `refactor/full-codebase-pass-65` @ `cde56ba3` (`#65` full pass; commit 1 `8abe8589` compiles
+    standalone; `ChatScreen.kt` untouched): `worker` `./gradlew gate` 446/4,494, `apollo_api37`
+    44/44.
+- **Unchanged holds / unverified gates:** `#56` (`v0.3.0`), `#178` (`#150`/`#158`/`#161`), `#197`
+  (screenshots), `#116` (Kotlin 2.5.0 / CodeQL `v4.39.7`), `#34` (cross-host `fdroid build` +
+  `diffoscope`, signature decision, external `fdroiddata` MR), and physical-phone / live-server
+  checks (`#177`, `#193`, `#57`, `#4`, `#29` Doze/battery, `#30` in-place upgrade from a previously
+  installed APK, `#205` multi-provider login and compute-host `pending` `/compress`).

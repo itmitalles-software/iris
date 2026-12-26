@@ -1,4 +1,4 @@
-package io.wutz.apollo.data.remote
+package io.wutz.apollo.data.config
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

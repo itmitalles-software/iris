@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -125,7 +124,7 @@ internal fun FullBleedAgentMessage(
             remember(message.content, message.attachments) {
                 splitByMedia(message.content, message.attachments)
             }
-        segments.forEach { segment ->
+        segments.forEachIndexed { index, segment ->
             when (segment) {
                 is MessageSegment.Text -> {
                     SelectionContainer {
@@ -136,6 +135,7 @@ internal fun FullBleedAgentMessage(
                             searchQuery = searchQuery,
                             isCurrentMatch = isCurrentMatch,
                             onImageClick = onImageClick,
+                            imageCacheScope = message.id,
                         )
                     }
                 }
@@ -151,6 +151,8 @@ internal fun FullBleedAgentMessage(
                         openingPath = openingAttachmentPath,
                         canSave = canSaveAttachment,
                         onImageClick = onImageClick,
+                        frameKey = "${message.id}:$index",
+                        cacheScope = message.id,
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                 }
@@ -277,7 +279,7 @@ private fun MessageReactionButton(
                         modifier =
                             Modifier
                                 .size(48.dp)
-                                .clip(CircleShape)
+                                .clip(MaterialTheme.shapes.small)
                                 .background(
                                     if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                                 ).selectable(

@@ -2,8 +2,10 @@ package io.wutz.apollo.ui.authlogin
 
 import android.app.Application
 import android.util.Log
+import androidx.lifecycle.viewModelScope
 import io.mockk.Runs
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -11,14 +13,14 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
+import io.wutz.apollo.data.config.CleartextPolicy
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.local.AuthManager
-import io.wutz.apollo.data.remote.CleartextPolicy
 import io.wutz.apollo.data.remote.CookieManager
 import io.wutz.apollo.data.remote.FakeEncryptedCookieStore
 import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.remote.PersistentCookieJar
 import io.wutz.apollo.data.remote.SESSION_COOKIE_NAME
-import io.wutz.apollo.data.remote.ServerEndpoint
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.testutil.drainViewModelScope
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +28,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -44,6 +48,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import kotlin.concurrent.thread
 
 /**
  * Password login against an address that is not yet the saved base URL (first install, changed
@@ -55,6 +60,11 @@ class AuthLoginCookieScopeTest {
     private val oldServer = "https://old.example:9119/"
     private var activeBase = oldServer
     private var ticketAccepted = true
+    private var selectedConnection: String? = null
+
+    /** Runs on the server while the ticket, the last request of a sign-in, is being minted. */
+    private var onTicketRequest: () -> Unit = {}
+    private var status = """{"auth_required":false}"""
     private val store = FakeEncryptedCookieStore()
     private lateinit var jar: PersistentCookieJar
     private lateinit var server: MockWebServer
@@ -69,11 +79,23 @@ class AuthLoginCookieScopeTest {
                 override fun dispatch(request: RecordedRequest): MockResponse =
                     when (request.requestUrl?.encodedPath) {
                         "/api/status" -> {
-                            MockResponse().setBody("""{"auth_required":false}""")
+                            MockResponse().setBody(status)
                         }
 
                         "/" -> {
                             MockResponse().setBody("<html></html>")
+                        }
+
+                        "/api/auth/providers" -> {
+                            MockResponse().setBody(
+                                """{"providers":[{"name":"nous","display_name":"Nous","supports_password":false}]}""",
+                            )
+                        }
+
+                        "/auth/native/token" -> {
+                            MockResponse().setBody(
+                                """{"access_token":"new-session","refresh_token":"r","provider":"nous"}""",
+                            )
                         }
 
                         "/auth/password-login" -> {
@@ -83,6 +105,7 @@ class AuthLoginCookieScopeTest {
                         }
 
                         "/api/auth/ws-ticket" -> {
+                            onTicketRequest()
                             val hasSession =
                                 request.getHeader("Cookie").orEmpty().contains("$SESSION_COOKIE_NAME=new-session")
                             if (ticketAccepted && hasSession) {
@@ -131,7 +154,7 @@ class AuthLoginCookieScopeTest {
         every { AuthManager.setToken(any()) } just Runs
         every { AuthManager.setSessionCookie(any()) } just Runs
         every { AuthManager.setWsAuthParam(any()) } just Runs
-        every { AuthManager.getSelectedProfileId() } returns null
+        every { AuthManager.getSelectedProfileId() } answers { selectedConnection }
         mockkObject(ProfileSwitchCoordinator)
         coEvery { ProfileSwitchCoordinator.switchConnectionProfile(any()) } just Runs
 
@@ -159,17 +182,21 @@ class AuthLoginCookieScopeTest {
         unmockkAll()
     }
 
-    private fun loginWithPassword(): AuthLoginUiState {
+    private fun probeAs(expected: DashboardAuthMode) {
         viewModel.onBaseUrlChange(server.url("/").toString())
         viewModel.probe()
         val probed = runBlocking { withTimeout(5_000) { viewModel.uiState.first { !it.probing } } }
-        assertEquals(DashboardAuthMode.ALL, probed.authMode)
+        assertEquals(expected, probed.authMode)
+    }
+
+    private fun loginWithPassword(): AuthLoginUiState {
+        probeAs(DashboardAuthMode.ALL)
         viewModel.onUsernameChange("alice")
         viewModel.onPasswordChange("s3cret")
         viewModel.connect()
         return runBlocking {
             withTimeout(5_000) {
-                viewModel.uiState.first { !it.isLoading && (it.connectionSuccess || it.errorMessage != null) }
+                viewModel.uiState.first { !it.isLoading }
             }
         }
     }
@@ -212,5 +239,80 @@ class AuthLoginCookieScopeTest {
         assertEquals("old-session", jar.getSessionCookieValue())
         assertEquals(before, store.storedHolders("server-a").map { it.name to it.value })
         assertTrue(jar.loadForRequest(server.url("/api/status")).isEmpty())
+    }
+
+    /** Opens the authorize page like a browser: calls the app's loopback address back with a code. */
+    private fun loginWithBrowser(): AuthLoginUiState {
+        status = """{"auth_required":true,"auth_providers":["nous"],"auth_flows":["native_pkce"]}"""
+        probeAs(DashboardAuthMode.BROWSER)
+        viewModel.startBrowserLogin { page ->
+            val authorize = page.toHttpUrl()
+            val callback =
+                authorize
+                    .queryParameter("redirect_uri")!!
+                    .toHttpUrl()
+                    .newBuilder()
+                    .addQueryParameter("state", authorize.queryParameter("state"))
+                    .addQueryParameter("code", "code-1")
+                    .build()
+            thread(isDaemon = true) { callback.toUrl().readText() }
+        }
+        return runBlocking { withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } } }
+    }
+
+    private fun assertNothingCommitted(state: AuthLoginUiState) {
+        assertFalse(state.connectionSuccess)
+        assertFalse(state.browserWaiting)
+        verify(exactly = 0) { AuthManager.setBaseUrl(any()) }
+        verify(exactly = 0) { AuthManager.setToken(any()) }
+        coVerify(exactly = 0) { ProfileSwitchCoordinator.switchConnectionProfile(any()) }
+        assertEquals("old-session", jar.getSessionCookieValue())
+    }
+
+    @Test
+    fun `password login for the previous connection is discarded`() {
+        selectedConnection = "server-a"
+        onTicketRequest = { selectedConnection = "server-b" }
+
+        assertNothingCommitted(loginWithPassword())
+    }
+
+    @Test
+    fun `browser login for the previous connection is discarded`() {
+        selectedConnection = "server-a"
+        onTicketRequest = { selectedConnection = "server-b" }
+
+        assertNothingCommitted(loginWithBrowser())
+    }
+
+    @Test
+    fun `browser login without any selected connection still signs in`() {
+        // The default connection is created and selected while the first sign-in runs.
+        onTicketRequest = { selectedConnection = AuthManager.DEFAULT_PROFILE_ID }
+
+        val state = loginWithBrowser()
+
+        assertTrue("login must succeed: ${state.errorMessage}", state.connectionSuccess)
+        verify { AuthManager.setToken("ticket-1") }
+        assertEquals("new-session", jar.getSessionCookieValue())
+    }
+
+    @Test
+    fun `choosing a saved connection stops the running sign-in`() {
+        onTicketRequest = { viewModel.useExistingProfile("server-b") }
+
+        loginWithPassword()
+        // Wait for the sign-in to end by itself instead of cancelling it here.
+        runBlocking {
+            withTimeout(5_000) {
+                viewModel.viewModelScope.coroutineContext.job.children
+                    .toList()
+                    .joinAll()
+            }
+        }
+
+        verify(exactly = 0) { AuthManager.setToken(any()) }
+        verify(exactly = 0) { AuthManager.setBaseUrl(any()) }
+        assertEquals("old-session", jar.getSessionCookieValue())
     }
 }

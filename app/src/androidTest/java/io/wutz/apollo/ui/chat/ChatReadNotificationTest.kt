@@ -138,17 +138,24 @@ class ChatReadNotificationTest {
             }
 
             ReplyNotificationTracker.KIND_ACTION -> {
-                ReplyNotificationTracker.postActionNotification(context, notification)
+                ReplyNotificationTracker.postActionNotification(context, notification, sessionId)
             }
 
             ReplyNotificationTracker.KIND_REPLIED -> {
-                ReplyNotificationTracker.postRepliedNotification(context, notification)
+                ReplyNotificationTracker.postRepliedNotification(context, notification, sessionId)
             }
         }
 
         val active = awaitNotification { sbns -> sbns.any { it.id == ChatNotificationService.PENDING_NOTIFICATION_ID } }
         assertTrue("Notification ID 2 must be active in system after posting", active)
         return gen
+    }
+
+    /** A message counts as read only after it stayed on screen for a moment. */
+    private fun letVisibleMessagesCountAsRead() {
+        composeTestRule.waitForIdle()
+        composeTestRule.mainClock.advanceTimeBy(2_000)
+        composeTestRule.waitForIdle()
     }
 
     @Test
@@ -208,7 +215,7 @@ class ChatReadNotificationTest {
             )
         }
 
-        composeTestRule.waitForIdle()
+        letVisibleMessagesCountAsRead()
 
         val dismissed =
             awaitNotification { sbns -> sbns.none { it.id == ChatNotificationService.PENDING_NOTIFICATION_ID } }
@@ -297,7 +304,7 @@ class ChatReadNotificationTest {
             )
         }
 
-        composeTestRule.waitForIdle()
+        letVisibleMessagesCountAsRead()
 
         val dismissed =
             awaitNotification { sbns -> sbns.none { it.id == ChatNotificationService.PENDING_NOTIFICATION_ID } }
@@ -364,7 +371,7 @@ class ChatReadNotificationTest {
             )
         }
 
-        composeTestRule.waitForIdle()
+        letVisibleMessagesCountAsRead()
         Thread.sleep(200)
 
         assertTrue(
@@ -430,7 +437,7 @@ class ChatReadNotificationTest {
             )
         }
 
-        composeTestRule.waitForIdle()
+        letVisibleMessagesCountAsRead()
         Thread.sleep(200)
 
         assertTrue(
@@ -497,7 +504,7 @@ class ChatReadNotificationTest {
             )
         }
 
-        composeTestRule.waitForIdle()
+        letVisibleMessagesCountAsRead()
         Thread.sleep(200)
 
         assertTrue(

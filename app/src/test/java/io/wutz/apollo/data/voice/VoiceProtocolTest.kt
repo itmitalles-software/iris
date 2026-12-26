@@ -1,10 +1,10 @@
 package io.wutz.apollo.data.voice
 
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.model.VoiceCapabilities
 import io.wutz.apollo.data.model.VoiceConfigResponse
 import io.wutz.apollo.data.model.VoiceDirectionConfig
 import io.wutz.apollo.data.remote.OkHttpProvider
-import io.wutz.apollo.data.remote.ServerEndpoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

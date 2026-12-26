@@ -1,5 +1,6 @@
 package io.wutz.apollo.data.remote
 
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.ws.WsTicketResponse
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +84,25 @@ class PasswordLoginClient(
             }
         } catch (e: IOException) {
             PasswordLoginResult.ConnectionFailed(e)
+        }
+    }
+
+    /** The body of `GET /api/auth/providers`; null when the gateway lacks the endpoint or does not answer. */
+    suspend fun fetchProviders(endpoint: ServerEndpoint): String? {
+        val request =
+            Request
+                .Builder()
+                .url(endpoint.resolve("api/auth/providers").toString())
+                .get()
+                .build()
+        return try {
+            withContext(ioDispatcher) {
+                clientProvider().newCall(request).await().use { response ->
+                    if (response.isSuccessful) response.body.string() else null
+                }
+            }
+        } catch (_: IOException) {
+            null
         }
     }
 

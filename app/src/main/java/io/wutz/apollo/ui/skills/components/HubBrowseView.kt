@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -30,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,15 +54,19 @@ fun HubBrowseView(
     onHubQueryChange: (String) -> Unit,
     onSearch: (String) -> Unit,
     onClearSearch: () -> Unit,
-    onInstall: (String) -> Unit,
+    onInstall: (HubSkill) -> Unit,
     onPreviewHubSkill: (String) -> Unit,
     onScanHubSkill: (String) -> Unit,
     onClearHubScan: () -> Unit,
     onLoadHubSources: () -> Unit,
     isInstalling: Boolean,
-    installingSkillName: String?,
+    installingSkillId: String?,
 ) {
-    var hubShowDetail by remember { mutableStateOf<HubSkill?>(null) }
+    var hubDetailId by rememberSaveable { mutableStateOf<String?>(null) }
+    val hubShowDetail =
+        hubDetailId?.let { id ->
+            (state.hubResults + state.hubFeatured).firstOrNull { it.installId == id }
+        }
 
     Column(modifier = Modifier.fillMaxSize()) {
         OutlinedTextField(
@@ -100,7 +104,7 @@ fun HubBrowseView(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.medium,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions =
                 KeyboardActions(
@@ -143,10 +147,10 @@ fun HubBrowseView(
                     ) { _, hubSkill ->
                         HubSkillCard(
                             hubSkill = hubSkill,
-                            onInstall = { onInstall(hubSkill.name) },
-                            isInstalling = isInstalling && installingSkillName == hubSkill.name,
+                            onInstall = { onInstall(hubSkill) },
+                            isInstalling = isInstalling && installingSkillId == hubSkill.installId,
                             onClick = {
-                                hubShowDetail = hubSkill
+                                hubDetailId = hubSkill.installId
                                 hubSkill.identifier?.let { onPreviewHubSkill(it) }
                             },
                         )
@@ -160,9 +164,9 @@ fun HubBrowseView(
                     onLoadHubSources = onLoadHubSources,
                     onInstall = onInstall,
                     isInstalling = isInstalling,
-                    installingSkillName = installingSkillName,
+                    installingSkillId = installingSkillId,
                     onOpenDetail = { skill ->
-                        hubShowDetail = skill
+                        hubDetailId = skill.installId
                         skill.identifier?.let { onPreviewHubSkill(it) }
                     },
                 )
@@ -212,7 +216,7 @@ fun HubBrowseView(
                 }
             },
             onDismiss = {
-                hubShowDetail = null
+                hubDetailId = null
                 onClearHubScan()
             },
         )
@@ -223,9 +227,9 @@ fun HubBrowseView(
 fun HubLandingView(
     state: SkillsUiState,
     onLoadHubSources: () -> Unit,
-    onInstall: (String) -> Unit,
+    onInstall: (HubSkill) -> Unit,
     isInstalling: Boolean,
-    installingSkillName: String?,
+    installingSkillId: String?,
     onOpenDetail: (HubSkill) -> Unit,
 ) {
     when {
@@ -302,9 +306,9 @@ fun HubLandingView(
                     ) { _, hubSkill ->
                         HubSkillCard(
                             hubSkill = hubSkill,
-                            onInstall = { onInstall(hubSkill.name) },
+                            onInstall = { onInstall(hubSkill) },
                             isInstalling =
-                                isInstalling && installingSkillName == hubSkill.name,
+                                isInstalling && installingSkillId == hubSkill.installId,
                             onClick = { onOpenDetail(hubSkill) },
                         )
                     }

@@ -408,4 +408,120 @@ class TurnCorrelationTrackerTest {
             unmockkObject(ApiClient)
         }
     }
+
+    // ── Lost-completion recovery (#193) ─────────────────────────────────────
+
+    @Test
+    fun recoverReplyReturnsSingleAssistantRowAboveBoundary() {
+        val rows = listOf(row(5, "Old"), row(11, "Hello", role = "user"), row(12, "Recovered reply"))
+        val recovered = runBlocking { scriptedResolver(listOf(rows)).recoverReply("session", boundary(10)) }
+        assertEquals(RecoveredTurnReply(serverMessageId = 12, text = "Recovered reply"), recovered)
+    }
+
+    @Test
+    fun recoverReplySkipsToolCallPlaceholdersAndPicksNewestSubstantiveAssistantRow() {
+        val rows =
+            listOf(
+                row(11, "Run check", role = "user"),
+                row(12, "", role = "assistant"),
+                row(13, "Checking...", role = "assistant"),
+                row(14, "Tool output", role = "tool"),
+                row(15, "   ", role = "assistant"),
+                row(16, "All green", role = "assistant"),
+            )
+        val recovered = runBlocking { scriptedResolver(listOf(rows)).recoverReply("session", boundary(10)) }
+        assertEquals(RecoveredTurnReply(serverMessageId = 16, text = "All green"), recovered)
+    }
+
+    @Test
+    fun recoverReplyResolvesMediaOnlyAssistantRow() {
+        val rows =
+            listOf(
+                row(11, "Send chart", role = "user"),
+                row(12, "MEDIA:/tmp/chart.png", role = "assistant"),
+            )
+        val recovered = runBlocking { scriptedResolver(listOf(rows)).recoverReply("session", boundary(10)) }
+        assertEquals(RecoveredTurnReply(serverMessageId = 12, text = "MEDIA:/tmp/chart.png"), recovered)
+    }
+
+    @Test
+    fun recoverReplyFailsClosedWhenOnlyUserOrBlankAssistantRowsExist() {
+        val rows =
+            listOf(
+                row(9, "Old reply", role = "assistant"),
+                row(11, "Hello", role = "user"),
+                row(12, "", role = "assistant"),
+            )
+        assertNull(runBlocking { scriptedResolver(listOf(rows)).recoverReply("session", boundary(10)) })
+    }
+
+    @Test
+    fun recoverReplyFailsClosedWithoutRetryingWhenMultipleRealUserTurnsExist() {
+        val fetches = mutableListOf<Int>()
+        val rows =
+            listOf(
+                row(11, "First", role = "user"),
+                row(12, "First reply", role = "assistant"),
+                row(13, "Second", role = "user"),
+                row(14, "Second reply", role = "assistant"),
+            )
+        val recovered =
+            runBlocking {
+                scriptedResolver(listOf(rows, rows), fetches).recoverReply("session", boundary(10))
+            }
+        assertNull(recovered)
+        assertEquals("Multiple user turns are immediately ambiguous", 1, fetches.size)
+    }
+
+    @Test
+    fun recoverReplyIgnoresSyntheticUserMarkers() {
+        val marker =
+            SessionMessage(
+                id = 11,
+                role = "user",
+                content = JsonPrimitive("switched"),
+                display_kind = "model_switch",
+            )
+        val rows = listOf(marker, row(12, "Hello", role = "user"), row(13, "Answer", role = "assistant"))
+        val recovered = runBlocking { scriptedResolver(listOf(rows)).recoverReply("session", boundary(10)) }
+        assertEquals(RecoveredTurnReply(serverMessageId = 13, text = "Answer"), recovered)
+    }
+
+    @Test
+    fun recoverDroppedTurnReplyRequiresMatchingScopeAndConsumesBoundarySafely() {
+        val rows = listOf(row(11, "Hello", role = "user"), row(12, "Done", role = "assistant"))
+        TurnCorrelationTracker.armBoundary("scope-a", "session", 10)
+
+        // Wrong scope fails closed without clearing scope-a's boundary.
+        val wrongScope =
+            runBlocking { recoverDroppedTurnReply("scope-b", "session", scriptedResolver(listOf(rows))) }
+        assertNull(wrongScope)
+        assertNotNull(TurnCorrelationTracker.boundaryFor("scope-a", "session"))
+
+        // Correct scope recovers and clears the boundary.
+        val recovered =
+            runBlocking { recoverDroppedTurnReply("scope-a", "session", scriptedResolver(listOf(rows))) }
+        assertEquals(RecoveredTurnReply(serverMessageId = 12, text = "Done"), recovered)
+        assertNull(TurnCorrelationTracker.boundaryFor("scope-a", "session"))
+
+        // Missing boundary fails closed.
+        assertNull(runBlocking { recoverDroppedTurnReply("scope-a", "session", scriptedResolver(listOf(rows))) })
+    }
+
+    @Test
+    fun recoverDroppedTurnReplyDoesNotClearNewerBoundaryOnFailure() {
+        val stale = TurnCorrelationTracker.armBoundary("default", "session", 10)
+        assertNotNull(stale)
+        val resolver =
+            TurnRowResolver(
+                fetchLatestRows = {
+                    // Simulate a newer prompt arming while recovery is in flight.
+                    TurnCorrelationTracker.armBoundary("default", "session", 20)
+                    throw IOException("network down")
+                },
+                retryDelaysMs = listOf(0L),
+            )
+        assertNull(runBlocking { recoverDroppedTurnReply("default", "session", resolver) })
+        assertEquals(20, TurnCorrelationTracker.boundaryFor("default", "session")?.beforeMessageId)
+    }
 }
