@@ -330,8 +330,8 @@ class SessionsViewModel(
     }
 
     /**
-     * Page one for a silent refresh. When the server's list got shorter, a row below page one may be the missing one,
-     * so the other loaded pages are read again as well.
+     * Page one for a silent refresh, plus any further already-loaded pages (up to [MAX_SILENT_REFRESH_PAGES]) so
+     * rows deleted on page 2+ disappear even when new sessions keep the backend total unchanged or growing.
      */
     private suspend fun requestLoadedPages(section: HistorySection): NetworkResult<List<SessionListResponse>> {
         val archived = _uiState.value.archivedQuery
@@ -346,22 +346,23 @@ class SessionsViewModel(
             val requested = offset
             offset = pages.last().nextOffset(requested)
             // A server that does not report its offset must not keep this loop going.
-        } while (offset > requested && pages.first().total < serverTotal && offset < rawPaginationOffset)
+        } while (offset > requested && offset < rawPaginationOffset && pages.size < MAX_SILENT_REFRESH_PAGES)
         return NetworkResult.Success(pages)
     }
 
     private fun showRefreshedPages(pages: List<SessionListResponse>) {
         val first = pages.first()
-        val shrank = first.total < serverTotal
         val pagesEnd = pages.fold(0) { offset, page -> page.nextOffset(offset) }
+        val refreshed = pages.flatMap { it.sessions }.distinctBy { it.id }
+        val coveredLoadedWindow =
+            pagesEnd >= rawPaginationOffset || pages.last().sessions.size < PAGE_SIZE || first.total < serverTotal
         val sessions =
-            if (shrank) {
-                pages.flatMap { it.sessions }.distinctBy { it.id }
+            if (coveredLoadedWindow) {
+                refreshed
             } else {
-                SessionsPaging.mergeFirstPage(_uiState.value.sessions, first.sessions, PAGE_SIZE)
+                SessionsPaging.mergeFirstPage(_uiState.value.sessions, refreshed, PAGE_SIZE)
             }
-        val keptLoadedRows = sessions.size > first.sessions.size
-        rawPaginationOffset = if (shrank || !keptLoadedRows) pagesEnd else maxOf(rawPaginationOffset, pagesEnd)
+        rawPaginationOffset = if (coveredLoadedWindow) pagesEnd else maxOf(rawPaginationOffset, pagesEnd)
         serverTotal = first.total
         val paging =
             SessionsPaging.resolveInitialPaging(
@@ -423,6 +424,7 @@ class SessionsViewModel(
      */
     private companion object {
         const val PAGE_SIZE = 50
+        const val MAX_SILENT_REFRESH_PAGES = 10
         const val SEARCH_DEBOUNCE_MS = 300L
         const val MAX_STITCH_PER_PAGE = 8
         const val MAX_STITCH_ROUNDS = 3

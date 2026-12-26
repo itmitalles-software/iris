@@ -1085,4 +1085,46 @@ class ChatCompressRpcTest {
                     .content,
             )
         }
+
+    @Test
+    fun `pending compression reloads transcript and usage when compacted status arrives`() =
+        runTest {
+            val (vm, sessionId) = createViewModelWithSession(runtimeId = "runtime-123", storageId = "history-456")
+            val api = historyApi(sessionId)
+            val methodCalls = mutableListOf<String>()
+            every { HermesWsClient.request(capture(methodCalls), any(), any()) } answers {
+                if (arg<String>(0) == WsMethods.SESSION_COMPRESS) {
+                    CompletableDeferred(
+                        buildJsonObject {
+                            put("status", "pending")
+                            put("message", "still compressing")
+                        },
+                    )
+                } else {
+                    CompletableDeferred(Unit)
+                }
+            }
+
+            vm.sendMessage("/compress")
+            advanceUntilIdle()
+            coVerify(exactly = 0) { api.getSessionMessages(sessionId, any(), any(), any(), any()) }
+
+            methodCalls.clear()
+            mockEventsFlow.emit(
+                WsEvent.StatusUpdate(
+                    status = "compacted",
+                    data = mapOf("kind" to "compacted", "text" to "Context compression complete"),
+                    sessionId = "runtime-123",
+                ),
+            )
+            advanceUntilIdle()
+
+            coVerify(atLeast = 1) { api.getSessionMessages(sessionId, any(), any(), any(), any()) }
+            assertTrue(WsMethods.SESSION_CONTEXT_BREAKDOWN in methodCalls)
+            assertTrue(WsMethods.SESSION_USAGE in methodCalls)
+            assertTrue(
+                vm.uiState.value.messages
+                    .any { it.content == "Compacted summary" },
+            )
+        }
 }

@@ -60,7 +60,61 @@ internal class ChatCompressionDelegate(
         rpc.call(RpcMethods.SESSION_COMPRESS, params)
     },
 ) {
+    @Volatile
+    private var pendingCompressionGeneration: Long? = null
+
     private fun addAssistantMessage(text: UiText) = addAssistantMessage(localized(text))
+
+    fun clearPendingCompression() {
+        pendingCompressionGeneration = null
+    }
+
+    fun onGatewayError(generation: Long) {
+        if (pendingCompressionGeneration == generation) {
+            pendingCompressionGeneration = null
+        }
+    }
+
+    fun onGatewayStatusUpdate(
+        kind: String?,
+        sessionId: String?,
+        generation: Long,
+        isAgentTyping: Boolean,
+    ) {
+        val pending = pendingCompressionGeneration ?: return
+        if (pending != generation) {
+            pendingCompressionGeneration = null
+            return
+        }
+        when (kind) {
+            "ready" -> {
+                pendingCompressionGeneration = null
+            }
+
+            "compacted" -> {
+                pendingCompressionGeneration = null
+                if (sessionId == null || isAgentTyping) return
+                scope.launch(ioDispatcher) {
+                    if (!isCurrent(sessionId, generation)) return@launch
+                    val reloaded = reloadHistory(sessionId, generation)
+                    if (!isCurrent(sessionId, generation)) return@launch
+                    if (!reloaded) {
+                        addAssistantMessage(
+                            localized(
+                                UiText.res(
+                                    R.string.chat_msg_compressed_history_incomplete,
+                                    localized(UiText.res(R.string.chat_msg_context_compressed)),
+                                ),
+                            ),
+                        )
+                    }
+                    fetchContextUsage()
+                    loadSessions()
+                    if (isCurrent(sessionId, generation)) onServerPresenceConfirmed()
+                }
+            }
+        }
+    }
 
     fun compressSession(focusTopic: String) {
         val sessionId = uiState.value.currentSessionId
@@ -72,6 +126,7 @@ internal class ChatCompressionDelegate(
             return
         }
         if (uiState.value.isCompressing) return
+        pendingCompressionGeneration = null
         val generation = sessionGeneration()
         val current = { isCurrent(sessionId, generation) }
         uiState.update { it.copy(isCompressing = true, compressionStatus = SystemNotice.COMPRESSING_CONTEXT) }
@@ -118,10 +173,12 @@ internal class ChatCompressionDelegate(
             throw IllegalStateException("Unrecognized session.compress response; history was not reconciled")
         }
         if (response.status == STATUS_PENDING) {
-            // The compression outlived the gateway's wait and goes on there; nothing to reconcile yet.
+            // The compression outlived the gateway's wait and goes on there; reload when compacted arrives.
+            pendingCompressionGeneration = generation
             addAssistantMessage(response.message ?: localized(UiText.res(R.string.chat_msg_compress_pending)))
             return
         }
+        pendingCompressionGeneration = null
         val aborted = response.status == STATUS_ABORTED || response.summary?.aborted == true
         var historyIncomplete = false
         if (response.messages == null || aborted) {

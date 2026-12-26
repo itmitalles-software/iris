@@ -1340,6 +1340,18 @@ class ChatViewModel(
                 }
             }
 
+            is WsEvent.StatusUpdate -> {
+                val current = sessionContext.effectiveSessionId
+                if (event.sessionId == null || current == null || event.sessionId == current) {
+                    compressionDelegate.onGatewayStatusUpdate(
+                        kind = event.data?.get("kind") as? String,
+                        sessionId = _uiState.value.currentSessionId,
+                        generation = sessionGeneration,
+                        isAgentTyping = _uiState.value.isAgentTyping,
+                    )
+                }
+            }
+
             is WsEvent.MessageToken -> {
                 // The interrupted partial is already sealed. Wait for its authoritative
                 // completion instead of letting trailing deltas create a second stream.
@@ -1498,7 +1510,10 @@ class ChatViewModel(
             }
 
             is WsEvent.GatewayError -> {
-                // Reducer already set errorMessage; no extra VM work needed.
+                val current = sessionContext.effectiveSessionId
+                if (event.sessionId == null || current == null || event.sessionId == current) {
+                    compressionDelegate.onGatewayError(sessionGeneration)
+                }
             }
 
             is WsEvent.NotificationShow -> {
@@ -2151,6 +2166,7 @@ class ChatViewModel(
         // do not resume this key until presence is confirmed.
         sessionHasServerPresence = false
         sessionGoneRecoveryInFlight = false
+        compressionDelegate.clearPendingCompression()
         _uiState.update {
             it.copy(
                 currentSessionId = storageId,
@@ -5552,6 +5568,7 @@ class ChatViewModel(
         contextUsageDelegate.reset()
         atContextDelegate.reset()
         modelSwitchDelegate.reset()
+        compressionDelegate.clearPendingCompression()
         resumedGeneration = -1L
         hydratedGeneration = -1L
         runtimeSessionId = null
@@ -6482,6 +6499,7 @@ class ChatViewModel(
         voiceConversation.stop()
         super.onCleared()
         subagentsDelegate.closeSubagentTranscript()
+        compressionDelegate.clearPendingCompression()
         // PERF-16: Don't disconnect the global HermesWsClient singleton when
         // leaving the Chat screen — it's used by background notification reply.
     }

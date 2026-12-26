@@ -1356,6 +1356,52 @@ class SessionsViewModelTest {
     }
 
     @Test
+    fun `a session removed on a later page leaves the list even when a new session keeps total unchanged`() {
+        var rows = (1..170).map { activeRow("s-$it", 1_000 - it) }
+        serve { rows }
+        val vm = createViewModel()
+        vm.loadSessions()
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.loadMore()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(100, vm.uiState.value.sessions.size)
+
+        rows = listOf(activeRow("new-1", 2_000)) + rows.filterNot { it.id == "s-80" }
+        assertEquals(170, rows.size)
+        sessionsChanged()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(rows.take(100), vm.uiState.value.sessions)
+        assertFalse(
+            vm.uiState.value.sessions
+                .any { it.id == "s-80" },
+        )
+        assertTrue(vm.uiState.value.hasMore)
+    }
+
+    @Test
+    fun `a session removed on a later page leaves the list even when new sessions grow total`() {
+        var rows = (1..170).map { activeRow("s-$it", 1_000 - it) }
+        serve { rows }
+        val vm = createViewModel()
+        vm.loadSessions()
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.loadMore()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(100, vm.uiState.value.sessions.size)
+
+        rows = listOf(activeRow("new-2", 2_001), activeRow("new-1", 2_000)) + rows.filterNot { it.id == "s-80" }
+        assertEquals(171, rows.size)
+        sessionsChanged()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(rows.take(100), vm.uiState.value.sessions)
+        assertFalse(
+            vm.uiState.value.sessions
+                .any { it.id == "s-80" },
+        )
+        assertTrue(vm.uiState.value.hasMore)
+    }
+
+    @Test
     fun `a server change during a page load leaves no gap and finishes the page`() {
         var rows = (1..170).map { activeRow("s-$it", 1_000 - it) }
         serve(slowOffset = 100) { rows }
@@ -1370,7 +1416,7 @@ class SessionsViewModelTest {
         rows = listOf(activeRow("new", 2_000)) + rows
         sessionsChanged()
         testDispatcher.scheduler.advanceTimeBy(100)
-        assertEquals(rows.take(101), vm.uiState.value.sessions)
+        assertEquals(rows.take(100), vm.uiState.value.sessions)
         assertTrue(vm.uiState.value.isLoadingMore)
 
         testDispatcher.scheduler.advanceUntilIdle()
