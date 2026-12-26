@@ -284,7 +284,7 @@
         <item quantity="other">%d files were created since and can be deleted:</item>
     </plurals>
     <string name="checkpoints_confirm_created">Newer Hermes versions delete files the agent created after the checkpoint; older ones leave them on disk.</string>
-    <string name="checkpoints_confirm_snapshot">Hermes saves a snapshot of the current state first, so you can undo the restore from this list.</string>
+    <string name="checkpoints_confirm_snapshot">Hermes saves a snapshot of the current state first. It appears in this list, and you can restore single files from it if you change your mind.</string>
     <string name="checkpoints_confirm_rewind">The chat can be rewound by one turn: your latest message and everything after it is then removed from this conversation.</string>
     <string name="checkpoints_confirm_all_action">Restore all</string>
     <string name="checkpoints_confirm_file_title">Restore this file?</string>
