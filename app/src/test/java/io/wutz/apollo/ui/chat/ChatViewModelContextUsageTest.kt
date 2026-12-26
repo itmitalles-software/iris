@@ -115,7 +115,7 @@ class ChatViewModelContextUsageTest : ChatViewModelTestBase() {
             // invocation is still recorded and pollutes the verify(exactly = 0)).
             val paramsSlot = slot<Map<String, Any>>()
             every {
-                HermesWsClient.request(any(), capture(paramsSlot), any())
+                HermesWsClient.request(any(), capture(paramsSlot), any(), any())
             } returns CompletableDeferred<Any?>(emptyMap<String, Any?>())
 
             val (viewModel, _) = createViewModelWithSession()
@@ -146,12 +146,14 @@ class ChatViewModelContextUsageTest : ChatViewModelTestBase() {
                     WsMethods.SESSION_CONTEXT_BREAKDOWN,
                     match { it["session_id"] == JsonPrimitive("session-456") },
                     any(),
+                    any(),
                 )
             }
             verify(exactly = 0) {
                 HermesWsClient.request(
                     WsMethods.SESSION_USAGE,
                     match { it["session_id"] == JsonPrimitive("session-456") },
+                    any(),
                     any(),
                 )
             }
@@ -175,6 +177,7 @@ class ChatViewModelContextUsageTest : ChatViewModelTestBase() {
                     WsMethods.SESSION_CONTEXT_BREAKDOWN,
                     match { it["session_id"] == JsonPrimitive("runtime-456") },
                     any(),
+                    any(),
                 )
             }
             verify {
@@ -182,9 +185,26 @@ class ChatViewModelContextUsageTest : ChatViewModelTestBase() {
                     WsMethods.SESSION_USAGE,
                     match { it["session_id"] == JsonPrimitive("runtime-456") },
                     any(),
+                    any(),
                 )
             }
             assertEquals(JsonPrimitive("runtime-456"), paramsSlot.captured["session_id"])
+        }
+
+    /** Hermes 1.0 no longer answers `session.usage`: a background poll must not raise the shared error banner. */
+    @Test
+    fun contextMeterPollsWithoutTheSharedErrorEvent() =
+        runTest {
+            stubEmptySessionRests("session-a")
+            val (viewModel, _) = createViewModelWithSession()
+            advanceUntilIdle()
+            viewModel.fetchContextUsage()
+            advanceUntilIdle()
+
+            listOf(WsMethods.SESSION_CONTEXT_BREAKDOWN, WsMethods.SESSION_USAGE).forEach { method ->
+                verify(atLeast = 1) { HermesWsClient.request(method, any(), any(), suppressErrorEvent = true) }
+                verify(exactly = 0) { HermesWsClient.request(method, any(), any(), suppressErrorEvent = false) }
+            }
         }
 
     @Test
@@ -206,7 +226,7 @@ class ChatViewModelContextUsageTest : ChatViewModelTestBase() {
             // Fetch the meter so it carries the OLD model's window (1M).
             var contextMax = 1_000_000L
             var breakdownCalls = 0
-            every { HermesWsClient.request(WsMethods.SESSION_CONTEXT_BREAKDOWN, any(), any()) } answers {
+            every { HermesWsClient.request(WsMethods.SESSION_CONTEXT_BREAKDOWN, any(), any(), any()) } answers {
                 breakdownCalls++
                 CompletableDeferred<Any?>(
                     mapOf("context_max" to contextMax, "context_used" to 42025L),
@@ -270,7 +290,7 @@ class ChatViewModelContextUsageTest : ChatViewModelTestBase() {
 
             var breakdownResult: Any =
                 mapOf("context_max" to 900_000L, "context_used" to 10_000L)
-            every { HermesWsClient.request(WsMethods.SESSION_CONTEXT_BREAKDOWN, any(), any()) } answers {
+            every { HermesWsClient.request(WsMethods.SESSION_CONTEXT_BREAKDOWN, any(), any(), any()) } answers {
                 CompletableDeferred<Any?>(breakdownResult)
             }
             viewModel.fetchContextUsage()
@@ -364,7 +384,7 @@ class ChatViewModelContextUsageTest : ChatViewModelTestBase() {
             )
             advanceUntilIdle()
             var breakdownCalls = 0
-            every { HermesWsClient.request(WsMethods.SESSION_CONTEXT_BREAKDOWN, any(), any()) } answers {
+            every { HermesWsClient.request(WsMethods.SESSION_CONTEXT_BREAKDOWN, any(), any(), any()) } answers {
                 breakdownCalls++
                 CompletableDeferred<Any?>(
                     mapOf("context_max" to 262_144L),

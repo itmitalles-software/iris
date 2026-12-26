@@ -99,6 +99,10 @@ class EncryptedDataStoreSecretStore private constructor(
             file.inputStream().use { serializer.readFrom(it) }
         }
 
+    private suspend fun close() {
+        scope.coroutineContext[Job]?.cancelAndJoin()
+    }
+
     private fun applyOps(
         base: SecretStorePayload,
         ops: List<Op>,
@@ -294,12 +298,18 @@ class EncryptedDataStoreSecretStore private constructor(
         ): EncryptedDataStoreSecretStore {
             val file = storeFile(context, storeName)
             val store = open(file = file, storeName = storeName, cipher = cipher, scope = scope)
-            LegacySecretStoreMigration.migrateIfNeeded(
-                storeName = storeName,
-                target = store,
-                legacySource = legacySource,
-                readBack = { store.readBackFromDisk().asMap() },
-            )
+            try {
+                LegacySecretStoreMigration.migrateIfNeeded(
+                    storeName = storeName,
+                    target = store,
+                    legacySource = legacySource,
+                    readBack = { store.readBackFromDisk().asMap() },
+                )
+            } catch (t: Throwable) {
+                // DataStore allows one instance per file: without this the next open would fail as well.
+                withContext(NonCancellable) { store.close() }
+                throw t
+            }
             return store
         }
     }
