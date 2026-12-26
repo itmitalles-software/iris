@@ -1,6 +1,6 @@
 # Iris (formerly Apollo) — verified state
 
-_Last updated: 2026-12-25 (full code review: 60 findings fixed in #201-#204; v0.3.0 still on hold by the owner, handover #180)_
+_Last updated: 2026-12-26 (PRs #218, #219, #220, #221 merged into main @ 96d19c9a; refactor branches parked locally until after #178; v0.3.0 still on hold, handover #180)_
 
 Owner decisions are in `DECISIONS.md`; open work is in GitHub Issues
 (#4 real-phone check, #28 credential recovery after a device transfer, and
@@ -275,3 +275,45 @@ adb -s emulator-5580 reverse tcp:19120 tcp:19120   # app URL: http://127.0.0.1:1
   fields after logout, duplicate shell hooks, code indentation next to a file, auxiliary
   tasks, prices, image viewer in the light theme, keyboard and newest message, editable
   server address. Not on a physical phone; billing and group chats with a desktop only in tests.
+
+## Architecture, security, follow-ups and F-Droid check, 2026-12-26
+
+Per the owner's confirmed review decisions (`~/reviews/iris-arch-security-refactor-20261226/`
+and `~/reviews/iris-merge-prs-20261226/`):
+
+- **Merged into `main` (head `96d19c9a`, all with green CI Summary + CodeQL before merge):**
+  - **PR #218** (`02c548cf`, part of `#30`, `#28`): replaces deprecated `EncryptedSharedPreferences`
+    with Android Keystore AES-256-GCM + DataStore (`LegacyEncryptedPrefsReader.kt` is the sole
+    `app/src/main/` importer of `androidx.security.crypto.*`), adds read-back-verified one-time
+    migration, raw-key SQLCipher `PRAGMA rekey` migration, and hardened `CredentialRecovery`.
+    `app/schemas/` untouched. Verified: `worker` `./gradlew gate` 449/4,507, `apollo_api37` 14/14,
+    GitHub Actions **13/13 green**.
+  - **PR #219** (`678fc454`, part of `#29`, `#205`, `#60`, `#179`): lighter background idle
+    keepalive + 300 s backoff cap, multi-provider password re-login, `NoRealApiClientRule` guard +
+    expanded `ApiClient`/draft tests, standardized RPC callers across 4 chat delegates. Verified:
+    `worker` `./gradlew gate` 447/4,506, `apollo_api37` `ChatScreenTest` 2/2 (smoke screenshot on
+    `pr-assets-219-keepalive-tests` @ `90055dd6`), GitHub Actions **13/13 green**.
+  - **PR #220** (`595d1c53`, part of `#205`, `#60`): `SessionsViewModel` refreshes loaded pages
+    (up to 10) on `sessions.changed` so deleted page 2+ rows drop even if `total` stays equal or
+    grows; `ChatCompressionDelegate`/`ChatViewModel` reloads history/usage/sessions when
+    `status.update(kind="compacted")` finishes a `pending` `/compress`; removes both
+    `Thread.sleep(5)` loops in `ChatViewModelReconnectTest`. Verified: `worker` `./gradlew gate`
+    446/4,500, `apollo_api37` 18/18 (`ChatScreenTest` 2/2, `SessionsScreenTest` 16/16; smoke
+    screenshot on `pr-assets-review-followups-205` @ `a99a57d4`), GitHub Actions **13/13 green**.
+  - **PR #221** (`96d19c9a`, part of `#34`): records verified byte-for-byte identical local double
+    clean unsigned `assemblePlay` build of `6fb152b3` (`0.3.0`/`300`, `13,538,552` bytes, SHA-256
+    `1eaaecf3fbc28d494bcb3019f6866278f0aaa9f45e25ce60135f1c56fca3efee`, 177 identical ZIP entries)
+    in `docs/FDROID.md`. GitHub Actions **5/5 green** (docs-only, 6 code jobs skipped).
+- **GitHub hygiene:** created missing `dependencies` label (referenced by `.github/dependabot.yml`
+  and PR `#116`).
+- **Parked locally (NOT pushed, held until after `#178`):**
+  - `refactor/ws-stage3b-and-chat-phase2` @ `b83798f0` (`#32` stage 3b, `#31` phase 2, `#60`
+    `ChatViewModelSendTest` split into 4 files / 92 tests): `worker` `./gradlew gate` 450/4,501.
+  - `refactor/full-codebase-pass-65` @ `cde56ba3` (`#65` full pass; commit 1 `8abe8589` compiles
+    standalone; `ChatScreen.kt` untouched): `worker` `./gradlew gate` 446/4,494, `apollo_api37`
+    44/44.
+- **Unchanged holds / unverified gates:** `#56` (`v0.3.0`), `#178` (`#150`/`#158`/`#161`), `#197`
+  (screenshots), `#116` (Kotlin 2.5.0 / CodeQL `v4.39.7`), `#34` (cross-host `fdroid build` +
+  `diffoscope`, signature decision, external `fdroiddata` MR), and physical-phone / live-server
+  checks (`#177`, `#193`, `#57`, `#4`, `#29` Doze/battery, `#30` in-place upgrade from a previously
+  installed APK, `#205` multi-provider login and compute-host `pending` `/compress`).
