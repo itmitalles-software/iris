@@ -774,7 +774,7 @@ class ChatViewModelTest : ChatViewModelTestBase() {
             // so the await resolves without hanging.
             val paramsSlot = slot<Map<String, Any>>()
             every {
-                HermesWsClient.request(any(), capture(paramsSlot), any())
+                HermesWsClient.request(any(), capture(paramsSlot), any(), any())
             } returns CompletableDeferred<Any?>(mapOf("attached" to true))
 
             // Mock Android's Base64OutputStream constructor to avoid "Stub!" exception in JVM tests

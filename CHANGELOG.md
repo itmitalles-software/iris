@@ -31,6 +31,9 @@ other change. The entries below keep the names used at the time.
 
 ### Fixed
 
+- Unsent messages are kept again when Iris starts: a chat that changed while the
+  draft store was still opening switched drafts off until the next start.
+- A Hermes 1.0 server no longer greets every chat with a `session.usage` error.
 - Background reply notifications now recover from the REST transcript via the
   armed turn boundary when a `message.complete` event is missed during a long
   disconnect gap, failing closed when no reply can be confirmed (`#193`).
