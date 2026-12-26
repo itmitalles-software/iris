@@ -12,6 +12,8 @@ import io.wutz.apollo.data.ws.contract.RpcMethods
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -98,6 +100,23 @@ class AccountConnectorAliasRepositoryTest {
                 )
             val failure = repo.rename("conn-1", "work") as AccountConnectorResult.Failure
             assertTrue(failure.error is ConnectorError.UnsupportedBackend)
+        }
+
+    @Test fun `a taken name is told apart from other refusals with the same code`() =
+        runTest {
+            fun failing(reason: String) =
+                HermesAccountConnectorRepository(
+                    caller =
+                        fakeCaller { _, _ ->
+                            val data = buildJsonObject { put("reason", reason) }
+                            throw HermesWsClient.HermesRpcException("refused", 4090, data)
+                        },
+                )
+
+            val taken = failing("ALIAS_TAKEN").rename("conn-1", "work") as AccountConnectorResult.Failure
+            val org = failing("ORG_REQUIRED").rename("conn-1", "work") as AccountConnectorResult.Failure
+            assertTrue(taken.error is ConnectorError.AliasTaken)
+            assertFalse(org.error is ConnectorError.AliasTaken)
         }
 
     @Test fun `rename rejects an answer for another connection`() =

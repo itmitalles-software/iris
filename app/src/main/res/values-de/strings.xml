@@ -346,6 +346,7 @@
     <string name="account_connectors_alias_label">Kontoname</string>
     <string name="account_connectors_alias_label_optional">Kontoname (optional)</string>
     <string name="account_connectors_alias_hint">Kleinbuchstaben, Ziffern und Bindestriche, bis zu 32 Zeichen. Der Name unterscheidet Konten desselben Dienstes.</string>
+    <string name="account_connectors_alias_taken">Ein anderes Konto verwendet diesen Namen bereits. Wähle einen anderen.</string>
     <string name="account_connectors_alias_invalid">Nur Kleinbuchstaben, Ziffern und Bindestriche, beginnend mit Buchstabe oder Ziffer, bis zu 32 Zeichen.</string>
     <string name="account_connectors_connect_dialog_title">%1$s verbinden</string>
     <string name="account_connectors_rename_unsupported">Dieser Server kann Konten noch nicht benennen. Aktualisiere Hermes auf Version 0.22.0 oder neuer.</string>

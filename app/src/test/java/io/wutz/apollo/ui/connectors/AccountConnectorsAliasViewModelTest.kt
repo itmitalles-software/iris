@@ -142,6 +142,23 @@ class AccountConnectorsAliasViewModelTest {
             assertFalse(vm.state.value.busy)
         }
 
+    @Test fun `a taken name is explained in the app language for rename and connect`() =
+        runTest(dispatcher) {
+            advanceUntilIdle()
+            coEvery { repo.rename(any(), any()) } returns AccountConnectorResult.Failure(ConnectorError.AliasTaken())
+            coEvery { repo.connect(any(), any(), any()) } returns
+                AccountConnectorResult.Failure(ConnectorError.AliasTaken())
+
+            vm.rename("conn-1", "work")
+            advanceUntilIdle()
+            assertEquals(UiText.res(R.string.account_connectors_alias_taken), vm.state.value.error)
+            assertFalse(vm.state.value.renameUnsupported)
+
+            vm.connect("gmail", alias = "work")
+            advanceUntilIdle()
+            assertEquals(UiText.res(R.string.account_connectors_alias_taken), vm.state.value.error)
+        }
+
     @Test fun `the alias field on connect appears only for gateways that proved to be v0_22_0 or newer`() =
         runTest(dispatcher) {
             coEvery { repo.accounts() } returns

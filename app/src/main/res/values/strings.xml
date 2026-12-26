@@ -345,6 +345,7 @@
     <string name="account_connectors_alias_label">Account name</string>
     <string name="account_connectors_alias_label_optional">Account name (optional)</string>
     <string name="account_connectors_alias_hint">Lowercase letters, digits and hyphens, up to 32 characters. It tells accounts of the same service apart.</string>
+    <string name="account_connectors_alias_taken">Another account already uses this name. Choose a different one.</string>
     <string name="account_connectors_alias_invalid">Use lowercase letters, digits and hyphens only, starting with a letter or digit, up to 32 characters.</string>
     <string name="account_connectors_connect_dialog_title">Connect %1$s</string>
     <string name="account_connectors_rename_unsupported">This server cannot name accounts yet. Update Hermes to version 0.22.0 or newer.</string>

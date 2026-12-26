@@ -182,6 +182,11 @@ sealed interface ConnectorError {
         override val message: String = "Connector service is not supported by this backend.",
     ) : ConnectorError
 
+    /** Another account already has the requested name (`ALIAS_TAKEN`). */
+    data class AliasTaken(
+        override val message: String = "That name is already used.",
+    ) : ConnectorError
+
     data class MalformedEnvelope(
         override val message: String = "Malformed response envelope received from gateway.",
     ) : ConnectorError

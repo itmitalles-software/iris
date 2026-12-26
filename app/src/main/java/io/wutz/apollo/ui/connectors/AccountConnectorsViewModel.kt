@@ -244,7 +244,7 @@ class AccountConnectorsViewModel(
                     if (isCurrent(epoch)) _state.update { it.copy(renameUnsupported = true) }
                     UiText.res(R.string.account_connectors_rename_unsupported)
                 } else {
-                    UiText.raw(result.error.message)
+                    result.errorMessage()
                 }
             }
         }
@@ -353,6 +353,10 @@ class AccountConnectorsViewModel(
 
 private fun <T> AccountConnectorResult<T>.valueOrNull(): T? = (this as? AccountConnectorResult.Success)?.value
 
-/** Connector errors come from the gateway and stay raw. */
+/** Connector errors come from the gateway and stay raw, except a taken name: the user can fix that one. */
 private fun AccountConnectorResult<*>.errorMessage(): UiText? =
-    (this as? AccountConnectorResult.Failure)?.error?.message?.let(UiText::raw)
+    when (val error = (this as? AccountConnectorResult.Failure)?.error) {
+        null -> null
+        is ConnectorError.AliasTaken -> UiText.res(R.string.account_connectors_alias_taken)
+        else -> UiText.raw(error.message)
+    }
