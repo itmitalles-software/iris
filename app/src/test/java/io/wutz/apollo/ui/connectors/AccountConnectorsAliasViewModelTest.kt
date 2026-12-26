@@ -138,7 +138,7 @@ class AccountConnectorsAliasViewModelTest {
             advanceUntilIdle()
 
             assertFalse(vm.state.value.renameUnsupported)
-            assertEquals(UiText.raw(ConnectorError.RequestFailed().message), vm.state.value.error)
+            assertEquals(UiText.res(R.string.session_integrations_err_request_failed), vm.state.value.error)
             assertFalse(vm.state.value.busy)
         }
 

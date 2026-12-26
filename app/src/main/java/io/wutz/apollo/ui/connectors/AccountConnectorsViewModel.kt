@@ -155,7 +155,7 @@ class AccountConnectorsViewModel(
                         loading = false,
                         unavailable = false,
                         error =
-                            listResult.errorOrNull()?.message?.let(UiText::raw) ?: catalogResult.errorMessage()
+                            listResult.errorOrNull()?.toUiText() ?: catalogResult.errorMessage()
                                 ?: accountsResult.errorMessage() ?: policyResult.errorMessage(),
                         catalog = catalogResult.valueOrNull().orEmpty(),
                         connectorStates = listResult.getOrNull().orEmpty(),
@@ -340,7 +340,7 @@ class AccountConnectorsViewModel(
                     }
 
                     is AccountConnectorResult.Failure -> {
-                        _state.update { it.copy(error = UiText.raw(result.error.message)) }
+                        _state.update { it.copy(error = result.error.toUiText()) }
                     }
                 }
             }
@@ -353,10 +353,7 @@ class AccountConnectorsViewModel(
 
 private fun <T> AccountConnectorResult<T>.valueOrNull(): T? = (this as? AccountConnectorResult.Success)?.value
 
-/** Connector errors come from the gateway and stay raw, except a taken name: the user can fix that one. */
 private fun AccountConnectorResult<*>.errorMessage(): UiText? =
-    when (val error = (this as? AccountConnectorResult.Failure)?.error) {
-        null -> null
-        is ConnectorError.AliasTaken -> UiText.res(R.string.account_connectors_alias_taken)
-        else -> UiText.raw(error.message)
-    }
+    (this as? AccountConnectorResult.Failure)?.error?.toUiText()
+
+private fun ConnectorError.toUiText(): UiText = UiText.res(messageRes())

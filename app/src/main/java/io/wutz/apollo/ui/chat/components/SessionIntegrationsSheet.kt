@@ -58,6 +58,7 @@ import io.wutz.apollo.ui.chat.ConnectorUiItem
 import io.wutz.apollo.ui.chat.ConnectorsLoadPhase
 import io.wutz.apollo.ui.common.FilledTonalButton
 import io.wutz.apollo.ui.common.OutlinedButton
+import io.wutz.apollo.ui.connectors.messageRes
 
 /**
  * Visual elements for a connector status badge.
@@ -166,48 +167,7 @@ fun mapLoadPhaseErrorMessage(loadPhase: ConnectorsLoadPhase): String? =
     }
 
 @Composable
-fun mapConnectorErrorMessage(error: ConnectorError): String =
-    when (error) {
-        is ConnectorError.InvalidParams -> {
-            stringResource(R.string.session_integrations_err_invalid_params)
-        }
-
-        is ConnectorError.NotOwner -> {
-            stringResource(R.string.session_integrations_err_not_owner)
-        }
-
-        is ConnectorError.Unavailable -> {
-            stringResource(R.string.session_integrations_err_unavailable)
-        }
-
-        is ConnectorError.UnsupportedRuntime -> {
-            stringResource(R.string.session_integrations_err_unsupported_runtime)
-        }
-
-        is ConnectorError.UnsupportedBackend -> {
-            stringResource(R.string.session_integrations_err_unsupported_backend)
-        }
-
-        is ConnectorError.RequestFailed -> {
-            stringResource(R.string.session_integrations_err_request_failed)
-        }
-
-        is ConnectorError.InvalidResponse, is ConnectorError.MalformedEnvelope -> {
-            stringResource(R.string.session_integrations_err_invalid_response)
-        }
-
-        is ConnectorError.NetworkError -> {
-            stringResource(R.string.session_integrations_err_network)
-        }
-
-        is ConnectorError.AliasTaken -> {
-            stringResource(R.string.account_connectors_alias_taken)
-        }
-
-        is ConnectorError.Other -> {
-            stringResource(R.string.session_integrations_err_generic)
-        }
-    }
+fun mapConnectorErrorMessage(error: ConnectorError): String = stringResource(error.messageRes())
 
 @Composable
 fun mapActionErrorMessage(rawError: String?): String =

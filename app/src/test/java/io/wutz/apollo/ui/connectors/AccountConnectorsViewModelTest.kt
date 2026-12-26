@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.wutz.apollo.R
 import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.model.AccountConnectorResult
 import io.wutz.apollo.data.model.ConnectorCatalogEntry
@@ -180,7 +181,7 @@ class AccountConnectorsViewModelTest {
             coEvery { repo.listConnectors() } returns ConnectorListResult.Error(ConnectorError.NetworkError())
             advanceUntilIdle()
             assertFalse(vm.state.value.unavailable)
-            assertEquals(UiText.raw(ConnectorError.NetworkError().message), vm.state.value.error)
+            assertEquals(UiText.res(R.string.session_integrations_err_network), vm.state.value.error)
         }
 
     @Test fun `profile change clears prior unavailable state`() =
@@ -230,12 +231,12 @@ class AccountConnectorsViewModelTest {
                 AccountConnectorResult.Failure(ConnectorError.RequestFailed("authorization failed"))
             vm.connect("drive")
             advanceUntilIdle()
-            assertEquals(UiText.raw("authorization failed"), vm.state.value.error)
+            assertEquals(UiText.res(R.string.session_integrations_err_request_failed), vm.state.value.error)
             coEvery { repo.remove("c1") } returns
                 AccountConnectorResult.Failure(ConnectorError.RequestFailed("remove failed"))
             vm.remove("c1")
             advanceUntilIdle()
-            assertEquals(UiText.raw("remove failed"), vm.state.value.error)
+            assertEquals(UiText.res(R.string.session_integrations_err_request_failed), vm.state.value.error)
             assertFalse(vm.state.value.busy)
         }
 

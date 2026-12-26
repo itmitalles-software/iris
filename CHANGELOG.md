@@ -37,6 +37,8 @@ other change. The entries below keep the names used at the time.
 
 ### Fixed
 
+- Account connectors: error messages follow the app language instead of always
+  being English.
 - Background reply notifications now recover from the REST transcript via the
   armed turn boundary when a `message.complete` event is missed during a long
   disconnect gap, failing closed when no reply can be confirmed (`#193`).
