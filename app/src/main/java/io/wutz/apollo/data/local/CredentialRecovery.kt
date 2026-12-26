@@ -56,7 +56,13 @@ fun Throwable.credentialFailureKind(): CredentialFailureKind {
     while (current != null && depth < MAX_CAUSE_DEPTH) {
         val error: Throwable = current
         // AEADBadTagException, the failed GCM authentication of Tink and Keystore, is a BadPaddingException.
-        if (error is BadPaddingException) return CredentialFailureKind.TAG_MISMATCH
+        // MissingKeystoreKeyException subclasses BadPaddingException; KeyPermanentlyInvalidatedException means
+        // the Keystore key can never decrypt the sealed store again.
+        if (error is BadPaddingException ||
+            error.javaClass.name == "android.security.keystore.KeyPermanentlyInvalidatedException"
+        ) {
+            return CredentialFailureKind.TAG_MISMATCH
+        }
         if (error is GeneralSecurityException ||
             error is ProviderException ||
             error.javaClass.name == "android.security.KeyStoreException"

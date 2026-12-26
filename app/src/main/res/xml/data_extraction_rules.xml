@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Iris stores credentials in EncryptedSharedPreferences and chat history in a
-    SQLCipher database. Both are keyed by the Android Keystore, which never leaves
+    Iris stores credentials in Keystore-backed DataStore secret stores (and
+    legacy EncryptedSharedPreferences during migration) and chat history in a
+    SQLCipher database. All are keyed by the Android Keystore, which never leaves
     the device, so restored copies are undecryptable. Exclude every domain from
     cloud backup AND device-to-device transfer (allowBackup="false" no longer
     stops device transfer for targetSdk 31+).

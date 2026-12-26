@@ -2,8 +2,6 @@ package io.wutz.apollo.data.local
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -44,7 +42,6 @@ class Issue647ProfileUrlTest {
     private lateinit var testContext: Context
 
     @Before
-    @Suppress("DEPRECATION") // Mocks the deprecated security-crypto API.
     fun setUp() {
         mockPrefs = mockk(relaxed = true)
         every { mockPrefs.getString("server_custom_headers", null) } returns null
@@ -70,21 +67,9 @@ class Issue647ProfileUrlTest {
         val tempFile = java.io.File(tempDir, "server_store.json")
         if (tempFile.exists()) tempFile.delete()
 
-        mockkStatic(EncryptedSharedPreferences::class)
-        every {
-            EncryptedSharedPreferences.create(
-                any<String>(),
-                any<String>(),
-                any<Context>(),
-                any<EncryptedSharedPreferences.PrefKeyEncryptionScheme>(),
-                any<EncryptedSharedPreferences.PrefValueEncryptionScheme>(),
-            )
-        } returns mockPrefs
+        AuthManager.secretStoreFactory = { _, _, _ -> SharedPreferencesSecretStore(mockPrefs) }
 
-        mockkStatic(MasterKeys::class)
-        every { MasterKeys.getOrCreate(any()) } returns "mockMasterKey"
-
-        val field = AuthManager::class.java.getDeclaredField("prefsDeferred")
+        val field = AuthManager::class.java.getDeclaredField("storeDeferred")
         field.isAccessible = true
         field.set(AuthManager, null)
 
@@ -106,6 +91,7 @@ class Issue647ProfileUrlTest {
         // server_store.json and surface as UncaughtExceptionsBeforeTest
         // phantoms in whichever test class runs next.
         kotlinx.coroutines.runBlocking { AuthManager.resetAndAwaitForTest() }
+        AuthManager.resetSecretStoreFactoryForTest()
         val tempDir = java.io.File(System.getProperty("java.io.tmpdir") ?: "/tmp")
         val tempFile = java.io.File(tempDir, "server_store.json")
         if (tempFile.exists()) tempFile.delete()
