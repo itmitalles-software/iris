@@ -7,7 +7,7 @@ import io.wutz.apollo.data.model.parseUsageSnapshot
 import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.remote.safeApiCall
-import io.wutz.apollo.data.ws.contract.HermesRpcCaller
+import io.wutz.apollo.data.ws.contract.QuietHermesRpcCaller
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SessionIdParams
 import io.wutz.apollo.data.ws.contract.TypedRpcCaller
@@ -35,7 +35,8 @@ internal class ChatContextUsageDelegate(
     private val runtimeSessionId: () -> String?,
     private val isModelSwitchPending: () -> Boolean,
     private val applyModelInfo: (ModelInfoResponse) -> Unit,
-    private val rpc: TypedRpcCaller = HermesRpcCaller,
+    // A background poll: failures keep the last values and never reach the shared error banner.
+    private val rpc: TypedRpcCaller = QuietHermesRpcCaller,
 ) {
     /** Last confirmed model label pushed by SessionInfo or SessionResume from backend (issue #1103). */
     var lastConfirmedSessionModel: String? = null

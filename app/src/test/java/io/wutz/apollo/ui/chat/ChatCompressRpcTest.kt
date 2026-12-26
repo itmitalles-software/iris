@@ -162,7 +162,7 @@ class ChatCompressRpcTest {
 
             val methodCalls = mutableListOf<String>()
             every {
-                HermesWsClient.request(capture(methodCalls), any(), any())
+                HermesWsClient.request(capture(methodCalls), any(), any(), any())
             } answers {
                 CompletableDeferred<Any?>(null)
             }
@@ -213,7 +213,7 @@ class ChatCompressRpcTest {
             val methodCalls = mutableListOf<String>()
             val paramsCalls = mutableListOf<Map<String, Any>>()
             every {
-                HermesWsClient.request(capture(methodCalls), capture(paramsCalls), any())
+                HermesWsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
             } answers {
                 CompletableDeferred<Any?>(null)
             }
@@ -236,7 +236,7 @@ class ChatCompressRpcTest {
             val methodCalls = mutableListOf<String>()
             val paramsCalls = mutableListOf<Map<String, Any>>()
             every {
-                HermesWsClient.request(capture(methodCalls), capture(paramsCalls), any())
+                HermesWsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
             } answers {
                 CompletableDeferred<Any?>(null)
             }
@@ -259,7 +259,7 @@ class ChatCompressRpcTest {
             val methodCalls = mutableListOf<String>()
             val paramsCalls = mutableListOf<Map<String, Any>>()
             every {
-                HermesWsClient.request(capture(methodCalls), capture(paramsCalls), any())
+                HermesWsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
             } answers {
                 CompletableDeferred<Any?>(null)
             }
@@ -283,7 +283,7 @@ class ChatCompressRpcTest {
             val methodCalls = mutableListOf<String>()
             val paramsCalls = mutableListOf<Map<String, Any>>()
             every {
-                HermesWsClient.request(capture(methodCalls), capture(paramsCalls), any())
+                HermesWsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
             } answers {
                 CompletableDeferred<Any?>(null)
             }
@@ -839,7 +839,7 @@ class ChatCompressRpcTest {
 
             val methodCalls = mutableListOf<String>()
             every {
-                HermesWsClient.request(capture(methodCalls), any(), any())
+                HermesWsClient.request(capture(methodCalls), any(), any(), any())
             } answers {
                 val method = arg<String>(0)
                 if (method == WsMethods.SESSION_COMPRESS) {
@@ -1092,7 +1092,7 @@ class ChatCompressRpcTest {
             val (vm, sessionId) = createViewModelWithSession(runtimeId = "runtime-123", storageId = "history-456")
             val api = historyApi(sessionId)
             val methodCalls = mutableListOf<String>()
-            every { HermesWsClient.request(capture(methodCalls), any(), any()) } answers {
+            every { HermesWsClient.request(capture(methodCalls), any(), any(), any()) } answers {
                 if (arg<String>(0) == WsMethods.SESSION_COMPRESS) {
                     CompletableDeferred(
                         buildJsonObject {
