@@ -46,6 +46,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.NavigationController
 import io.wutz.apollo.R
 import io.wutz.apollo.SkillsScreen
+import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.AnalyticsDailyEntry
 import io.wutz.apollo.data.model.ModelsAnalyticsModelEntry
 import io.wutz.apollo.theme.LocalHermesStatusColors
@@ -68,10 +69,9 @@ fun AnalyticsScreen(
     val application = LocalContext.current.applicationContext as Application
     val viewModel: AnalyticsViewModel = viewModel { AnalyticsViewModel(application) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) {
-        if (state.usage == null && state.models == null) viewModel.load()
-    }
+    LaunchedEffect(dataScope) { viewModel.loadForCurrentScope() }
 
     HermesScaffold(
         title = { Text(stringResource(R.string.screen_analytics)) },
@@ -82,14 +82,16 @@ fun AnalyticsScreen(
     ) {
         when {
             state.isLoading && state.usage == null && state.models == null -> {
-                SkeletonListState()
+                WithDayRange(selected = state.days, onSelect = viewModel::setDays) { SkeletonListState() }
             }
 
             state.errorMessage != null && state.usage == null && state.models == null -> {
-                ErrorState(
-                    message = state.errorMessage?.asString() ?: stringResource(R.string.error_unknown),
-                    onRetry = { viewModel.load() },
-                )
+                WithDayRange(selected = state.days, onSelect = viewModel::setDays) {
+                    ErrorState(
+                        message = state.errorMessage?.asString() ?: stringResource(R.string.error_unknown),
+                        onRetry = { viewModel.load() },
+                    )
+                }
             }
 
             state.usage == null && state.models == null -> {
@@ -109,6 +111,19 @@ fun AnalyticsScreen(
                 )
             }
         }
+    }
+}
+
+/** Keeps the day range reachable while a window loads or after it failed, so the user can switch back. */
+@Composable
+private fun WithDayRange(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.padding(listContentPadding)) { DayRangeSelector(selected = selected, onSelect = onSelect) }
+        Box(Modifier.weight(1f)) { content() }
     }
 }
 
@@ -147,7 +162,7 @@ private fun AnalyticsContent(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.medium,
                 ) {
                     Box(
                         modifier =
@@ -311,7 +326,7 @@ private fun TotalsCard(totals: io.wutz.apollo.data.model.AnalyticsTotals) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -380,7 +395,7 @@ private fun DailyCostChart(entries: List<AnalyticsDailyEntry>) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             if (maxCost <= 0.0) {
@@ -443,7 +458,7 @@ private fun ModelRow(model: ModelsAnalyticsModelEntry) {
     val status = LocalHermesStatusColors.current
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
@@ -494,7 +509,7 @@ private fun ModelEntryRow(entry: io.wutz.apollo.data.model.AnalyticsModelEntry) 
     val status = LocalHermesStatusColors.current
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Row(
             modifier =
@@ -539,7 +554,7 @@ private fun ModelEntryRow(entry: io.wutz.apollo.data.model.AnalyticsModelEntry) 
 private fun SkillRow(skill: io.wutz.apollo.data.model.AnalyticsSkillEntry) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Row(
             modifier =
@@ -576,7 +591,7 @@ private fun SkillRow(skill: io.wutz.apollo.data.model.AnalyticsSkillEntry) {
 private fun ToolRow(tool: io.wutz.apollo.data.model.AnalyticsToolUsage) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Row(
             modifier =

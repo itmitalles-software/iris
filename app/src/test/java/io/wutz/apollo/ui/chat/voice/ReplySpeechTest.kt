@@ -81,27 +81,33 @@ class ReplySpeechTest {
 
     private val stream = FakeStream()
     private val sinks = mutableListOf<FakeSink>()
+    private var sinkCalls = 0
     private val listener = Recorder()
     private val relayed = mutableListOf<String>()
     private var relayResult = CompletableDeferred<Boolean>()
 
-    private fun TestScope.speech(stallMs: Long = 20_000L) =
-        ReplySpeech(
-            scope = this,
-            listener = listener,
-            streamFactory = { callbacks ->
-                stream.callbacks = callbacks
-                stream
-            },
-            sinkFactory = { rate, channels, onDrained -> FakeSink(rate, channels, onDrained).also { sinks += it } },
-            relaySpeaker = { text, onPlaying ->
-                relayed += text
-                onPlaying()
-                relayResult.await()
-            },
-            clock = { testScheduler.currentTime },
-            stallTimeoutMs = stallMs,
-        ).also { it.open() }
+    private fun TestScope.speech(
+        stallMs: Long = 20_000L,
+        sinkAvailable: Boolean = true,
+    ) = ReplySpeech(
+        scope = this,
+        listener = listener,
+        streamFactory = { callbacks ->
+            stream.callbacks = callbacks
+            stream
+        },
+        sinkFactory = { rate, channels, onDrained ->
+            sinkCalls++
+            if (sinkAvailable) FakeSink(rate, channels, onDrained).also { sinks += it } else null
+        },
+        relaySpeaker = { text, onPlaying ->
+            relayed += text
+            onPlaying()
+            relayResult.await()
+        },
+        clock = { testScheduler.currentTime },
+        stallTimeoutMs = stallMs,
+    ).also { it.open() }
 
     @Test
     fun `streamed reply plays PCM and finishes after the audio drained`() =
@@ -313,5 +319,29 @@ class ReplySpeechTest {
             assertEquals(listOf("open", "text:A.", "done"), stream.calls)
             speech.cancel()
             advanceUntilIdle()
+        }
+
+    @Test
+    fun `a format without a usable sink is spoken through the relay`() =
+        runTest {
+            val speech = speech(sinkAvailable = false)
+            speech.append("Hello ")
+            stream.callbacks.onFormat(22_050, 1)
+            stream.callbacks.onPcm(byteArrayOf(1, 2))
+            stream.callbacks.onPcm(byteArrayOf(3, 4))
+            speech.append("world.")
+            runCurrent()
+            assertEquals(emptyList<String>(), listener.events)
+            assertEquals(emptyList<String>(), relayed)
+            assertEquals(1, sinkCalls)
+
+            speech.finish()
+            stream.callbacks.onEnd()
+            runCurrent()
+            assertEquals(listOf("Hello world."), relayed)
+
+            relayResult.complete(true)
+            advanceUntilIdle()
+            assertEquals(listOf("audio", "finished"), listener.events)
         }
 }

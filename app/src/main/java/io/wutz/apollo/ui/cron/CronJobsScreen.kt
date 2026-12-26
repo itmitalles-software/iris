@@ -39,12 +39,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +65,7 @@ import io.wutz.apollo.data.model.CronBlueprintField
 import io.wutz.apollo.data.model.CronJob
 import io.wutz.apollo.data.model.DeliveryTarget
 import io.wutz.apollo.theme.LocalSpacing
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.ConfirmDialog
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
@@ -75,8 +76,10 @@ import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import io.wutz.apollo.ui.common.listContentPadding
 import io.wutz.apollo.ui.common.listItemSpacing
 import io.wutz.apollo.ui.common.rememberSyncedTextFieldState
@@ -94,7 +97,7 @@ fun CronJobsScreen(
     var selectedJob by remember { mutableStateOf<CronJob?>(null) }
 
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
         viewModel.loadCronJobs()
     }
 
@@ -152,6 +155,7 @@ fun CronJobsScreen(
                                 CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                                 ),
+                            border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
                         ) {
                             Column(modifier = Modifier.padding(spacing.md)) {
                                 val displayState = CronJobDisplayState.from(job.state)
@@ -305,6 +309,7 @@ fun CronJobsScreen(
     if (state.editorState.isOpen) {
         CronJobEditorDialog(
             state = state.editorState,
+            hasChanges = state.editorHasChanges,
             onFieldChange = { name, value -> viewModel.updateEditorField(name, value) },
             onToggleNoAgent = { viewModel.toggleNoAgent() },
             onToggleRunContinuity = { viewModel.toggleRunContinuity() },
@@ -411,6 +416,7 @@ fun CronJobsScreen(
 @Composable
 fun CronJobEditorDialog(
     state: CronJobEditorState,
+    hasChanges: Boolean,
     onFieldChange: (String, String) -> Unit,
     onToggleNoAgent: () -> Unit,
     onToggleRunContinuity: () -> Unit,
@@ -421,12 +427,14 @@ fun CronJobEditorDialog(
     onDismiss: () -> Unit,
     onClearToast: () -> Unit,
 ) {
-    var showDiscardConfirm by remember { mutableStateOf(false) }
-    val hasChanges =
-        state.name.isNotEmpty() || state.schedule.isNotEmpty() ||
-            state.prompt.isNotEmpty() || state.skills.isNotEmpty() ||
-            state.monitor_script.isNotEmpty() || state.monitor_url.isNotEmpty() ||
-            state.monitorMode != "off"
+    var showDiscardConfirm by rememberSaveable { mutableStateOf(false) }
+    val requestDismiss: () -> Unit = {
+        if (hasChanges) {
+            showDiscardConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
 
     val promptTextFieldState =
         rememberSyncedTextFieldState(state.prompt) { onFieldChange("prompt", it) }
@@ -436,13 +444,7 @@ fun CronJobEditorDialog(
     ToastEffect(toastMessage = state.toastMessage, onClearToast = onClearToast)
 
     Dialog(
-        onDismissRequest = {
-            if (hasChanges && !state.isNew) {
-                showDiscardConfirm = true
-            } else {
-                onDismiss()
-            }
-        },
+        onDismissRequest = requestDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Card(
@@ -465,16 +467,7 @@ fun CronJobEditorDialog(
                         },
                     )
                 },
-                navigationIcon =
-                    NavIcon.Back(
-                        onBack = {
-                            if (hasChanges && !state.isNew) {
-                                showDiscardConfirm = true
-                            } else {
-                                onDismiss()
-                            }
-                        },
-                    ),
+                navigationIcon = NavIcon.Back(onBack = requestDismiss),
                 actions = {
                     if (!state.isLoading) {
                         IconButton(

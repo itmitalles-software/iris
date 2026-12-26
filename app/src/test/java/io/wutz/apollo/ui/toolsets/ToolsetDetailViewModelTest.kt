@@ -7,6 +7,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.ActionStatusResponse
 import io.wutz.apollo.data.model.EnvVarRevealResponse
 import io.wutz.apollo.data.model.ToolsetConfigResponse
@@ -21,6 +22,7 @@ import io.wutz.apollo.data.remote.mapHttpError
 import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.toUiText
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -91,6 +93,7 @@ class ToolsetDetailViewModelTest {
 
     @After
     fun tearDown() {
+        AuthManager.resetAuthStateForTest()
         unmockkAll()
     }
 
@@ -347,5 +350,50 @@ class ToolsetDetailViewModelTest {
         assertNull(vm.uiState.value.postSetup)
         assertEquals(UiText.res(R.string.toolsets_msg_setup_spawn_rejected), vm.uiState.value.toastMessage)
         coVerify(exactly = 0) { mockApi.getActionStatus(any()) }
+    }
+
+    @Test
+    fun `the same toolset of another server starts over and ignores the old server's answer`() {
+        AuthManager.setBaseUrlForTest("http://server-a/")
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockApi.getToolsetConfig("web") } coAnswers {
+            gate.await()
+            Response.success(config)
+        }
+        val vm = ToolsetDetailViewModel()
+        vm.setToolset("web")
+        vm.loadConfig()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        AuthManager.setBaseUrlForTest("http://server-b/")
+        vm.setToolset("web")
+        assertFalse(vm.uiState.value.isLoading)
+        gate.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertNull(vm.uiState.value.config)
+    }
+
+    @Test
+    fun `revealed keys and drafts do not follow to another server`() {
+        AuthManager.setBaseUrlForTest("http://server-a/")
+        coEvery { mockApi.revealEnvVar(any()) } returns
+            Response.success(EnvVarRevealResponse(key = "KEY_A", value = "secret-of-a"))
+        val vm = createViewModel()
+        vm.revealEnvVar("KEY_A")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(mapOf("KEY_A" to "secret-of-a"), vm.uiState.value.revealedValues)
+
+        // Same scope: nothing is dropped (rotation, returning to the page).
+        vm.setToolset("web")
+        assertEquals(mapOf("KEY_A" to "secret-of-a"), vm.uiState.value.revealedValues)
+
+        AuthManager.setBaseUrlForTest("http://server-b/")
+        vm.setToolset("web")
+        assertTrue(
+            vm.uiState.value.revealedValues
+                .isEmpty(),
+        )
+        assertNull(vm.uiState.value.config)
     }
 }

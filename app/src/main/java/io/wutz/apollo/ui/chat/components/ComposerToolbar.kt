@@ -18,19 +18,15 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
@@ -68,9 +64,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -84,6 +82,8 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import kotlinx.coroutines.withTimeoutOrNull
@@ -175,8 +175,10 @@ fun ComposerToolbar(
                 MAX_CANCEL_DISTANCE_DP.dp.toPx(),
             )
         }
+    // The composer mirrors in a right-to-left layout, so the free side of the mic does too.
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val flatMicGesture =
-        Modifier.pointerInput(Unit) {
+        Modifier.pointerInput(isRtl) {
             micHoldHandler(
                 isEnabled = {
                     currentIsConnected.value && currentShowSend.value && !currentCanInterrupt.value &&
@@ -194,6 +196,7 @@ fun ComposerToolbar(
                 },
                 onSlideProgress = { currentOnSlideProgress.value(it) },
                 cancelDistance = cancelDistancePx,
+                isRtl = isRtl,
             )
         }
     // TalkBack and Switch Access cannot hold and slide: offer the locked recording mode (Cancel/Send panel)
@@ -213,7 +216,7 @@ fun ComposerToolbar(
             emptyList()
         }
     val actionMicGesture =
-        Modifier.pointerInput(Unit) {
+        Modifier.pointerInput(isRtl) {
             micHoldHandler(
                 isEnabled = {
                     currentIsConnected.value && !currentShowSend.value && !currentCanInterrupt.value &&
@@ -231,6 +234,7 @@ fun ComposerToolbar(
                 },
                 onSlideProgress = { currentOnSlideProgress.value(it) },
                 cancelDistance = cancelDistancePx,
+                isRtl = isRtl,
             )
         }
 
@@ -270,19 +274,16 @@ fun ComposerToolbar(
             modelScrollState.scrollTo(0)
         }
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            Row(
+            ModelPillLayout(
                 modifier =
                     Modifier
-                        .width(IntrinsicSize.Max)
                         .height(ControlSize)
-                        .clip(CircleShape)
+                        .clip(MaterialTheme.shapes.small)
                         .background(palette.control),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier =
                         Modifier
-                            .weight(1f)
                             .fillMaxHeight()
                             .clipToBounds()
                             .horizontalScroll(modelScrollState)
@@ -372,6 +373,8 @@ fun ComposerToolbar(
                             color = levelColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            // A shortened label leaves the chevron its place.
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         // Chevron marks the level half of the pill as a menu trigger
                         Icon(
@@ -591,7 +594,7 @@ fun ComposerToolbar(
                             ).testTag(if (isListening) "mic_stop_button" else "mic_button")
                             .then(flatMicGesture)
                             .padding(TouchInset)
-                            .clip(CircleShape)
+                            .clip(MaterialTheme.shapes.small)
                             .background(
                                 if (isConnected) micColors.containerColor else micColors.disabledContainerColor,
                             ).indication(micInteraction, ripple()),
@@ -664,7 +667,7 @@ fun ComposerToolbar(
                         },
                     ).then(if (showSend || canInterrupt) Modifier else actionMicGesture)
                     .padding(if (showSend) 0.dp else TouchInset)
-                    .clip(CircleShape)
+                    .clip(MaterialTheme.shapes.small)
                     .background(
                         if (!showSend && isListening) {
                             MaterialTheme.colorScheme.errorContainer
@@ -739,6 +742,47 @@ private val TouchTargetSize = 48.dp
 private val TouchInset = (TouchTargetSize - ControlSize) / 2
 
 /**
+ * The model half (first child) and the reasoning half (second child) side by side, as wide as their content. When
+ * space runs out, see [modelPillWidths].
+ */
+@Composable
+private fun ModelPillLayout(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Layout(content = content, modifier = modifier) { (model, reasoning), constraints ->
+        val height = constraints.maxHeight
+        val (modelWidth, reasoningWidth) =
+            modelPillWidths(
+                available = constraints.maxWidth,
+                model = model.maxIntrinsicWidth(height),
+                reasoning = reasoning.maxIntrinsicWidth(height),
+                minModel = TouchTargetSize.roundToPx(),
+            )
+        val modelPlaceable = model.measure(Constraints.fixed(modelWidth, height))
+        val reasoningPlaceable = reasoning.measure(Constraints.fixed(reasoningWidth, height))
+        layout(modelWidth + reasoningWidth, height) {
+            modelPlaceable.placeRelative(0, 0)
+            reasoningPlaceable.placeRelative(modelWidth, 0)
+        }
+    }
+}
+
+/**
+ * Widths of the model and reasoning halves. The scrollable model name gives way first, but keeps [minModel] (or its
+ * own width, if that is smaller) so it can still be seen and tapped; then the reasoning label is shortened.
+ */
+internal fun modelPillWidths(
+    available: Int,
+    model: Int,
+    reasoning: Int,
+    minModel: Int,
+): Pair<Int, Int> {
+    val reasoningWidth = minOf(reasoning, available - minOf(model, minModel)).coerceAtLeast(0)
+    return minOf(model, available - reasoningWidth) to reasoningWidth
+}
+
+/**
  * A flat composer control: a 48dp touch box around a drawn [ControlSize] circle. The ripple
  * stays inside the circle, so the control looks exactly like the former 36dp button.
  */
@@ -762,7 +806,7 @@ private fun ComposerCircleButton(
                     role = Role.Button,
                     onClick = onClick,
                 ).padding(TouchInset)
-                .clip(CircleShape)
+                .clip(MaterialTheme.shapes.small)
                 .background(if (enabled) colors.containerColor else colors.disabledContainerColor)
                 .indication(interactionSource, ripple()),
         contentAlignment = Alignment.Center,
@@ -925,6 +969,7 @@ private suspend fun PointerInputScope.micHoldHandler(
     onHoldLock: () -> Unit,
     onSlideProgress: (Float) -> Unit,
     cancelDistance: Float,
+    isRtl: Boolean,
 ) {
     val lockSlop = MIC_SLIDE_LOCK_DP.dp.toPx()
     awaitEachGesture {
@@ -934,7 +979,7 @@ private suspend fun PointerInputScope.micHoldHandler(
         }
 
         fun slideAlpha(position: Offset): Float =
-            (1f + (position.x - down.position.x) / cancelDistance).coerceIn(0f, 1f)
+            slideToCancelAlpha(position.x - down.position.x, cancelDistance, isRtl)
 
         fun slidUp(position: Offset): Boolean = position.y - down.position.y < -lockSlop
 
@@ -971,7 +1016,7 @@ private suspend fun PointerInputScope.micHoldHandler(
 
         // Phase 2 — the threshold passed with the finger down: record until
         // the finger lifts (send, unless dragged into the cancel zone), drags
-        // all the way left (cancel), or slides up (lock hands-free).
+        // all the way to the cancel side, or slides up (lock hands-free).
         onHoldStart()
         var send = false
         var lock = false
@@ -1011,6 +1056,13 @@ private suspend fun PointerInputScope.micHoldHandler(
         }
     }
 }
+
+/** 1 → 0 fraction of a horizontal drag toward the cancel side: left, or right in a right-to-left layout. */
+internal fun slideToCancelAlpha(
+    dragX: Float,
+    cancelDistance: Float,
+    isRtl: Boolean,
+): Float = (1f + (if (isRtl) -dragX else dragX) / cancelDistance).coerceIn(0f, 1f)
 
 /** A press shorter than this is a tap; longer arms voice-note recording. */
 private const val HOLD_TO_RECORD_THRESHOLD_MS = 400L

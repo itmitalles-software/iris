@@ -304,4 +304,23 @@ class ChannelsViewModelTest {
         )
         viewModel.cancelTelegramOnboarding()
     }
+
+    @Test
+    fun `a live change keeps the restart another channel still needs`() {
+        coEvery { mockApi.configurePlatform("telegram", any()) } returns
+            Response.success(MessagingPlatformUpdateResponse(ok = true, hotServed = false))
+        coEvery { mockApi.configurePlatform("slack", any()) } returns
+            Response.success(MessagingPlatformUpdateResponse(ok = true, hotServed = true))
+        val viewModel = ChannelsViewModel()
+
+        viewModel.togglePlatform("telegram", enabled = true)
+        testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.togglePlatform("slack", enabled = true)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.restartNeeded)
+
+        viewModel.configurePlatform("slack", MessagingPlatformUpdate(enabled = true))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.restartNeeded)
+    }
 }

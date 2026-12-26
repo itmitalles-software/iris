@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -43,12 +41,13 @@ import io.wutz.apollo.theme.ColorfulAccentHues
 import io.wutz.apollo.theme.LocalIrisAccent
 import io.wutz.apollo.theme.hueRainbow
 import io.wutz.apollo.theme.hueSwatch
+import io.wutz.apollo.theme.irisBaseScheme
 import io.wutz.apollo.theme.irisPreviewScheme
-import io.wutz.apollo.theme.rainbowStops
+import io.wutz.apollo.ui.common.Button
 import kotlin.math.roundToInt
 
 /**
- * Iris accent choice (Settings > Appearance): the rainbow default and the colorful mode as
+ * Iris accent choice (Settings > Appearance): the neutral default and the colorful mode as
  * chips, and a rainbow hue slider for one custom accent. Moving the slider switches to the
  * custom accent; the chips return to their mode and keep the stored hue.
  */
@@ -57,7 +56,7 @@ import kotlin.math.roundToInt
 internal fun AccentPicker(
     accentMode: AccentMode,
     accentHue: Int,
-    onRainbowSelected: () -> Unit,
+    onNeutralSelected: () -> Unit,
     onColorfulSelected: () -> Unit,
     onHueChange: (Int) -> Unit,
 ) {
@@ -73,11 +72,11 @@ internal fun AccentPicker(
     Spacer(modifier = Modifier.height(8.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(
-            selected = accentMode == AccentMode.RAINBOW,
-            onClick = onRainbowSelected,
-            label = { Text(stringResource(R.string.accent_rainbow)) },
-            leadingIcon = { RainbowSwatch() },
-            modifier = Modifier.testTag("accent_rainbow"),
+            selected = accentMode == AccentMode.NEUTRAL,
+            onClick = onNeutralSelected,
+            label = { Text(stringResource(R.string.accent_neutral)) },
+            leadingIcon = { NeutralDot() },
+            modifier = Modifier.testTag("accent_neutral"),
         )
         FilterChip(
             selected = accentMode == AccentMode.COLORFUL,
@@ -122,13 +121,9 @@ internal fun AccentPicker(
 }
 
 @Composable
-private fun RainbowSwatch() {
-    Box(
-        modifier =
-            Modifier
-                .size(width = 24.dp, height = 8.dp)
-                .background(Brush.horizontalGradient(rainbowStops()), RoundedCornerShape(4.dp)),
-    )
+private fun NeutralDot() {
+    val dark = LocalIrisAccent.current?.dark ?: false
+    Box(modifier = Modifier.size(6.dp).background(irisBaseScheme(dark).primary, CircleShape))
 }
 
 @Composable
@@ -146,7 +141,7 @@ private fun ColorfulDots() {
 
 @Composable
 private fun HueTrack() {
-    val shape = RoundedCornerShape(7.dp)
+    val shape = MaterialTheme.shapes.small
     Box(
         modifier =
             Modifier

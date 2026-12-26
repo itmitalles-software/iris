@@ -19,6 +19,14 @@ object ActiveSessionHolder {
     private val _activeSessionId = MutableStateFlow<String?>(null)
     private var activeStoredSessionId: String? = null
 
+    /** Runtime id -> stored id of the chats opened so far, least recent first; survives [clear]. */
+    private val knownStoredIds = LinkedHashMap<String, String>()
+
+    /** The chat that was active last, still known after a dropped socket cleared the active one. */
+    @Volatile
+    var lastActiveSessionId: String? = null
+        private set
+
     /** The currently active chat session id, or null if none is known yet. */
     val activeSessionId: StateFlow<String?> = _activeSessionId.asStateFlow()
 
@@ -30,7 +38,19 @@ object ActiveSessionHolder {
     ) {
         _activeSessionId.value = sessionId
         activeStoredSessionId = storedSessionId
+        if (sessionId == null) return
+        lastActiveSessionId = sessionId
+        // Equal ids only mean that the caller did not know the other one.
+        if (storedSessionId != null && storedSessionId != sessionId) {
+            knownStoredIds.remove(sessionId)
+            knownStoredIds[sessionId] = storedSessionId
+            while (knownStoredIds.size > MAX_KNOWN_SESSIONS) knownStoredIds.remove(knownStoredIds.keys.first())
+        }
     }
+
+    /** Stored id of a chat that was opened earlier, active or not; null when [sessionId] is unknown. */
+    @Synchronized
+    fun knownStoredSessionId(sessionId: String): String? = knownStoredIds[sessionId]
 
     @Synchronized
     fun resolveStoredSessionId(sessionId: String?): String? =
@@ -45,4 +65,14 @@ object ActiveSessionHolder {
         _activeSessionId.value = null
         activeStoredSessionId = null
     }
+
+    /** [clear] plus everything remembered about earlier chats: the connection or login changes. */
+    @Synchronized
+    fun forgetAll() {
+        clear()
+        knownStoredIds.clear()
+        lastActiveSessionId = null
+    }
+
+    private const val MAX_KNOWN_SESSIONS = 64
 }

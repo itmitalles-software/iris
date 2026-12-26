@@ -230,6 +230,28 @@ class HermesApiServiceMockWebServerTest {
         }
 
     @Test
+    fun getProfilesSessions_asksForEveryProfileAndParsesTheOwner() =
+        runBlocking {
+            mockServer.enqueue(
+                MockResponse().setBody(
+                    """{"sessions":[{"id":"a","profile":"work","is_default_profile":false},{"id":"b"}],
+                    "total":2,"profile_totals":{"work":1,"default":1},"limit":50,"offset":0,"errors":[],"storage":{}}""",
+                ),
+            )
+            val body = api.getProfilesSessions(limit = 50, excludeSources = "cron", archived = "only").body()!!
+            val url = mockServer.takeRequest().requestUrl!!
+            assertEquals("/api/profiles/sessions", url.encodedPath)
+            assertEquals("all", url.queryParameter("profile"))
+            assertEquals("50", url.queryParameter("limit"))
+            assertEquals("recent", url.queryParameter("order"))
+            assertEquals("cron", url.queryParameter("exclude_sources"))
+            assertEquals("only", url.queryParameter("archived"))
+            assertNull(url.queryParameter("source"))
+            assertEquals(listOf("work", null), body.sessions.map { it.profile })
+            assertEquals(2, body.total)
+        }
+
+    @Test
     fun getSessionMessages_parsesResponse() =
         runBlocking {
             mockServer.enqueue(

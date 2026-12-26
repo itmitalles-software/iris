@@ -47,6 +47,7 @@ data class ProfilesUiState(
     val soulEditProfileName: String? = null,
     val selectedSoulContent: String? = null,
     val isLoadingSoul: Boolean = false,
+    val isSavingSoul: Boolean = false,
     val errorMessage: UiText? = null,
     val toastMessage: UiText? = null,
     val showHidden: Boolean = false,
@@ -63,6 +64,8 @@ data class ProfilesUiState(
     val availableSkills: List<Skill> = emptyList(),
     val hubSearchResults: List<HubSkill> = emptyList(),
     val isSearchingHub: Boolean = false,
+    /** One-shot: the wizard's profile was created, so the wizard can close. */
+    val profileCreated: Boolean = false,
 ) {
     val hasHiddenProfiles: Boolean
         get() = profiles.any { it.name in hiddenProfiles || it.botMeta()?.hidden == true }
@@ -142,6 +145,7 @@ class ProfilesViewModel(
                 soulEditProfileName = null,
                 selectedSoulContent = null,
                 isLoadingSoul = false,
+                isSavingSoul = false,
                 errorMessage = null,
                 isAutoDescribing = false,
                 setupCommand = null,
@@ -270,7 +274,12 @@ class ProfilesViewModel(
     fun loadSoul(profileName: String) {
         soulLoadJob?.cancel()
         _uiState.update {
-            it.copy(soulEditProfileName = profileName, isLoadingSoul = true, selectedSoulContent = null)
+            it.copy(
+                soulEditProfileName = profileName,
+                isLoadingSoul = true,
+                isSavingSoul = false,
+                selectedSoulContent = null,
+            )
         }
         soulLoadJob =
             viewModelScope.launch {
@@ -299,6 +308,7 @@ class ProfilesViewModel(
             }
     }
 
+    /** Saves the open SOUL.md editor; it closes once the server accepted the text and keeps it on a failure. */
     fun saveSoul(
         profileName: String,
         content: String,
@@ -308,7 +318,8 @@ class ProfilesViewModel(
         if (state.soulEditProfileName != profileName || state.isLoadingSoul || state.selectedSoulContent == null) {
             return
         }
-        closeSoulDialog()
+        if (state.isSavingSoul) return
+        _uiState.update { it.copy(isSavingSoul = true) }
         viewModelScope.launch {
             val result =
                 withContext(ioDispatcher) {
@@ -321,6 +332,10 @@ class ProfilesViewModel(
                 }
             when (result) {
                 is NetworkResult.Success -> {
+                    // The user may have closed the editor or opened another one meanwhile.
+                    if (_uiState.value.isSavingSoul && _uiState.value.soulEditProfileName == profileName) {
+                        closeSoulDialog()
+                    }
                     _uiState.update { it.copy(toastMessage = UiText.res(R.string.profiles_msg_soul_updated)) }
                     loadProfiles(forceRefresh = true)
                 }
@@ -328,6 +343,7 @@ class ProfilesViewModel(
                 is NetworkResult.Failure -> {
                     _uiState.update {
                         it.copy(
+                            isSavingSoul = it.isSavingSoul && it.soulEditProfileName != profileName,
                             toastMessage =
                                 UiText.failure(
                                     R.string.profiles_msg_soul_save_failed,
@@ -388,7 +404,14 @@ class ProfilesViewModel(
     fun closeSoulDialog() {
         soulLoadJob?.cancel()
         soulLoadJob = null
-        _uiState.update { it.copy(soulEditProfileName = null, selectedSoulContent = null, isLoadingSoul = false) }
+        _uiState.update {
+            it.copy(
+                soulEditProfileName = null,
+                selectedSoulContent = null,
+                isLoadingSoul = false,
+                isSavingSoul = false,
+            )
+        }
     }
 
     fun cloneProfile(
@@ -495,6 +518,7 @@ class ProfilesViewModel(
                 }
             when (result) {
                 is NetworkResult.Success -> {
+                    ProfileSwitchCoordinator.followProfileChange(oldName, newName)
                     _uiState.update {
                         it.copy(
                             toastMessage = UiText.res(R.string.profiles_msg_renamed, oldName, newName),
@@ -529,6 +553,7 @@ class ProfilesViewModel(
                 }
             when (result) {
                 is NetworkResult.Success -> {
+                    ProfileSwitchCoordinator.followProfileChange(name)
                     _uiState.update {
                         it.copy(
                             toastMessage = UiText.res(R.string.profiles_msg_deleted, name),
@@ -772,10 +797,11 @@ class ProfilesViewModel(
         }
     }
 
-    fun createProfile(
-        request: CreateProfileRequest,
-        onSuccess: () -> Unit,
-    ) {
+    fun clearProfileCreated() {
+        _uiState.update { it.copy(profileCreated = false) }
+    }
+
+    fun createProfile(request: CreateProfileRequest) {
         _uiState.update { it.copy(isLoading = true) }
         viewModelScope.launch {
             val result =
@@ -786,11 +812,11 @@ class ProfilesViewModel(
                 is NetworkResult.Success -> {
                     _uiState.update {
                         it.copy(
+                            profileCreated = true,
                             toastMessage = UiText.res(R.string.profiles_msg_created, request.name),
                         )
                     }
                     loadProfiles(forceRefresh = true)
-                    onSuccess()
                 }
 
                 is NetworkResult.Failure -> {

@@ -1,6 +1,7 @@
 package io.wutz.apollo.data.remote
 
 import okhttp3.Cookie
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * In-memory [CookieStore] for unit tests — no Android Keystore /
@@ -9,13 +10,14 @@ import okhttp3.Cookie
  * exercised end-to-end in JVM tests (issue #470).
  */
 class FakeEncryptedCookieStore : CookieStore {
-    private val data = mutableMapOf<String, MutableList<CookieHolder>>()
+    // The jar persists on its own scope (any thread) while the test thread reads: publish safely.
+    private val data = ConcurrentHashMap<String, List<CookieHolder>>()
 
     override suspend fun save(
         serverId: String,
         cookies: List<Cookie>,
     ) {
-        data[serverId] = cookies.map { it.serialize() }.toMutableList()
+        data[serverId] = cookies.map { it.serialize() }
     }
 
     override suspend fun load(serverId: String): List<Cookie> =

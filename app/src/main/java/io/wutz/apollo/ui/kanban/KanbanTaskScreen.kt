@@ -22,8 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -50,14 +49,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -66,12 +65,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -81,6 +86,7 @@ import io.wutz.apollo.KanbanTaskDetailKey
 import io.wutz.apollo.NavigationController
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.KanbanAttachment
+import io.wutz.apollo.data.model.KanbanHomeChannel
 import io.wutz.apollo.data.model.KanbanProfile
 import io.wutz.apollo.data.model.KanbanTaskFull
 import io.wutz.apollo.data.model.ModelProvider
@@ -91,11 +97,14 @@ import io.wutz.apollo.data.model.TaskLinks
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.ui.chat.MarkdownText
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.ConfirmDialog
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.NavIcon
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.SkeletonListState
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
@@ -119,7 +128,18 @@ fun KanbanTaskScreen(
     viewModel: KanbanTaskViewModel = viewModel { KanbanTaskViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var selectedTabIndex by remember { mutableIntStateOf(0) }
+    val matchingDetail =
+        state.detail?.takeIf { detail ->
+            detail.task.id == taskId &&
+                (state.loadedBoard == null || state.loadedBoard == boardSlug) &&
+                (state.loadedTaskId == null || state.loadedTaskId == taskId)
+        }
+    val matchingError =
+        state.errorMessage?.takeIf {
+            (state.requestedBoard == null || state.requestedBoard == boardSlug) &&
+                (state.requestedTaskId == null || state.requestedTaskId == taskId)
+        }
+    var selectedTabIndex by rememberSaveable(boardSlug, taskId) { mutableIntStateOf(0) }
     val tabs =
         listOf(
             stringResource(R.string.kanban_tab_overview),
@@ -128,8 +148,8 @@ fun KanbanTaskScreen(
             stringResource(R.string.kanban_tab_activity),
             stringResource(R.string.kanban_tab_files),
         )
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var runToTerminate by remember { mutableStateOf<Long?>(null) }
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var runToTerminate by rememberSaveable { mutableStateOf<Long?>(null) }
 
     // The ViewModel is Activity-scoped: stop its polling and events socket once this screen is gone.
     DisposableEffect(viewModel) {
@@ -147,7 +167,7 @@ fun KanbanTaskScreen(
         title = {
             Column {
                 Text(
-                    text = state.detail?.task?.title ?: stringResource(R.string.kanban_task_details),
+                    text = matchingDetail?.task?.title ?: stringResource(R.string.kanban_task_details),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -174,20 +194,16 @@ fun KanbanTaskScreen(
         onRefresh = { viewModel.loadTask(boardSlug, taskId) },
     ) { paddingValues ->
         when {
-            state.isLoading && state.detail == null -> {
-                SkeletonListState(modifier = Modifier.padding(paddingValues))
-            }
-
-            state.errorMessage != null && state.detail == null -> {
+            matchingDetail == null && matchingError != null -> {
                 ErrorState(
-                    message = state.errorMessage?.asString() ?: "",
+                    message = matchingError.asString(),
                     onRetry = { viewModel.loadTask(boardSlug, taskId) },
                     modifier = Modifier.padding(paddingValues),
                 )
             }
 
-            state.detail != null -> {
-                val detail = state.detail!!
+            matchingDetail != null -> {
+                val detail = matchingDetail
                 val task = detail.task
 
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -235,8 +251,15 @@ fun KanbanTaskScreen(
                                     viewModel.reclaim(boardSlug, taskId)
                                 },
                                 isSpecifying = state.isSpecifying,
+                                isDecomposing = state.isDecomposing,
+                                homeChannels = state.homeChannels,
+                                homeChannelBusy = state.homeChannelBusy,
                                 isLinking = state.isLinking,
                                 onSpecify = { viewModel.specifyTask(boardSlug, taskId) },
+                                onDecompose = { viewModel.decomposeTask(boardSlug, taskId) },
+                                onToggleHomeChannel = { platform, subscribed ->
+                                    viewModel.setHomeChannelSubscribed(boardSlug, taskId, platform, subscribed)
+                                },
                                 onAddParent = { viewModel.createParentLink(boardSlug, taskId, it) },
                             )
                         }
@@ -245,6 +268,8 @@ fun KanbanTaskScreen(
                             TaskDiscussionTab(
                                 comments = detail.comments,
                                 isRunning = task.status.equals("running", ignoreCase = true),
+                                draft = state.commentDraft,
+                                onDraftChange = viewModel::setCommentDraft,
                                 isSubmitting = state.isSubmittingComment,
                                 onAddComment = { body ->
                                     viewModel.addComment(boardSlug, taskId, body)
@@ -284,6 +309,10 @@ fun KanbanTaskScreen(
                         }
                     }
                 }
+            }
+
+            else -> {
+                SkeletonListState(modifier = Modifier.padding(paddingValues))
             }
         }
     }
@@ -346,7 +375,7 @@ fun KanbanTaskScreen(
             },
             confirmButton = {
                 if (selectedRun.endedAt == null && selectedRun.status == "running" &&
-                    state.detail?.task?.status == "running"
+                    matchingDetail?.task?.status == "running"
                 ) {
                     TextButton(onClick = { runToTerminate = selectedRun.id }, enabled = !state.isTerminatingRun) {
                         Text(stringResource(R.string.kanban_terminate_run))
@@ -381,7 +410,7 @@ fun KanbanTaskScreen(
 }
 
 @Composable
-private fun TaskOverviewTab(
+internal fun TaskOverviewTab(
     task: KanbanTaskFull,
     links: TaskLinks,
     profiles: List<KanbanProfile>,
@@ -396,11 +425,29 @@ private fun TaskOverviewTab(
     onSaveDescription: (String) -> Unit,
     onReclaim: () -> Unit,
     isSpecifying: Boolean,
+    isDecomposing: Boolean,
+    homeChannels: List<KanbanHomeChannel>,
+    homeChannelBusy: Set<String>,
     isLinking: Boolean,
     onSpecify: () -> Unit,
+    onDecompose: () -> Unit,
+    onToggleHomeChannel: (platform: String, subscribed: Boolean) -> Unit,
     onAddParent: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showDecomposeConfirm by rememberSaveable { mutableStateOf(false) }
+    if (showDecomposeConfirm) {
+        ConfirmDialog(
+            title = stringResource(R.string.kanban_decompose_confirm_title),
+            message = stringResource(R.string.kanban_decompose_confirm_message),
+            confirmText = stringResource(R.string.kanban_decompose_confirm_action),
+            onConfirm = {
+                showDecomposeConfirm = false
+                onDecompose()
+            },
+            onDismiss = { showDecomposeConfirm = false },
+        )
+    }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -428,13 +475,32 @@ private fun TaskOverviewTab(
                 onNavigateToTask = onNavigateToTask,
             )
 
+            if (homeChannels.isNotEmpty()) {
+                TaskNotificationsCard(
+                    channels = homeChannels,
+                    busy = homeChannelBusy,
+                    onToggle = onToggleHomeChannel,
+                )
+            }
+
             // Effort Estimation Section
             if (task.status == "triage") {
                 OutlinedButton(
                     onClick = onSpecify,
-                    enabled = !isSpecifying,
+                    enabled = !isSpecifying && !isDecomposing,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 ) { Text(stringResource(R.string.kanban_specify_task)) }
+                OutlinedButton(
+                    onClick = { showDecomposeConfirm = true },
+                    enabled = !isSpecifying && !isDecomposing,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .heightIn(min = 48.dp)
+                            .testTag("kanban_decompose_button"),
+                ) { Text(stringResource(R.string.kanban_decompose_task)) }
+                if (isDecomposing) TaskDecomposeProgress()
             }
             TaskEstimateCard(estimate = estimate, isEstimating = isEstimating, onEstimate = onEstimate)
 
@@ -448,6 +514,93 @@ private fun TaskOverviewTab(
         }
     }
 }
+
+/** The decomposer is a model call that can take minutes; say so and keep the screen readable meanwhile. */
+@Composable
+private fun TaskDecomposeProgress() {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .testTag("kanban_decompose_progress")
+                .semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Text(
+            text = stringResource(R.string.kanban_decompose_progress),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** One switch per platform with a home channel: whether this task messages it (issue #40). */
+@Composable
+internal fun TaskNotificationsCard(
+    channels: List<KanbanHomeChannel>,
+    busy: Set<String>,
+    onToggle: (platform: String, subscribed: Boolean) -> Unit,
+) {
+    Card(
+        shape = MaterialTheme.shapes.small,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .testTag("kanban_notifications_card"),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = stringResource(R.string.kanban_notifications_title),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = stringResource(R.string.kanban_notifications_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            channels.forEach { channel ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("kanban_home_channel_${channel.platform}")
+                            .toggleable(
+                                value = channel.subscribed,
+                                enabled = channel.platform !in busy,
+                                role = Role.Switch,
+                                onValueChange = { onToggle(channel.platform, it) },
+                            ),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = homeChannelPlatformLabel(channel.platform),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        if (channel.name.isNotBlank()) {
+                            Text(
+                                text = channel.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Switch(checked = channel.subscribed, onCheckedChange = null, enabled = channel.platform !in busy)
+                }
+            }
+        }
+    }
+}
+
+/** `telegram` → "Telegram"; the server names platforms in lower case with underscores. */
+internal fun homeChannelPlatformLabel(platform: String): String =
+    platform.replace('_', ' ').replaceFirstChar { it.uppercase() }
 
 @Composable
 private fun TaskDiagnosticsSection(
@@ -465,7 +618,7 @@ private fun TaskDiagnosticsSection(
                     CardDefaults.cardColors(
                         containerColor = statusColors.error.copy(alpha = 0.15f),
                     ),
-                shape = RoundedCornerShape(8.dp),
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
@@ -493,7 +646,7 @@ private fun TaskDiagnosticsSection(
                         Spacer(modifier = Modifier.height(8.dp))
                         Button(
                             onClick = onReclaim,
-                            shape = RoundedCornerShape(6.dp),
+                            shape = MaterialTheme.shapes.extraSmall,
                         ) {
                             Text(stringResource(R.string.kanban_reclaim_task))
                         }
@@ -522,7 +675,7 @@ private fun TaskAttributesCard(
 
     // Metadata / Attributes card
     Card(
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -629,7 +782,7 @@ private fun TaskAttributesCard(
 
 /** Parent input plus the "blocked by" and "blocks" chips. */
 @Composable
-private fun TaskDependenciesCard(
+internal fun TaskDependenciesCard(
     links: TaskLinks,
     isLinking: Boolean,
     onAddParent: (String) -> Unit,
@@ -637,7 +790,7 @@ private fun TaskDependenciesCard(
 ) {
     var parentDraft by remember { mutableStateOf("") }
     Card(
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -650,22 +803,23 @@ private fun TaskDependenciesCard(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = parentDraft,
-                    onValueChange = { parentDraft = it },
-                    label = { Text(stringResource(R.string.kanban_parent_id)) },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                )
-                TextButton(
-                    onClick = {
-                        onAddParent(parentDraft)
-                        parentDraft = ""
-                    },
-                    enabled = parentDraft.isNotBlank() && !isLinking,
-                ) { Text(stringResource(R.string.kanban_add_parent)) }
-            }
+            // Field on its own row, button below it end-aligned: a long localized button label
+            // must never squeeze the field (issue #151).
+            OutlinedTextField(
+                value = parentDraft,
+                onValueChange = { parentDraft = it },
+                label = { Text(stringResource(R.string.kanban_parent_id)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            TextButton(
+                onClick = {
+                    onAddParent(parentDraft)
+                    parentDraft = ""
+                },
+                enabled = parentDraft.isNotBlank() && !isLinking,
+                modifier = Modifier.align(Alignment.End),
+            ) { Text(stringResource(R.string.kanban_add_parent)) }
             if (links.parents.isNotEmpty()) {
                 TaskLinkChips(
                     label = stringResource(R.string.kanban_blocked_by),
@@ -718,7 +872,7 @@ private fun TaskEstimateCard(
     onEstimate: () -> Unit,
 ) {
     Card(
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -791,10 +945,10 @@ private fun TaskDescriptionCard(
     body: String?,
     onSaveDescription: (String) -> Unit,
 ) {
-    var isEditingDescription by remember { mutableStateOf(false) }
-    var descriptionDraft by remember(body) { mutableStateOf(body ?: "") }
+    var isEditingDescription by rememberSaveable { mutableStateOf(false) }
+    var descriptionDraft by rememberSaveable(body) { mutableStateOf(body ?: "") }
     Card(
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -859,7 +1013,7 @@ private fun TaskDescriptionCard(
 @Composable
 private fun TaskOutcomeCard(summary: String) {
     Card(
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -885,13 +1039,13 @@ private fun TaskOutcomeCard(summary: String) {
 private fun TaskDiscussionTab(
     comments: List<io.wutz.apollo.data.model.KanbanComment>,
     isRunning: Boolean,
+    draft: String,
+    onDraftChange: (String) -> Unit,
     isSubmitting: Boolean,
     onAddComment: (String) -> Unit,
     onNoteAndRequeue: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var newCommentText by remember { mutableStateOf("") }
-
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -905,7 +1059,7 @@ private fun TaskDiscussionTab(
                 items(comments, key = { it.id }) { comment ->
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(10.dp)) {
@@ -933,8 +1087,8 @@ private fun TaskDiscussionTab(
         Spacer(modifier = Modifier.height(8.dp))
 
         OutlinedTextField(
-            value = newCommentText,
-            onValueChange = { newCommentText = it },
+            value = draft,
+            onValueChange = onDraftChange,
             placeholder = { Text(stringResource(R.string.kanban_write_comment)) },
             modifier = Modifier.fillMaxWidth(),
             maxLines = 4,
@@ -946,13 +1100,8 @@ private fun TaskDiscussionTab(
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
             if (isRunning) {
                 OutlinedButton(
-                    onClick = {
-                        if (newCommentText.isNotBlank()) {
-                            onNoteAndRequeue(newCommentText.trim())
-                            newCommentText = ""
-                        }
-                    },
-                    enabled = newCommentText.isNotBlank() && !isSubmitting,
+                    onClick = { onNoteAndRequeue(draft.trim()) },
+                    enabled = draft.isNotBlank() && !isSubmitting,
                 ) {
                     Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -962,13 +1111,8 @@ private fun TaskDiscussionTab(
             }
 
             Button(
-                onClick = {
-                    if (newCommentText.isNotBlank()) {
-                        onAddComment(newCommentText.trim())
-                        newCommentText = ""
-                    }
-                },
-                enabled = newCommentText.isNotBlank() && !isSubmitting,
+                onClick = { onAddComment(draft.trim()) },
+                enabled = draft.isNotBlank() && !isSubmitting,
             ) {
                 if (isSubmitting) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -1051,7 +1195,7 @@ private fun TaskRunsTab(
             items(runs, key = { it.id }) { run ->
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
@@ -1128,7 +1272,7 @@ private fun TaskRunsTab(
                 Spacer(modifier = Modifier.height(6.dp))
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -1349,7 +1493,8 @@ private fun TaskFilesTab(
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    var attachmentToDelete by remember { mutableStateOf<KanbanAttachment?>(null) }
+    var attachmentToDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val attachmentToDelete = attachmentToDeleteId?.let { id -> attachments.firstOrNull { it.id == id } }
     var attachmentToDownload by remember { mutableStateOf<KanbanAttachment?>(null) }
     val downloadLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -1481,7 +1626,7 @@ private fun TaskFilesTab(
                 items(attachments, key = { it.id }) { att ->
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
@@ -1519,7 +1664,7 @@ private fun TaskFilesTab(
                                     contentDescription = stringResource(R.string.kanban_download_attachment),
                                 )
                             }
-                            IconButton(onClick = { attachmentToDelete = att }, enabled = !isDeleting) {
+                            IconButton(onClick = { attachmentToDeleteId = att.id }, enabled = !isDeleting) {
                                 Icon(
                                     Icons.Filled.Delete,
                                     contentDescription = stringResource(R.string.kanban_delete_attachment),
@@ -1538,10 +1683,10 @@ private fun TaskFilesTab(
             confirmText = stringResource(R.string.kanban_delete_attachment),
             isDestructive = true,
             onConfirm = {
-                attachmentToDelete = null
+                attachmentToDeleteId = null
                 viewModel.deleteAttachment(board, taskId, attachment.id)
             },
-            onDismiss = { attachmentToDelete = null },
+            onDismiss = { attachmentToDeleteId = null },
         )
     }
 }

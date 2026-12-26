@@ -102,8 +102,11 @@ The same updater-free build is the one an F-Droid submission would build
 The tag runs `.github/workflows/release.yml`:
 
 - `verify` rejects tags that are not `vMAJOR.MINOR.PATCH[-pre]`, are not on
-  `main`, or whose commit has no green CI Summary (it waits up to 45 minutes
-  for a running CI), and fails when the CHANGELOG section is missing.
+  `main`, or whose commit has no CI run on `main` in which the unit tests,
+  instrumented tests, debug build and release build check really succeeded
+  (it waits up to 45 minutes for a running CI), and fails when the CHANGELOG
+  section is missing. CI therefore runs every job on each push to `main`,
+  also when only documentation changed; only pull requests skip them.
 - `build` is the only job that sees the signing secrets (GitHub environment
   `release`). It builds the minified APK (one retry after 60 s), deletes the
   keystore, and fails unless the signing certificate matches

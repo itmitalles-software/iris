@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.PlayArrow
@@ -31,9 +29,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.wutz.apollo.R
-import io.wutz.apollo.ui.chat.MediaKind
-import io.wutz.apollo.ui.chat.classifyMedia
-import io.wutz.apollo.ui.chat.mediaNameFromPath
+import io.wutz.apollo.data.model.MediaKind
+import io.wutz.apollo.data.model.classifyMedia
+import io.wutz.apollo.data.model.mediaNameFromPath
+import io.wutz.apollo.theme.onScrim
 
 /**
  * Shared inline media preview card for audio and video in chat bubbles and markdown blocks.
@@ -78,7 +77,7 @@ private fun InlineAudioPreview(
     onClick: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier =
             modifier
@@ -91,7 +90,7 @@ private fun InlineAudioPreview(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.small,
                 color = MaterialTheme.colorScheme.primaryContainer,
                 modifier =
                     Modifier
@@ -129,7 +128,7 @@ private fun InlineAudioPreview(
             }
 
             Surface(
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.small,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(36.dp),
             ) {
@@ -156,13 +155,13 @@ private fun InlineVideoPreview(
             modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickable { onClick() }
                 .testTag("inline_video_player"),
     ) {
         Surface(
-            shape = CircleShape,
+            shape = MaterialTheme.shapes.small,
             color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f),
             modifier =
                 Modifier
@@ -174,7 +173,7 @@ private fun InlineVideoPreview(
                 Icon(
                     imageVector = Icons.Filled.PlayArrow,
                     contentDescription = stringResource(R.string.media_player_play_video),
-                    tint = MaterialTheme.colorScheme.inverseOnSurface,
+                    tint = MaterialTheme.colorScheme.onScrim,
                     modifier = Modifier.size(36.dp),
                 )
             }
@@ -187,7 +186,7 @@ private fun InlineVideoPreview(
                     .padding(8.dp)
                     .background(
                         color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ).padding(horizontal = 8.dp, vertical = 4.dp),
         ) {
             Row(
@@ -197,11 +196,11 @@ private fun InlineVideoPreview(
                     imageVector = Icons.Filled.PlayArrow,
                     contentDescription = stringResource(R.string.media_player_video),
                     modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.inverseOnSurface,
+                    tint = MaterialTheme.colorScheme.onScrim,
                 )
                 Text(
                     text = " " + stringResource(R.string.media_player_video).uppercase(),
-                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    color = MaterialTheme.colorScheme.onScrim,
                     fontSize = 10.sp,
                     style = MaterialTheme.typography.labelSmall,
                 )

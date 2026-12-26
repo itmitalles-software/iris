@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -49,7 +48,6 @@ import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -60,11 +58,9 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -93,18 +89,22 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.EnvVarConfig
 import io.wutz.apollo.theme.LocalHermesStatusColors
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.NavIcon
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.SearchBar
 import io.wutz.apollo.ui.common.SectionHeader
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import kotlinx.coroutines.launch
 
 private const val FILTER_ALL = "ALL"
@@ -157,7 +157,7 @@ fun KeysScreen(
     val hasAnyVars = state.categories.any { it.vars.isNotEmpty() }
 
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
         viewModel.loadKeys()
     }
 
@@ -323,8 +323,12 @@ fun KeysScreen(
                                     config = config,
                                     revealedValue = state.revealedValues[key],
                                     isDeleting = key in state.deletingKeys,
+                                    isEditing = key in state.editingKeys,
+                                    isSaving = key in state.savingKeys,
                                     onReveal = { viewModel.revealKey(key) },
                                     onHide = { viewModel.hideKey(key) },
+                                    onEdit = { viewModel.startEditingKey(key) },
+                                    onCancelEdit = { viewModel.cancelEditingKey(key) },
                                     onSave = { value -> viewModel.updateKey(key, value) },
                                     onRequestDelete = { viewModel.requestDeleteKey(key) },
                                     onShowToast = { msg -> viewModel.showToast(msg) },
@@ -532,13 +536,16 @@ private fun EnvVarCard(
     config: EnvVarConfig,
     revealedValue: String?,
     isDeleting: Boolean,
+    isEditing: Boolean,
+    isSaving: Boolean,
     onReveal: () -> Unit,
     onHide: () -> Unit,
+    onEdit: () -> Unit,
+    onCancelEdit: () -> Unit,
     onSave: (String) -> Unit,
     onRequestDelete: () -> Unit,
     onShowToast: (UiText) -> Unit,
 ) {
-    var isEditing by remember { mutableStateOf(false) }
     var valueVisible by remember { mutableStateOf(false) }
     val isRevealed = revealedValue != null
     var editedValue by remember(config, revealedValue) { mutableStateOf(revealedValue ?: "") }
@@ -564,7 +571,7 @@ private fun EnvVarCard(
             Modifier
                 .fillMaxWidth()
                 .animateContentSize(),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
         colors =
             CardDefaults.cardColors(
@@ -683,6 +690,7 @@ private fun EnvVarCard(
                         value = editedValue,
                         onValueChange = { editedValue = it },
                         modifier = Modifier.fillMaxWidth(),
+                        enabled = !isSaving,
                         singleLine = true,
                         label = { Text(stringResource(R.string.keys_add_value_label)) },
                         visualTransformation =
@@ -710,21 +718,21 @@ private fun EnvVarCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        OutlinedButton(onClick = { isEditing = false }) {
+                        OutlinedButton(onClick = onCancelEdit) {
                             Text(stringResource(R.string.action_cancel))
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Button(onClick = {
-                            onSave(editedValue)
-                            isEditing = false
-                        }) {
+                        Button(
+                            onClick = { onSave(editedValue) },
+                            enabled = editedValue.isNotBlank() && !isSaving,
+                        ) {
                             Text(stringResource(R.string.action_save))
                         }
                     }
                 }
             } else {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth(),
@@ -789,7 +797,7 @@ private fun EnvVarCard(
                             }
                             IconButton(onClick = {
                                 editedValue = if (isRevealed) revealedValue.orEmpty() else ""
-                                isEditing = true
+                                onEdit()
                             }) {
                                 Icon(
                                     imageVector = Icons.Filled.Edit,
@@ -816,7 +824,7 @@ private fun RestartBanner(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, statusColors.warning.copy(alpha = 0.4f)),
         colors =
             CardDefaults.cardColors(
@@ -879,7 +887,7 @@ private fun RestartBanner(
  * A plain-text clip flagged as sensitive, so Android 13+ hides the value in the clipboard preview overlay and
  * keyboards do not suggest it. Older releases honour the same extra key where supported.
  */
-private fun sensitivePlainClip(text: String): ClipData =
+internal fun sensitivePlainClip(text: String): ClipData =
     ClipData.newPlainText(null, text).apply {
         val key =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

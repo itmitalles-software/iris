@@ -23,12 +23,15 @@ enum class PluginSettingFieldType {
 
     @SerialName("json")
     JSON,
+
+    /** A type this app does not know: shown read-only and never saved. */
+    UNKNOWN,
 }
 
 @Serializable
 data class PluginSettingField(
     val key: String,
-    val type: PluginSettingFieldType,
+    val type: PluginSettingFieldType = PluginSettingFieldType.UNKNOWN,
     val label: String,
     val description: String = "",
     val required: Boolean = false,
@@ -47,6 +50,9 @@ enum class PluginServerState {
     @SerialName("app_not_running")
     APP_NOT_RUNNING,
 
+    @SerialName("hermes_not_connected")
+    HERMES_NOT_CONNECTED,
+
     @SerialName("endpoint_unavailable")
     ENDPOINT_UNAVAILABLE,
 
@@ -59,6 +65,9 @@ enum class PluginServerState {
     @SerialName("missing_app")
     MISSING_APP,
 
+    @SerialName("unsupported_gpu")
+    UNSUPPORTED_GPU,
+
     @SerialName("unknown")
     UNKNOWN,
 }
@@ -66,7 +75,7 @@ enum class PluginServerState {
 @Serializable
 data class PluginServerRow(
     val name: String,
-    val state: PluginServerState,
+    val state: PluginServerState = PluginServerState.UNKNOWN,
     val sentence: String = "",
 )
 

@@ -44,6 +44,8 @@ data class SessionMessage(
     val reasoning: JsonElement? = null,
     val reasoning_text: JsonElement? = null,
     val tool_call_id: String? = null,
+    /** Name of the tool whose result this `role=tool` row holds. */
+    val tool_name: String? = null,
     /**
      * User-visible projection supplied by the backend for rows whose physical
      * [content] is model-facing scaffolding (notably compaction summaries).

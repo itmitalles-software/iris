@@ -51,4 +51,23 @@ class ProfilesTypesTest {
         assertEquals("profiles.list", RpcMethods.PROFILES_LIST.name)
         assertEquals("profiles.configure", RpcMethods.PROFILES_CONFIGURE.name)
     }
+
+    @Test
+    fun configureSendsTheExpectedRevisions() {
+        val encoded =
+            encode(
+                ProfilesConfigureParams(
+                    name = "default",
+                    uiMetaExpectedRevisions =
+                        mapOf("hermes-bots" to 3),
+                ),
+            )
+        assertEquals(
+            buildJsonObject {
+                put("name", "default")
+                put("ui_meta_expected_revisions", buildJsonObject { put("hermes-bots", 3) })
+            },
+            encoded,
+        )
+    }
 }

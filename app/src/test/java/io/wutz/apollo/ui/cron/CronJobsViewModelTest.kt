@@ -1,5 +1,6 @@
 package io.wutz.apollo.ui.cron
 
+import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -24,8 +25,10 @@ import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -73,9 +76,14 @@ class CronJobsViewModelTest {
                 ),
         )
 
+    // refreshOnChange subscribes to the global ChangeEventHub; cancel every VM in tearDown so it cannot leak into
+    // later test classes in the same JVM fork.
+    private val createdViewModels = mutableListOf<CronJobsViewModel>()
+
     private fun createViewModel(): CronJobsViewModel {
         val vm = CronJobsViewModel()
         vm.ioDispatcher = testDispatcher
+        createdViewModels += vm
         testDispatcher.scheduler.advanceUntilIdle()
         return vm
     }
@@ -109,6 +117,9 @@ class CronJobsViewModelTest {
 
     @After
     fun tearDown() {
+        createdViewModels.forEach { it.viewModelScope.cancel() }
+        createdViewModels.clear()
+        testDispatcher.scheduler.advanceUntilIdle()
         unmockkAll()
     }
 
@@ -854,7 +865,6 @@ class CronJobsViewModelTest {
         coVerify(exactly = 1) { mockApi.updateCronJob("existing", capture(request)) }
         assertEquals(
             mapOf(
-                "schedule" to JsonPrimitive("0 8 * * *"),
                 "prompt" to JsonPrimitive(""),
                 "deliver" to JsonPrimitive("local"),
                 "skills" to JsonArray(emptyList()),
@@ -881,6 +891,9 @@ class CronJobsViewModelTest {
                 JsonObject(
                     mapOf("value" to JsonPrimitive("editable value"), "display" to JsonPrimitive("display text")),
                 ) to "editable value",
+                JsonObject(
+                    mapOf("expr" to JsonPrimitive("0 9 * * 1"), "display" to JsonPrimitive("every monday 9am")),
+                ) to "0 9 * * 1",
                 JsonObject(mapOf("display" to JsonPrimitive("display text"))) to "display text",
                 JsonObject(emptyMap()) to "fallback text",
                 JsonArray(emptyList()) to "fallback text",
@@ -935,6 +948,7 @@ class CronJobsViewModelTest {
                 jobId = "requested",
                 name = "Configured",
                 schedule = "0 8 * * *",
+                loadedSchedule = "0 8 * * *",
                 prompt = "prompt of Configured",
                 deliver = "telegram",
                 skills = "first\nsecond",
@@ -946,6 +960,7 @@ class CronJobsViewModelTest {
                 enabled = false,
                 no_agent = true,
                 runContinuity = true,
+                contextFrom = listOf("other", "self"),
                 monitorMode = "script",
                 monitor_script = "script.sh",
                 monitor_url = "https://example.com/status",
@@ -974,5 +989,119 @@ class CronJobsViewModelTest {
         coVerify(exactly = 1) { mockApi.updateCronJob("created", capture(update)) }
         assertEquals("  check.sh  ", create.captured.monitor_script)
         assertEquals(mapOf("monitor_script" to JsonPrimitive("check.sh")), update.captured.updates)
+    }
+
+    // ── Unsaved changes ──
+
+    @Test
+    fun `new job has changes once something was entered`() {
+        val vm = createViewModel()
+        vm.openNewJobDialog()
+        settle()
+        assertFalse(vm.uiState.value.editorHasChanges)
+
+        vm.updateEditorField("model", "gpt")
+        assertTrue(vm.uiState.value.editorHasChanges)
+        vm.updateEditorField("model", "")
+        assertFalse(vm.uiState.value.editorHasChanges)
+
+        vm.selectBlueprint("morning-brief")
+        vm.updateBlueprintValue("time", "09:30")
+        assertTrue(vm.uiState.value.editorHasChanges)
+    }
+
+    @Test
+    fun `existing job has changes only when a value differs from the loaded one`() {
+        coEvery { mockApi.getCronJob("j1") } returns Response.success(job("j1", "Daily"))
+        val vm = createViewModel()
+        vm.openEditJobDialog("j1")
+        assertFalse(vm.uiState.value.editorHasChanges)
+        settle()
+        assertFalse(vm.uiState.value.editorHasChanges)
+
+        vm.updateEditorField("name", "Weekly")
+        assertTrue(vm.uiState.value.editorHasChanges)
+        vm.updateEditorField("name", "Daily")
+        assertFalse(vm.uiState.value.editorHasChanges)
+
+        vm.closeEditor()
+        assertFalse(vm.uiState.value.editorHasChanges)
+    }
+
+    // ── Links to other jobs ──
+
+    private fun savedContextFrom(
+        stored: List<String>?,
+        edit: CronJobsViewModel.() -> Unit,
+    ): JsonElement? {
+        val vm = createViewModel()
+        coEvery { mockApi.getCronJob("j1") } returns
+            Response.success(job("j1", "Digest").copy(context_from = stored))
+        val updates = mutableListOf<UpdateCronJobRequest>()
+        coEvery { mockApi.updateCronJob("j1", capture(updates)) } returns Response.success(job("j1", "Digest"))
+        vm.openEditJobDialog("j1")
+        settle()
+        vm.edit()
+        vm.saveEditor()
+        settle()
+        return updates.single().updates["context_from"]
+    }
+
+    private fun ids(vararg ids: String) = JsonArray(ids.map(::JsonPrimitive))
+
+    @Test
+    fun `saving a job keeps its links to other jobs`() {
+        assertEquals(
+            ids("news", "self", "mail"),
+            savedContextFrom(listOf("news", "self", "mail")) { updateEditorField("name", "Renamed") },
+        )
+    }
+
+    @Test
+    fun `run continuity only adds or removes the job itself`() {
+        assertEquals(
+            ids("news"),
+            savedContextFrom(listOf("self", "news")) { updateEditorField("run_continuity", "false") },
+        )
+        assertEquals(
+            ids("news", "self"),
+            savedContextFrom(listOf("news")) { updateEditorField("run_continuity", "true") },
+        )
+    }
+
+    @Test
+    fun `editing a one-time job keeps its schedule out of the update until it is changed`() {
+        val runAt = "2026-02-03T14:00:00+01:00"
+        coEvery { mockApi.getCronJob("once") } returns
+            Response.success(
+                job("once", "Reminder").copy(
+                    schedule =
+                        JsonObject(
+                            mapOf(
+                                "kind" to JsonPrimitive("once"),
+                                "run_at" to JsonPrimitive(runAt),
+                                "display" to JsonPrimitive("once at 2026-02-03 14:00"),
+                            ),
+                        ),
+                ),
+            )
+        coEvery { mockApi.updateCronJob(any(), any()) } returns Response.success(job("once", "Reminder"))
+        val requests = mutableListOf<UpdateCronJobRequest>()
+        val vm = createViewModel()
+
+        listOf<String?>(null, "in 2h").forEach { newSchedule ->
+            vm.openEditJobDialog("once")
+            settle()
+            assertEquals(runAt, vm.uiState.value.editorState.schedule)
+            vm.updateEditorField("prompt", "Changed")
+            newSchedule?.let { vm.updateEditorField("schedule", it) }
+            vm.saveEditor()
+            settle()
+        }
+
+        coVerify(exactly = 2) { mockApi.updateCronJob("once", capture(requests)) }
+        assertEquals(JsonPrimitive("Changed"), requests[0].updates["prompt"])
+        assertFalse("schedule" in requests[0].updates)
+        assertEquals(JsonPrimitive("in 2h"), requests[1].updates["schedule"])
     }
 }

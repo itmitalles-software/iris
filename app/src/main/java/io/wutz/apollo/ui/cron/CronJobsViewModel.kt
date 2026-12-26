@@ -37,7 +37,13 @@ data class CronJobsUiState(
     val deleteTarget: CronJob? = null,
     // Editor state
     val editorState: CronJobEditorState = CronJobEditorState(),
-)
+    /** Form values the editor started with: blank for a new job, else the loaded job. */
+    val editorInitial: CronJobEditorState = CronJobEditorState(),
+) {
+    /** Closing the editor would lose input. */
+    val editorHasChanges: Boolean
+        get() = editorState.hasChangesFrom(editorInitial)
+}
 
 class CronJobsViewModel :
     ViewModel(),
@@ -60,6 +66,7 @@ class CronJobsViewModel :
                 errorMessage = null,
                 deleteTarget = null,
                 editorState = CronJobEditorState(),
+                editorInitial = CronJobEditorState(),
             )
         }
     }
@@ -240,6 +247,7 @@ class CronJobsViewModel :
                         isOpen = true,
                         isNew = true,
                     ),
+                editorInitial = CronJobEditorState(),
             )
         }
         loadEditorBlueprints()
@@ -308,6 +316,7 @@ class CronJobsViewModel :
                         jobId = id,
                         isLoading = true,
                     ),
+                editorInitial = CronJobEditorState(),
             )
         }
         editJobLoad =
@@ -321,14 +330,13 @@ class CronJobsViewModel :
                     if (!editor.isOpen || editor.isNew || editor.jobId != id || !editor.isLoading) return@update it
                     when (result) {
                         is NetworkResult.Success -> {
-                            it.copy(
-                                editorState =
-                                    CronJobEditorState.fromJob(
-                                        job = result.data,
-                                        requestedJobId = id,
-                                        deliveryTargets = editor.deliveryTargets,
-                                    ),
-                            )
+                            val loaded =
+                                CronJobEditorState.fromJob(
+                                    job = result.data,
+                                    requestedJobId = id,
+                                    deliveryTargets = editor.deliveryTargets,
+                                )
+                            it.copy(editorState = loaded, editorInitial = loaded)
                         }
 
                         is NetworkResult.Failure -> {
@@ -350,7 +358,7 @@ class CronJobsViewModel :
     fun closeEditor() {
         editJobLoad?.cancel()
         editJobLoad = null
-        _uiState.update { it.copy(editorState = CronJobEditorState()) }
+        _uiState.update { it.copy(editorState = CronJobEditorState(), editorInitial = CronJobEditorState()) }
     }
 
     /** Pick a start-from blueprint (null = blank job); seeds its slot defaults. */

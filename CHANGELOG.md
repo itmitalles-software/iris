@@ -17,13 +17,252 @@ other change. The entries below keep the names used at the time.
   reloads the history. Needs `checkpoints.enabled: true` on the Hermes server;
   without it the sheet explains how to switch it on, and on servers without
   `rollback.*` the entry stays hidden.
+- In-chat search can continue into older messages that are not loaded yet
+  ("Search older messages"), instead of reporting "0/0" for text that exists.
 
 ### Changed
 
+- The default accent is neutral now: white-grey in dark mode and granite in light
+  mode instead of purple. "Colorful" or your own color can still be chosen in
+  Settings → Appearance.
+- The selected menu entry is grey, with space to the screen edge, instead of a
+  full-width rainbow.
+- The illustrations are drawn in rainbow colors instead of purple.
+- Corners are nearly square throughout the app.
+- A voice note that could not be transcribed is kept on the device, also when
+  there is no connection. "Retry" puts its text into the input field.
+- Sign-in: the keyboard's Go key checks the server and signs in, so the button
+  under the keyboard is no longer needed, and password managers can fill in the
+  user name and password.
+- In-chat search is ready for typing as soon as it opens, and Back closes the
+  search instead of leaving the chat.
+
+### Fixed
+
+- Background reply notifications now recover from the REST transcript via the
+  armed turn boundary when a `message.complete` event is missed during a long
+  disconnect gap, failing closed when no reply can be confirmed (`#193`).
+- UI-only WebSocket refreshes (`session.list`, context usage, and non-pending
+  resumes) are deferred while the app is backgrounded and flushed on resume.
+- Chat notifications now use an explicit group summary that opens Iris without
+  jumping to the last chat or dismissing unread notifications when tapped.
+- Uninstalling a hub skill now waits for the background action to finish before
+  reporting success or failure and reloading skills.
+- In-chat re-login ignores a late ticket if the server or session changed while
+  signing in.
+- Media streaming auth headers now match the configured reverse-proxy base path
+  prefix in addition to origin.
+- Repeated runs of `ChatScreenTest` now clear persisted composer drafts before and
+  after each test.
+- Open dialogs, sheets and form inputs across Kanban, Bots, Profiles, Plugins, MCP,
+  Skills, System, Webhooks, Toolsets, Memory, Models, Pairing, Cron, Channels,
+  Achievements, Settings and Chat survive screen rotation.
+- Switching between Kanban tasks no longer flashes the previous task's comments.
+- Updating, overwriting or deleting a revealed API key keeps its visible value in sync
+  and blocks stale reveal responses from restoring old text.
+- The webhook delete button uses the full 48 dp touch target.
+- Resuming a chat whose turn is still running keeps its tool rows below the user's
+  message instead of moving them above history.
+- Images regenerated at the same path load fresh per chat message instead of reusing
+  an older message's cached copy.
+- The session list keeps its loaded rows when the server reports a change.
+- Dollar prices stay text instead of turning into formulas.
+- The buttons of the image viewer and the GIF and video badges are readable in every
+  theme; zooming out no longer closes the viewer and a short drag springs back.
+- An open search no longer pulls the reader back to the match, the keyboard no longer
+  covers the newest messages, and the typing effect does not start over after scrolling.
+- Finished background processes are labelled in the chat instead of leaving a gap.
+- The model button stays visible on narrow phones, and code reads from the left in
+  right-to-left languages.
+- Read-aloud speaks text between < and >.
+- Subagents of the previous chat no longer appear in a new chat; a Kanban board gets
+  live changes after a quick switch; the restart notice for channels stays until the
+  restart; "All" in Achievements shows everything; the server address can be changed
+  after a successful check.
+- Errors of another session no longer appear in the open chat or wipe its running
+  reply, and the task list updates live.
+- Password manager prompts scroll into view, sent files open from the chat, tool cards
+  keep their name in the history, and long chats on older servers open at the newest
+  message.
+- Signing in again from the chat uses the server's own password provider, and
+  /compress reports running and aborted compressions correctly.
+- Spoken replies at 22.05 kHz play, the project picker scrolls, and slide to cancel
+  works in right-to-left languages.
+- Renaming or deleting the active profile takes the app to an existing profile.
+- Auxiliary models come from the server and can all be saved; one-time cron jobs can
+  be edited; running Kanban tasks can be reassigned; a board's description and folder
+  can be cleared.
+- Hub skills can be uninstalled, after a confirmation. One disconnected plugin no
+  longer hides the settings of all plugins.
+- MCP configurations with a command list can be pasted without a crash. Restore works
+  after a failure or a rotation, update results with skipped steps are shown, and
+  Retry works in group chats.
+- After a switch to another server, a late answer of the old server no longer gets
+  the new server's token, and a late sign-in no longer overwrites the connection
+  selected meanwhile.
+- Deleting the connection in use really disconnects from it, removes its login from
+  memory and moves on to a remaining connection.
+- The Credential Vault and the command list use the selected profile instead of the
+  server's launch profile.
+- Toolset and memory provider pages start over after a server or profile switch, so
+  a revealed key is never shown for another server.
+- Password and token are cleared from the sign-in form after signing in and out, and
+  the password field in the chat's sign-in dialog is treated as a password.
+- Hub skills are installed by their identifier, and Iris reports the real result of
+  the installation. A security scan is only shown for the skill it belongs to.
+- Billing: "Cancel" is now "Cancel subscription" and asks first. A cancelled plan
+  shows when it ends and can be resumed.
+- A reply from a notification that was sent but never acknowledged is shown as
+  "Delivery unclear" with its text, instead of as failed, so it is not run twice.
+- Group chats: writing from Iris keeps member details, unknown fields and all other
+  groups, never overwrites a newer state, and does not take over a discussion that
+  another phone is leading. A disbanded group no longer removes a later group of the
+  same name.
+- Saving a cron job keeps its links to other jobs, and a JSON field in the
+  configuration saves the value it shows.
+- A slow Kanban action no longer jumps back to the previous task, and the
+  orchestration settings can only be saved after they were loaded.
+- Two shell hooks with the same event and command no longer crash the System screen;
+  deleting asks first and says how many hooks are removed.
+- Content shared to Iris survives a cold start and rotation.
+- Code blocks keep their indentation in replies that deliver a file.
+- "Copy error" and the close button in the chat's error message are readable in
+  light mode.
+- A reply that finished while the connection was down no longer leaves the chat
+  on "typing" with a half reply next to the complete one.
+- A message or attachment is no longer lost when the chat is switched or the
+  connection drops right after Send: it stays in its chat as "not sent". The first
+  message of a chat that Hermes never stored returns to the input field or is
+  offered again in the next new chat.
+- Attachments staged in a new chat survive a reconnect, a return from another
+  app and choosing a project.
+- Approvals, answers and passwords given while offline are no longer dropped
+  silently: the question stays open and Iris says that nothing was sent.
+- Opening or saving a file that the agent has overwritten shows the new version
+  instead of a copy that could be ten minutes old.
+- The message field stays usable while Iris reconnects, so the keyboard no
+  longer closes while typing.
+- Rotating the device or returning from another screen keeps the reading
+  position in a chat instead of jumping to the end.
+- Dragging a chat that fits on the screen no longer stops it from following new
+  replies.
+- Logs: filters can be combined, the active filter is highlighted, and the search field and filters stay visible
+  when nothing matches.
+- Configuration: if the YAML cannot be loaded, the app shows an error with a retry instead of an empty editor that
+  could overwrite the server's config, and switching the server or profile reloads it. The reset and clear buttons
+  are easier to tap.
+- Keys: saving an empty field no longer wipes the stored key, and a failed save keeps what you typed.
+- Analytics and Billing: after switching the server or profile, the previous one's usage and costs are no longer
+  shown or stored for the new one. Analytics also no longer mixes up day ranges.
+- Webhooks: a secret generated by Hermes is shown once after creation, with a copy button.
+- Creating a profile with your own choice of skills works again; before, the
+  server rejected it and the choice was never sent.
+- Rotating the device or switching dark mode or language no longer closes open
+  editors, goes back to the top folder in Files or stops a provider sign-in.
+- The profile wizard keeps its input when the device is rotated, and Back goes
+  one step back instead of closing it.
+- Kanban: a comment or a new task stays in place until the server has stored it,
+  and pull-to-refresh on a task keeps drafts.
+- Scheduled jobs: Back asks before it discards a new job, and no longer asks when
+  nothing was changed.
+- The SOUL.md editor stays open when saving fails and asks before it discards
+  changes.
+- Files: a folder that cannot be opened now shows the error, Back goes up one
+  folder, and a slow older request no longer replaces the folder you opened last.
+- Model picker: cancelling the prompt for an expensive model no longer leaves the
+  other model settings blocked.
+- Channels and Achievements show dates in the format of your language.
+- A reply that arrives while Iris is in the background is announced again. Iris
+  stopped its background service the moment the reply arrived, before the
+  notification was posted.
+- Several chats answering in the background: the first finished reply no longer
+  cuts the connection for the others, so each one still gets its notification.
+- A reply that finished during a long connection gap is announced, and Iris stops
+  waiting for it.
+- After a reconnect every chat updates as soon as its own missed messages are
+  loaded, the open chat first.
+- Tapping the notification of an approval, a question or a password prompt opens
+  the chat that asks.
+- Notifications no longer replace each other: every chat keeps its latest reply
+  and every approval or question its own entry. An approval answered in the app
+  and a "session finished" notice whose chat was read leave the shade.
+- Tapping the notification of one chat no longer clears the unread one of the
+  chat that was open last: a reply counts as read once it stayed on screen for a
+  moment.
+- The update check says when GitHub limits requests, reports an error or sends an
+  unreadable answer instead of blaming the network connection.
+- Signing in to a different server under the same connection no longer keeps the
+  Hermes profile that was selected on the old server.
+
+## 0.3.0 — 2026-12-21
+
+The first release as Iris: a new name, logo and look, new features for
+providers, the composer, history and Kanban, and a round of security and
+reliability fixes.
+
+### New
+
+- **New look.** The light theme is white and the accent colour is free to choose
+  (Settings > Appearance): the default Rainbow keeps one purple accent with a
+  rainbow highlight on the selected drawer row, Colorful gives every screen its
+  own colour, and a rainbow slider picks any hue. Accents are chosen so that
+  text and icons keep their contrast.
+- **New logo.** A head with seven rainbow ribbons replaces the old emblem in the
+  app icon, the app, the notification icon, the store graphics and the website.
+- Hermes terminal UI: an optional Iris skin (`integrations/hermes-tui/`) draws the
+  logo as block-character art on the start screen and uses the Iris palette.
+- Chat composer: typing `@` completes context references. The suggestions come
+  from the server (`complete.path`: `@file:`, `@folder:`, `@diff`, `@staged`,
+  `@git:`, `@url:`, agent profiles and plugin providers); tapping one replaces
+  only the `@` word under the cursor, and Hermes expands the reference when the
+  message is sent. File names with spaces are quoted. A server without the
+  method simply shows no suggestions (#37).
+- Providers: a "Custom endpoints" section lists the OpenAI-compatible endpoints
+  configured on the Hermes server and adds, activates and deletes them
+  (issue #38). An endpoint has to pass the server's check (reachability, API
+  key, model list) before it can be saved. Activating asks first because it
+  replaces the server's default model provider; deleting asks first and
+  removes the stored key. The API key is masked, sent once and never kept in
+  the app. Servers without the routes (older Hermes) do not show the section.
+- History can list the conversations of **all profiles** (#39): an "All profiles"
+  filter (shown when the server has more than one profile; the choice is kept)
+  tags every row with its profile. Opening a row of another profile switches to
+  that profile first, like the Profiles screen; a failed switch stays on the
+  list. Rows of another profile are read-only in this list (no pin, archive,
+  rename, delete, share or select), prune and empty-session cleanup are hidden
+  there, and search still covers the active profile only. A server without
+  `GET /api/profiles/sessions` simply does not offer the filter.
+- Kanban: a task in **triage** can be **decomposed into subtasks** from its
+  detail screen (`POST /tasks/{id}/decompose`). Iris asks for confirmation first
+  because the server creates child tasks, shows progress while the helper model
+  works (up to a few minutes, with a matching read timeout and no automatic
+  retry), reports a refusal in the server's words and reloads the task so the
+  new subtasks appear.
+- Kanban: a task's detail shows a **Notifications** card with one switch per
+  messenger that has a home channel, to subscribe the task to or unsubscribe it
+  from that channel. A refused change flips the switch back and says why; the
+  card is hidden when the server has no home channel or does not know the route.
+- When the stored sign-in data cannot be decrypted (for example after restoring
+  the app data on a new phone), the error screen offers a confirmed "Reset Iris
+  data" action instead of failing on every start (#28).
+
+### Changed
+
+- Settings → Behavior: under "Stay connected in background" a hint explains that
+  approval requests (Approve / Deny) need a live connection and that the agent
+  waits at most 5 minutes for the answer (server default). It shows only while
+  neither this switch nor "Notify when a session completes" keeps Iris connected (#58).
+- Long replies render faster while streaming: only the still-open end of a reply
+  is parsed again on each update, and the replies around the viewport of an
+  opened chat are prepared in the background, so the first scroll does not parse
+  them on the main thread (#155).
 - Apollo is now **Iris**: new app name and launcher label, brand line "IRIS —
   For Hermes Agent — by wutz.io", renamed in-app texts (English and German),
   About and licence screens, notification channel names, launcher shortcuts,
   Play/F-Droid store texts and the wordmark. The developer stays wutz.io.
+- README and Fastlane screenshots show the Iris look (light default; dark, German
+  and dark German variants in `docs/screenshots`), captured from a release build
+  (#112). German Fastlane phone screenshots were added.
 - The GitHub repository is now `itmitalles-software/iris` (was
   `wutz-io/apollo-hermes-android`; GitHub redirects the old address). The About
   screen, the in-app update checker and all documentation use the new address.
@@ -40,6 +279,40 @@ other change. The entries below keep the names used at the time.
 - Kept for compatibility: the package and application ID `io.wutz.apollo`, the
   `ThemePreset.APOLLO` setting value, stored preference and database names, and
   notification channel IDs, so settings, drafts and installs carry over.
+- Light mode: cards that were white on the white page (settings sections, stat
+  tiles, the History list, the System screen, memory, licenses, cron, files, tool settings and
+  others) now have a fine neutral border so they stay visible. Dark mode, the
+  other themes and Material You are unchanged.
+- Signing out asks for confirmation first, because it discards the local drafts
+  of all profiles and queued messages (chats stay on the server). A connection
+  test result always belongs to the active profile.
+- Dependencies are updated (Gradle, Android Gradle Plugin, Compose, Coil,
+  SQLCipher, OkHttp and more) and the app compiles against Android 37.1.
+- Under the hood: the WebSocket client is an instance of `HermesWsConnection`
+  now, large chat and RPC functions were split into smaller ones, and flaky unit
+  tests were fixed (no visible change).
+
+### Fixed
+
+- Busy chats: older messages stay reachable by scrolling after a large sync gap
+  (before, rows could be skipped or "older history" stayed disabled).
+- Back closes an open navigation drawer; the sign-in page is titled "Sign in".
+- Security: with the app lock on, notification previews are redacted and carry
+  no reply or approve actions, inline replies need authentication and the Recents
+  preview is hidden. The self-updater accepts only HTTPS GitHub hosts and checks
+  the APK's package, version and signing certificate before installing. Cookies
+  are kept per server, and a first sign-in to a new address no longer loses its
+  own cookie. Unsafe Markdown links (`file:`, `content:`) are blocked and shared
+  extras are whitelisted.
+- Reliability: the WebSocket health check, event replay and request cancellation,
+  profile switching, cookie loading, database recovery, caches and voice
+  recording were hardened.
+- Kanban task: the parent-task ID field in the Dependencies card now has the
+  full card width in every language and at large font scales (the long German
+  "Add parent" button no longer squeezes it to a sliver); the button sits below
+  the field (#151).
+- The time, copy icon and token count on your messages keep a readable contrast
+  (at least 4.5:1) in the light theme; on the purple bubble they were 2.6:1.
 
 ## 0.2.0 — 2026-10-14
 

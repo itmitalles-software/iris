@@ -61,9 +61,10 @@ there is no Gradle plugin fallback.
 | `instrumented-tests` | Compose UI tests on Android emulator (API 34 ATD)                                                                                  |
 | `ci-summary`         | Pure aggregator (`if: always()`, read-only token): the one result to check; merge only when it is green. The release workflow requires it on the tagged commit |
 
-Also: `pr-template.yml` labels PRs by path and comments on incomplete PR
-descriptions (not for the owner), `codeql.yml` runs CodeQL, and `website.yml`
-(manual only) publishes `website/`.
+Also: `pr-template.yml` ("PR Automation", `pull_request` trigger) labels PRs by
+path and comments on incomplete PR descriptions (not for the owner; PRs from forks
+and by Dependabot get neither, their token is read-only), `codeql.yml` runs
+CodeQL, and `website.yml` (manual only) publishes `website/`.
 
 Every Gradle job validates `gradle-wrapper.jar` and uses the GitHub Actions
 Gradle cache of `gradle/actions/setup-gradle` (no remote build cache). A new
@@ -148,8 +149,13 @@ socket when the count drops to zero.
 
 ### WebSocket Lifecycle
 
-`HermesWsClient` is a singleton that outlives individual screens. It must be
-explicitly disconnected on logout and reconnected after login:
+`HermesWsClient` is a singleton that outlives individual screens. It is the app's one
+instance of `HermesWsConnection` (`data/ws/HermesWsConnection.kt`), which owns the scope,
+transport, RPC channel, replay tracker, connection health and the event collectors; its
+endpoint and credentials come from a `WsAuthSource` (production: `AuthManagerWsAuthSource`).
+App code keeps calling `HermesWsClient`; tests build their own `HermesWsConnection` (see
+Testing Conventions). The singleton must be explicitly disconnected on logout and
+reconnected after login:
 
 | Event         | Action                                                 |
 | ------------- | ------------------------------------------------------ |
@@ -184,7 +190,8 @@ checkpoint rollback (`ChatCheckpointsDelegate`, hosted by its own
 `ChatCheckpointsViewModel` like the integrations sheet; after a full restore the
 chat reloads its history through `ChatViewModel.reloadAfterCheckpointRewind`),
 `/compress` (`ChatCompressionDelegate`) with the ordered local transcript writes
-(`ChatLocalTranscriptWriter`), slash commands (`ChatSlashCommandsDelegate`), plus
+(`ChatLocalTranscriptWriter`), slash commands (`ChatSlashCommandsDelegate`), `@` context completion
+(`ChatAtContextDelegate`, `complete.path`), plus
 approvals, clarify, credential prompts, model switch, streaming, search, media,
 subagents and processes. Keep the VM's public API as thin forwarders and add new
 features as delegates rather than growing the VM.
@@ -231,13 +238,36 @@ that turn's `message.complete` and adopts only the next `message.start`.
 `CronJobEditorState` owns the scheduled-job form values, blueprint defaults,
 monitor-mode transitions, job-to-form mapping and request construction. Create
 and update requests share field normalization; updates retain explicit nulls
-to clear stored values and omit only an empty name. The follow-up monitor
+to clear stored values and omit only an empty name and an unchanged schedule. The follow-up monitor
 request keeps its separate trimming rule.
 
 `CronJobsViewModel` owns loading, request cancellation, stale-editor guards,
 cache updates and save routing. Creating a monitored job still runs create,
 monitor update and, on update failure, rollback in that order. Public ViewModel
 methods remain the screen's entry points; the form model performs no I/O.
+
+### Markdown pipeline
+
+`MarkdownText` renders the blocks of the batch parser `parseBlocks`
+(`ui/chat/markdown/MarkdownParser.kt`), which stays the single source of truth;
+`coalesceBulletRuns` only merges long plain bullet runs for rendering.
+
+- Settled text is read through `MarkdownBlockCache.shared`, a bounded LRU
+  (entries and total characters, thread-safe) keyed by the exact text. When a
+  session's history is shown, `FullBleedChatList` prewarms it on
+  `Dispatchers.Default` for the assistant replies around the viewport
+  (`markdownPrewarmTexts`), so the first scroll does not parse on the main thread.
+- Streaming text goes through `IncrementalMarkdownParser`: it keeps the blocks
+  before the last split point that later text cannot change (a block start after
+  a blank line or after a closed code fence, see
+  `MarkdownParseTrace.lastStableBoundary`) and re-parses only the tail with
+  `parseBlocks`. Anything that is not a pure extension of the committed lines
+  (an edit, another message) is parsed in full. Footnote definitions and
+  unclosed `$$`/`\[` openers stop the split point from moving past them.
+- `RecentMarkdownParses` keeps the last two results per `MarkdownText` so the
+  blinking typing caret does not parse at all.
+- Any parser change must keep `IncrementalMarkdownParserGoldenTest` green: it
+  checks every streamed prefix of a corpus against the batch parse.
 
 ### Shared Components
 
@@ -397,8 +427,9 @@ load-dependent flakes, so:
 - **Virtual time, no sleeps.** Use `runTest` with a `StandardTestDispatcher`
   installed as Main (`test:testutil/MainDispatcherRule.kt`; new tests use the rule,
   about 55 older files still call `Dispatchers.setMain`/`resetMain` by hand), and advance with `advanceUntilIdle()`/`advanceTimeBy()`.
-  Replace `Thread.sleep` with virtual time or a latch (known debt: 13 calls remain in
-  `HermesWsClientTest` and `VoiceSocketSessionTest`).
+  Replace `Thread.sleep` with virtual time or a latch (known debt: 7 calls remain, in
+  `VoiceSocketSessionTest`, `MicCaptureTeardownTest` and two bounded condition polls in
+  `HermesWsClientTest`).
 - **ChatViewModel tests use `ChatViewModelHarness`** (`test:ui/chat/`), a JUnit rule
   that stubs the singletons and creates view models on the test scheduler. The
   per-feature classes (`ChatViewModelSendTest`, `...HistoryTest`, `...SlashTest`, ...)
@@ -411,6 +442,15 @@ load-dependent flakes, so:
   active stay bound to a dispatcher nobody advances. Inject an `ioDispatcher`
   constructor parameter (default `Dispatchers.IO`) instead; `safeLaunchLoad`
   (`ui/common/ViewModelExt.kt`) deliberately has no IO hop.
+- **WebSocket tests use an isolated connection, not the singleton.** Build a
+  `TestWsConnection` (`test:data/ws/WsClientTestSupport.kt`) in `setUp` and call `close()`
+  in teardown: it disconnects and cancels and joins every coroutine of that instance, so
+  no handshake, timer or collector outlives the test. Pass a `FakeWsAuthSource` when the
+  test should not read `AuthManager`. Inspect internals through `client.transport`,
+  `client.rpcChannel`, `client.replayTracker` and `client.connectionHealth`; the facade has
+  no `*ForTest` hooks. Code that takes the connection as a parameter types it as
+  `HermesWsConnection`, so a test can pass `mockk<HermesWsConnection>()` instead of
+  `mockkObject(HermesWsClient)`.
 - **Subscribe before you trigger.** `HermesWsClient.events` has no replay. Start
   collectors with `async(start = CoroutineStart.UNDISPATCHED)` or wait on an
   `onSubscription` latch before `connect()` or before the server sends.
@@ -423,6 +463,18 @@ load-dependent flakes, so:
   shifts ids and counters.
 - **Stub the global flows a ViewModel reads** (`AuthManager.activeProfileId`,
   `dataScopeFlow`) in `setUp`, and undo every `mockkObject`/`mockkStatic` in teardown.
+- **Keep ViewModel tests off the real network client.** A ViewModel that calls
+  `ApiClient.hermesApi` directly, not through a repository, sends a real request when the
+  test does not stub it: `mockkObject(ApiClient)` and `every { ApiClient.hermesApi } returns
+  mockk(relaxed = true)` in `setUp`, `unmockkObject(ApiClient)` and `onCleared()` (or
+  `viewModelScope.cancel()`) of every model in teardown (`KanbanTaskViewModelTest`). The failure
+  callback of an unstubbed request runs on an OkHttp thread and resumes on `Dispatchers.Main`; if
+  that lands while the next test's rule calls `setMain`/`resetMain`, an unrelated test fails with
+  `IllegalStateException: Dispatchers.Main is used concurrently with setting it`. The XML report
+  in the CI artifact `test-results-xml` names the reader (`retrofit2 ... onFailure`).
+  `MainDispatcherRule` installs `NoRealApiClientRule` (`test:testutil/NoRealApiClientRule.kt`) by
+  default so an unstubbed `ApiClient` access (including one swallowed by `runCatching`) fails the
+  causing test directly.
 - **User-visible ViewModel messages are `UiText`** (`ui/common/UiText.kt`). Assert the
   resource id and arguments (`assertEquals(UiText.res(R.string.x, "a"), state.toastMessage)`),
   not English text.
@@ -467,14 +519,15 @@ Tracked exceptions (each is a candidate for a step in REFACTORING.md; do not ext
 
 | Reverse edge | Where |
 |---|---|
-| `data -> ui` (13 imports, 8 files) | `ui.chat` types in `data/ws/{WsEvent,EventParser}`, `data/local/{ChatMessageMapper,ChatMessageEntity,ChatMessageDao}` and `data/model/Attachment`; `ui.common.UiText` in `data/update/{AppUpdateState,UpdateNoticeManager}` |
+| `data -> ui` (9 imports, 5 files) | `ui.chat` types in `data/local/{ChatMessageMapper,ChatMessageEntity,ChatMessageDao}`; `ui.common.UiText` in `data/update/{AppUpdateState,UpdateNoticeManager}` |
 | `data -> notification`, `data -> root` | `data/remote/ClientCertificates` uses `NotificationHelper` and `ExternalActivityLifecycleGuard` |
 | `util -> ui`, `notification -> ui`, `applock -> ui` | `CronExpressionFormatter` -> `UiText`; `ChatNotificationService`, `TurnRowResolver` -> `ui.chat`; `AppLockGate` -> `IrisBrandLockup` |
 
 Known cycles between sub-packages (tracked, do not widen):
 
-- `data.local <-> data.remote`: `AuthManager` imports `CookieManager`, `CleartextPolicy`,
-  `ServerEndpoint`, `ServerHeaders`, and seven `remote` classes import `AuthManager`.
+- `data.local <-> data.remote`: `AuthManager` imports `CookieManager`, and seven `remote` classes import
+  `AuthManager`. The endpoint and header value types (`ServerEndpoint`, `CleartextPolicy`, `ServerHeaders`,
+  `CustomHeaders`, `ScopedServerHeaders`) live in `data/config`.
 - `data.model`/`data.remote` <-> `data.ws`: two DTO files import `toAny`, `ClientCertificates` and
   `PasswordLoginClient` import `ws` types, while `data.ws` imports `data.remote` (20 imports).
 - `ui.chat <-> ui.settings`: `ChatScreen` and `ChatAppUpdateSection` use settings ViewModels,
@@ -493,7 +546,7 @@ io.wutz.apollo/
 │   ├── session/    ActiveSessionHolder, ProfileSwitchCoordinator
 │   ├── update/     AppUpdateChecker, AppUpdateCache, AppUpdateState
 │   ├── voice/      speak-stream / transcribe-stream socket protocol and clients
-│   └── ws/         HermesWsClient, JSON-RPC models, WsEvent, BillingRepository
+│   └── ws/         HermesWsClient (the app's HermesWsConnection), WsTransport, JSON-RPC models, WsEvent, BillingRepository
 │       └── contract/  typed RPC contract (RpcMethods, params and results)
 ├── applock/        optional app lock (biometric/PIN prompt and gate)
 ├── assistant/      digital-assistant role (voice interaction service and session)

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +20,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.local.DataEraser
 import io.wutz.apollo.data.local.InitializationFailure
 import io.wutz.apollo.theme.LocalSpacing
+import io.wutz.apollo.ui.common.TextButton
 
 /**
  * The screen shown when the stored settings and credentials could not be loaded.

@@ -25,11 +25,14 @@ object SubagentRepository {
      *
      * Returns null if RPC fails or is unsupported by server.
      */
-    suspend fun listSubagents(sessionId: String): SubagentListResponse? {
+    suspend fun listSubagents(
+        sessionId: String,
+        wsClient: HermesWsConnection = HermesWsClient,
+    ): SubagentListResponse? {
         if (sessionId.isBlank()) return null
         return try {
             val result =
-                HermesWsClient.call(
+                wsClient.call(
                     RpcMethods.SUBAGENT_LIST,
                     SessionIdParams(sessionId),
                     suppressErrorEvent = true,
@@ -52,11 +55,12 @@ object SubagentRepository {
     suspend fun tailSubagent(
         sessionId: String,
         subagentId: String,
+        wsClient: HermesWsConnection = HermesWsClient,
     ): SubagentTailResponse? {
         // Contract (SubagentIdParams): session_id and subagent_id are required, extra keys forbidden (#1379).
         if (subagentId.isBlank() || sessionId.isBlank()) return null
         val result =
-            HermesWsClient.call(
+            wsClient.call(
                 RpcMethods.SUBAGENT_TAIL,
                 SubagentTailParams(sessionId, subagentId),
                 suppressErrorEvent = true,

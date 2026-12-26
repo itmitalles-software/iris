@@ -16,7 +16,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -26,9 +25,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.theme.Spacing
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.SectionHeader
 import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.system.SystemUiState
 import io.wutz.apollo.ui.system.SystemViewModel
 
@@ -56,6 +57,7 @@ fun LazyListScope.actionLogSection(
                 CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ),
+            border = flatCardBorder(MaterialTheme.colorScheme.surfaceContainer),
         ) {
             Column(modifier = Modifier.padding(spacing.md)) {
                 // Action title

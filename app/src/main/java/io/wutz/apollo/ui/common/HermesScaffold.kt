@@ -88,6 +88,8 @@ class DrawerGestureController(
     var enabled by mutableStateOf(false)
         private set
 
+    val isDrawerOpen: Boolean get() = drawerState.isOpen
+
     /**
      * Reconcile a screen's desired gesture state.
      *

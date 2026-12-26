@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,8 +32,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.ProcessInfo
+import io.wutz.apollo.data.model.TodoItem
 import io.wutz.apollo.ui.chat.SubagentIndicator
-import io.wutz.apollo.ui.chat.TodoItem
 
 /**
  * Compact, glanceable progress strip shown above the chat timeline while work is
@@ -107,7 +106,7 @@ internal fun TaskProgressChip(
                 modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 2.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .clickable(onClick = onClick)
                     .testTag("task_progress_chip"),
             color = MaterialTheme.colorScheme.surfaceContainerHighest,

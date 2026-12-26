@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.InstallDesktop
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,19 +30,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +56,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.PluginCatalogEntry
 import io.wutz.apollo.data.model.PluginInfo
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.DetailDialog
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
@@ -67,12 +66,15 @@ import io.wutz.apollo.ui.common.ManageableFilterRow
 import io.wutz.apollo.ui.common.ManageableItemCard
 import io.wutz.apollo.ui.common.ManageableToggle
 import io.wutz.apollo.ui.common.NavIcon
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
 import io.wutz.apollo.ui.common.StatusFilter
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import io.wutz.apollo.ui.common.listContentPadding
 import io.wutz.apollo.ui.common.listItemSpacing
 import io.wutz.apollo.ui.common.toDetailRows
@@ -92,11 +94,15 @@ fun PluginsScreen(
     var query by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf(StatusFilter.ALL) }
     var showDetail by remember { mutableStateOf<PluginInfo?>(null) }
-    var showCatalogDetail by remember { mutableStateOf<PluginCatalogEntry?>(null) }
-    var showInstallSheet by remember { mutableStateOf(false) }
+    var catalogDetailKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val showCatalogDetail =
+        catalogDetailKey?.let { key ->
+            state.catalogEntries.firstOrNull { (it.catalogName ?: it.name) == key }
+        }
+    var showInstallSheet by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
         viewModel.loadPlugins()
     }
 
@@ -228,14 +234,14 @@ fun PluginsScreen(
                 SegmentedButton(
                     selected = state.selectedTab == PluginsTab.INSTALLED,
                     onClick = { viewModel.setTab(PluginsTab.INSTALLED) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    shape = SegmentedButtonDefaults.itemShape(0, 2, MaterialTheme.shapes.small),
                 ) {
                     Text(stringResource(R.string.plugins_tab_installed))
                 }
                 SegmentedButton(
                     selected = state.selectedTab == PluginsTab.CATALOG,
                     onClick = { viewModel.setTab(PluginsTab.CATALOG) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    shape = SegmentedButtonDefaults.itemShape(1, 2, MaterialTheme.shapes.small),
                 ) {
                     Text(stringResource(R.string.plugins_tab_catalog))
                 }
@@ -329,7 +335,7 @@ fun PluginsScreen(
                         onTierFilterChange = viewModel::setCatalogTierFilter,
                         onInstall = { viewModel.installCatalogPlugin(it) },
                         onUpdate = { viewModel.installCatalogPlugin(it, force = true) },
-                        onShowDetail = { showCatalogDetail = it },
+                        onShowDetail = { catalogDetailKey = it.catalogName ?: it.name },
                         onRetry = { viewModel.loadCatalog(isRefresh = true) },
                     )
                 }
@@ -368,7 +374,7 @@ fun PluginsScreen(
         DetailDialog(
             title = entry.displayName,
             rows = entry.toDetailRows(),
-            onDismiss = { showCatalogDetail = null },
+            onDismiss = { catalogDetailKey = null },
         )
     }
 }

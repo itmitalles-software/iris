@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -32,15 +31,18 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -49,11 +51,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.WebhookSubscription
+import io.wutz.apollo.theme.flatCardBorder
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.DetailDialog
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
@@ -63,11 +68,15 @@ import io.wutz.apollo.ui.common.SearchBar
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import io.wutz.apollo.ui.common.listContentPadding
 import io.wutz.apollo.ui.common.listItemSpacing
 import io.wutz.apollo.ui.common.toDetailRows
+import io.wutz.apollo.ui.keys.sensitivePlainClip
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,7 +89,8 @@ fun WebhooksScreen(
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
 
     var query by remember { mutableStateOf("") }
-    var showDetail by remember { mutableStateOf<WebhookSubscription?>(null) }
+    var detailSubName by rememberSaveable { mutableStateOf<String?>(null) }
+    val showDetail = detailSubName?.let { name -> state.subscriptions.firstOrNull { it.name == name } }
 
     val filteredSubscriptions =
         remember(query, state.subscriptions) {
@@ -92,7 +102,7 @@ fun WebhooksScreen(
         }
 
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
         viewModel.loadWebhooks()
     }
 
@@ -234,6 +244,11 @@ fun WebhooksScreen(
                 }
             },
         )
+    }
+
+    // ── Generated secret, returned by the server only once ──
+    state.createdSecret?.let { created ->
+        CreatedSecretDialog(created = created, onDismiss = viewModel::dismissCreatedSecret)
     }
 
     HermesScaffold(
@@ -384,7 +399,7 @@ fun WebhooksScreen(
                                 isToggling = state.togglingName == sub.name,
                                 onToggle = { enabled -> viewModel.toggleSubscription(sub.name, enabled) },
                                 onDelete = { viewModel.promptDeleteSubscription(sub) },
-                                onClick = { showDetail = sub },
+                                onClick = { detailSubName = sub.name },
                             )
                         }
                     }
@@ -397,9 +412,53 @@ fun WebhooksScreen(
         DetailDialog(
             title = sub.name,
             rows = sub.toDetailRows(),
-            onDismiss = { showDetail = null },
+            onDismiss = { detailSubName = null },
         )
     }
+}
+
+/** Closes only through its button: a stray tap outside would lose the secret for good. */
+@Composable
+private fun CreatedSecretDialog(
+    created: CreatedWebhookSecret,
+    onDismiss: () -> Unit,
+) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var copied by remember(created) { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        title = { Text(stringResource(R.string.webhooks_dialog_secret_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.webhooks_dialog_secret_message, created.webhookName))
+                Text(
+                    text = created.secret,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) { Text(stringResource(R.string.action_done)) }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    scope.launch {
+                        clipboard.setClipEntry(ClipEntry(sensitivePlainClip(created.secret)))
+                        copied = true
+                    }
+                },
+            ) {
+                Text(
+                    stringResource(if (copied) R.string.profiles_action_copied else R.string.profiles_action_copy),
+                )
+            }
+        },
+    )
 }
 
 @Composable
@@ -423,6 +482,7 @@ private fun SubscriptionCard(
                         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                     },
             ),
+        border = if (isEnabled) flatCardBorder(MaterialTheme.colorScheme.surface) else null,
     ) {
         Column(
             modifier =
@@ -491,7 +551,6 @@ private fun SubscriptionCard(
                     Spacer(modifier = Modifier.width(4.dp))
                     IconButton(
                         onClick = onDelete,
-                        modifier = Modifier.size(32.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Delete,

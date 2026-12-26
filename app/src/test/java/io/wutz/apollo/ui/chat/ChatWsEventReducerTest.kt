@@ -2,7 +2,9 @@ package io.wutz.apollo.ui.chat
 
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.MessageReaction
+import io.wutz.apollo.data.model.TodoItem
 import io.wutz.apollo.data.model.UsageSnapshotResponse
+import io.wutz.apollo.data.model.extractTodosFromMap
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.ui.common.UiText
 import org.junit.Assert.assertEquals
@@ -1970,5 +1972,42 @@ class ChatWsEventReducerTest {
 
         val bare = ChatWsEventReducer.reduce(ChatUiState(), StreamingState(), WsEvent.BackgroundComplete(null), "rt-1")
         assertEquals(UiText.res(R.string.chat_msg_background_job_finished), bare.state.backgroundCompleteMessage)
+    }
+
+    @Test
+    fun gatewayErrorOfAnotherSession_keepsTheRunningReply() {
+        val state = ChatUiState(currentSessionId = "stored-1", isAgentTyping = true, todosHydrated = true)
+        val streaming =
+            StreamingState(
+                streamingMessage = ChatMessage(role = MessageRole.ASSISTANT, content = "Partial", isStreaming = true),
+            )
+
+        val other = ChatWsEventReducer.reduce(state, streaming, WsEvent.GatewayError("boom", "rt-2"), "rt-1")
+        assertEquals(state, other.state)
+        assertEquals(streaming, other.streamingState)
+
+        val own = ChatWsEventReducer.reduce(state, streaming, WsEvent.GatewayError("boom", "rt-1"), "rt-1")
+        assertEquals(UiText.res(R.string.chat_msg_backend_error, "boom"), own.state.errorMessage)
+
+        for (unscoped in listOf(null, "")) {
+            val shown = ChatWsEventReducer.reduce(state, streaming, WsEvent.GatewayError("boom", unscoped), "rt-1")
+            assertEquals(UiText.res(R.string.chat_msg_backend_error, "boom"), shown.state.errorMessage)
+        }
+    }
+
+    @Test
+    fun reasoningAvailableOfAnotherSession_isIgnored() {
+        val state = ChatUiState(currentSessionId = "stored-1", isAgentTyping = true, todosHydrated = true)
+        val streaming =
+            StreamingState(
+                streamingMessage = ChatMessage(role = MessageRole.ASSISTANT, content = "", isStreaming = true),
+                reasoningText = "Own reasoning",
+            )
+
+        val result =
+            ChatWsEventReducer.reduce(state, streaming, WsEvent.ReasoningAvailable("rt-2", "Foreign"), "rt-1")
+
+        assertEquals(state, result.state)
+        assertEquals(streaming, result.streamingState)
     }
 }

@@ -18,6 +18,7 @@ import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.model.ActiveSessionsResponse
 import io.wutz.apollo.data.remote.NetworkMonitor
 import io.wutz.apollo.data.session.ActiveSessionHolder
+import io.wutz.apollo.data.ws.DroppedPendingTurn
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.contract.RpcMethods
@@ -31,7 +32,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.serializer
@@ -55,6 +61,35 @@ private const val TAG = "ChatNotificationService"
 
 /** Short cap so a slow `session.active_list` cannot hold a completion alert hostage. */
 private const val ACTIVE_LIST_TIMEOUT_MS = 5_000L
+
+/** Lets the app settle (for example return to the foreground) before a background event is announced. */
+private const val ANNOUNCEMENT_DELAY_MS = 500L
+
+/** Replies that arrived but are not in the notification shade yet. */
+internal class PendingAnnouncements {
+    private val count = MutableStateFlow(0)
+
+    fun begin() = count.update { it + 1 }
+
+    /** Returns true when nothing else is waiting to be announced. */
+    fun end(): Boolean = count.updateAndGet { it - 1 } == 0
+
+    /**
+     * Suspends until every reply received so far is announced. The status change that follows a completion can
+     * overtake it on another thread, so a short grace lets the completion be counted first.
+     */
+    suspend fun awaitDone() {
+        delay(GRACE_MS)
+        count.first { it == 0 }
+    }
+
+    private companion object {
+        const val GRACE_MS = 250L
+    }
+}
+
+/** What [event] means for the user: a completion saved from a truncated replay counts like a live one. */
+internal fun announcedEvent(event: WsEvent): WsEvent = (event as? WsEvent.TranscriptResyncRequired)?.completion ?: event
 
 /** Where a background `message.complete` goes. */
 internal sealed interface MessageCompleteRoute {
@@ -127,6 +162,23 @@ internal fun parseActiveSessionLookup(
 
 private val lookupJson = SharedJson.ignoreUnknownKeys
 
+/**
+ * Announces a prompt of [runtimeSessionId]. [post] always runs first and never waits for the gateway; only
+ * when the app does not know the stored id, [complete] adds it after a successful lookup.
+ */
+internal suspend fun announceRequest(
+    runtimeSessionId: String?,
+    knownSessionId: (String) -> String?,
+    lookUpSessionId: suspend (String) -> String?,
+    post: (sessionId: String?, chatUnknown: Boolean) -> Unit,
+    complete: (sessionId: String) -> Unit,
+) {
+    if (runtimeSessionId.isNullOrBlank()) return post(null, true)
+    val known = knownSessionId(runtimeSessionId)
+    post(known, known == null)
+    if (known == null) lookUpSessionId(runtimeSessionId)?.let(complete)
+}
+
 internal fun messageCompleteNotificationPlan(
     event: WsEvent.MessageComplete,
     targetSessionId: String?,
@@ -156,6 +208,48 @@ internal fun messageCompleteNotificationPlan(
         correlationText = event.text,
         allowInlineReply = true,
     )
+}
+
+/**
+ * Attempts to notify about replies whose `message.complete` event was lost
+ * during a long disconnect gap by confirming a persisted REST reply strictly
+ * above the turn's armed boundary. Fails closed when recovery returns null or
+ * throws, or when the app has returned to the foreground.
+ */
+internal suspend fun recoverDroppedTurnNotifications(
+    dropped: List<DroppedPendingTurn>,
+    isAppInForeground: () -> Boolean,
+    recover: suspend (String) -> RecoveredTurnReply?,
+    isAlreadyPosted: (sessionId: String, serverMessageId: Int) -> Boolean,
+    newMessageText: String,
+    postReply: (sessionId: String, preview: String, completionId: String, serverMessageId: Int) -> Unit,
+) {
+    if (isAppInForeground() || dropped.isEmpty()) return
+    for (turn in dropped) {
+        if (isAppInForeground()) return
+        val storedSessionId = turn.storedSessionId?.takeIf { it.isNotBlank() } ?: continue
+        val recovered =
+            try {
+                recover(storedSessionId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: continue
+        if (isAppInForeground()) return
+        if (isAlreadyPosted(storedSessionId, recovered.serverMessageId)) continue
+        val preview =
+            recovered.text
+                .take(100)
+                .replace("\n", " ")
+                .ifBlank { newMessageText }
+        postReply(
+            storedSessionId,
+            preview,
+            "rest-recovery:$storedSessionId:${recovered.serverMessageId}",
+            recovered.serverMessageId,
+        )
+    }
 }
 
 /**
@@ -195,9 +289,11 @@ class ChatNotificationService : Service() {
         internal const val CHAT_CHANNEL_ID = "hermes_chat"
         internal const val NOTIFICATION_ID = 1
         internal const val PENDING_NOTIFICATION_ID = 2
+        internal const val GROUP_SUMMARY_NOTIFICATION_ID = 3
+        internal const val CHAT_NOTIFICATION_GROUP = "io.wutz.apollo.CHAT_ALERTS"
 
-        /** Session-complete notifications: one fixed id, tagged per stored session. */
-        private const val SESSION_COMPLETE_NOTIFICATION_ID = 10_000
+        /** Lets a prompt notification reach the shade before its tap is completed with the chat. */
+        private const val CHAT_LOOKUP_DELAY_MS = 300L
 
         private val isAppInForeground = AtomicBoolean(false)
         internal val lifecycle = ForegroundServiceLifecycle()
@@ -224,10 +320,13 @@ class ChatNotificationService : Service() {
         /**
          * Opens [sessionId]'s chat. Targets MainActivity's non-exported alias so
          * MainActivity can tell this intent from a forged one (issue #832).
+         * The intent is one-shot: every notification passes its own [notificationTag], or tapping one
+         * would use up the intent of another one for the same chat.
          */
         internal fun buildContentIntent(
             context: Context,
             sessionId: String?,
+            notificationTag: String? = sessionId,
         ): PendingIntent {
             // Explicit component set in one chain (not inside apply) so static analysis
             // sees the explicit target as well.
@@ -242,9 +341,23 @@ class ChatNotificationService : Service() {
             }
             return PendingIntent.getActivity(
                 context,
-                sessionId?.hashCode() ?: 0,
+                notificationTag?.hashCode() ?: 0,
                 intent,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_ONE_SHOT,
+            )
+        }
+
+        /** Opens the app without targeting a specific chat or clearing unread child notifications. */
+        internal fun buildGroupSummaryContentIntent(context: Context): PendingIntent {
+            val intent =
+                Intent(context, MainActivity::class.java)
+                    .setPackage(context.packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            return PendingIntent.getActivity(
+                context,
+                GROUP_SUMMARY_NOTIFICATION_ID,
+                intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         }
 
@@ -289,6 +402,7 @@ class ChatNotificationService : Service() {
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val serverRequestSightings = ServerRequestSightings()
+    private val announcements = PendingAnnouncements()
     private var eventCollector: Job? = null
     private var statusCollector: Job? = null
 
@@ -303,18 +417,19 @@ class ChatNotificationService : Service() {
     private fun startEventCollection() {
         eventCollector =
             serviceScope.launch {
-                HermesWsClient.events.collect { event ->
+                HermesWsClient.events.map(::announcedEvent).collect { event ->
                     // Resume replays re-send open requests: only the first sighting may alert.
                     val firstServerRequestSighting =
                         event is WsEvent.ServerRequest && serverRequestSightings.onRequest(event.id)
                     if (event is WsEvent.ServerRequestCancelled) {
                         serverRequestSightings.onCancelled(event.id)
-                        withdrawServerRequestNotification(event.id)
+                        ReplyNotificationTracker.cancelRequestNotification(this@ChatNotificationService, event.id)
                     }
                     if (!isAppInForeground.get()) {
                         val generation = lifecycle.generation
+                        if (event is WsEvent.MessageComplete) announcements.begin()
                         launch {
-                            delay(500)
+                            delay(ANNOUNCEMENT_DELAY_MS)
                             if (!isAppInForeground.get()) {
                                 when (event) {
                                     is WsEvent.MessageComplete -> {
@@ -353,10 +468,6 @@ class ChatNotificationService : Service() {
                                                             coalesceTurnRow(plan.sessionId, it)
                                                         },
                                                 )
-                                                // The wait is over: retire the foreground service
-                                                // (issue #794). A delayed completion must not
-                                                // retire a newer turn/start.
-                                                BackgroundConnectionController.default.onReplyCompleted(generation)
                                             }
 
                                             MessageCompleteRoute.ForeignSession -> {
@@ -369,21 +480,7 @@ class ChatNotificationService : Service() {
                                                 // registration — and the service keeps listening
                                                 // for the next completion (the opt-in demand
                                                 // holds it).
-                                                val ref =
-                                                    try {
-                                                        parseActiveSessionLookup(
-                                                            HermesWsClient.call(
-                                                                RpcMethods.SESSION_ACTIVE_LIST,
-                                                                SessionActiveListParams(),
-                                                                timeoutMs = ACTIVE_LIST_TIMEOUT_MS,
-                                                            ),
-                                                            event.sessionId.orEmpty(),
-                                                        )
-                                                    } catch (e: CancellationException) {
-                                                        throw e
-                                                    } catch (_: Exception) {
-                                                        null
-                                                    }
+                                                val ref = lookUpSession(event.sessionId)
                                                 if (ref != null) {
                                                     // A failed turn must not read as success.
                                                     val failure =
@@ -417,11 +514,19 @@ class ChatNotificationService : Service() {
                                     }
 
                                     is WsEvent.ClarifyRequest -> {
-                                        showReplyNotification(getString(R.string.notif_clarification_needed), null)
+                                        showRequestNotification(
+                                            text = getString(R.string.notif_clarification_needed),
+                                            requestId = event.serverRequestId ?: event.clarifyId ?: event.sessionId,
+                                            runtimeSessionId = event.sessionId,
+                                        )
                                     }
 
                                     is WsEvent.SudoRequest -> {
-                                        showReplyNotification(getString(R.string.notif_input_needed), null)
+                                        showRequestNotification(
+                                            text = getString(R.string.notif_input_needed),
+                                            requestId = event.serverRequestId ?: event.requestId ?: event.sessionId,
+                                            runtimeSessionId = event.sessionId,
+                                        )
                                     }
 
                                     is WsEvent.SecretRequest -> {
@@ -429,7 +534,11 @@ class ChatNotificationService : Service() {
                                             event.prompt?.takeIf { it.isNotBlank() }
                                                 ?: event.envVar?.takeIf { it.isNotBlank() }
                                                 ?: getString(R.string.notif_input_needed)
-                                        showReplyNotification(body, null)
+                                        showRequestNotification(
+                                            text = body,
+                                            requestId = event.serverRequestId ?: event.requestId ?: event.sessionId,
+                                            runtimeSessionId = event.sessionId,
+                                        )
                                     }
 
                                     is WsEvent.ApprovalRequest -> {
@@ -437,9 +546,10 @@ class ChatNotificationService : Service() {
                                             event.description?.takeIf { it.isNotBlank() }
                                                 ?: event.command?.takeIf { it.isNotBlank() }
                                                 ?: getString(R.string.notif_input_needed)
-                                        showReplyNotification(
-                                            preview.take(100),
-                                            null,
+                                        showRequestNotification(
+                                            text = preview.take(100),
+                                            requestId = event.requestId ?: event.sessionId,
+                                            runtimeSessionId = event.sessionId,
                                             approval =
                                                 ApprovalNotificationTarget(
                                                     null,
@@ -472,9 +582,10 @@ class ChatNotificationService : Service() {
                                             firstServerRequestSighting &&
                                             serverRequestSightings.isOpen(event.id)
                                         ) {
-                                            showReplyNotification(
-                                                text,
-                                                null,
+                                            showRequestNotification(
+                                                text = text,
+                                                requestId = event.id,
+                                                runtimeSessionId = event.params["session_id"] as? String,
                                                 serverRequestId = event.id,
                                                 approval =
                                                     if (event.method == "approval") {
@@ -490,15 +601,42 @@ class ChatNotificationService : Service() {
                                         }
                                     }
 
-                                    is WsEvent.VaultUnlockRequest,
-                                    is WsEvent.VaultSaveLoginRequest,
-                                    is WsEvent.VaultCodeRequest,
-                                    -> {
-                                        showReplyNotification(getString(R.string.notif_input_needed), null)
+                                    is WsEvent.VaultUnlockRequest -> {
+                                        showRequestNotification(
+                                            text = getString(R.string.notif_input_needed),
+                                            requestId = event.serverRequestId ?: event.requestId ?: event.sessionId,
+                                            runtimeSessionId = event.sessionId,
+                                        )
+                                    }
+
+                                    is WsEvent.VaultSaveLoginRequest -> {
+                                        showRequestNotification(
+                                            text = getString(R.string.notif_input_needed),
+                                            requestId = event.serverRequestId ?: event.requestId ?: event.sessionId,
+                                            runtimeSessionId = event.sessionId,
+                                        )
+                                    }
+
+                                    is WsEvent.VaultCodeRequest -> {
+                                        showRequestNotification(
+                                            text = getString(R.string.notif_input_needed),
+                                            requestId = event.serverRequestId ?: event.requestId ?: event.sessionId,
+                                            runtimeSessionId = event.sessionId,
+                                        )
                                     }
 
                                     else -> {}
                                 }
+                            }
+                        }.invokeOnCompletion { cause ->
+                            // The wait is over: retire the foreground service (issue #794), but not before
+                            // every reply is posted. A delayed completion must not retire a newer turn/start.
+                            if (event is WsEvent.MessageComplete &&
+                                announcements.end() &&
+                                cause == null &&
+                                !isAppInForeground.get()
+                            ) {
+                                BackgroundConnectionController.default.onReplyCompleted(generation)
                             }
                         }
                     }
@@ -531,6 +669,23 @@ class ChatNotificationService : Service() {
         }
     }
 
+    /** The live session behind the runtime id of an event, or null when the gateway cannot name it (in time). */
+    private suspend fun lookUpSession(runtimeSessionId: String?): CompletedSessionRef? =
+        try {
+            parseActiveSessionLookup(
+                HermesWsClient.call(
+                    RpcMethods.SESSION_ACTIVE_LIST,
+                    SessionActiveListParams(),
+                    timeoutMs = ACTIVE_LIST_TIMEOUT_MS,
+                ),
+                runtimeSessionId.orEmpty(),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+
     private fun showReplyNotification(
         text: String,
         sessionId: String?,
@@ -538,31 +693,18 @@ class ChatNotificationService : Service() {
         completionId: String? = null,
         serverMessageId: Int? = null,
         allowInlineReply: Boolean = true,
-        serverRequestId: String? = null,
-        approval: ApprovalNotificationTarget? = null,
     ) {
         val appLockActive =
             io.wutz.apollo.applock.AppLock
                 .isEnforced()
-        val visibleText =
-            if (appLockActive) {
-                getString(
-                    if (isReplyMessage) R.string.notif_locked_reply_text else R.string.notif_locked_action_text,
-                )
-            } else {
-                text
-            }
         val builder =
-            NotificationCompat
-                .Builder(this, CHAT_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(getString(R.string.notif_title))
-                .setContentText(visibleText)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(visibleText))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setAutoCancel(true)
-                .setContentIntent(buildContentIntent(this, sessionId))
+            chatNotificationBuilder(
+                text = text,
+                lockedText = R.string.notif_locked_reply_text.takeIf { isReplyMessage },
+                appLockActive = appLockActive,
+                contentIntent =
+                    buildContentIntent(this, sessionId, ReplyNotificationTracker.replyTag(sessionId)),
+            )
 
         var replyGeneration: Long? = null
         if (isReplyMessage && !sessionId.isNullOrBlank() && !completionId.isNullOrBlank()) {
@@ -593,50 +735,123 @@ class ChatNotificationService : Service() {
             builder.addExtras(
                 android.os.Bundle().apply {
                     putString(ReplyNotificationTracker.EXTRA_NOTIF_KIND, ReplyNotificationTracker.KIND_ACTION)
-                    serverRequestId?.let { putString(EXTRA_SERVER_REQUEST_ID, it) }
-                    approval?.cardId?.let { putString(ApprovalActionReceiver.EXTRA_APPROVAL_CARD_ID, it) }
                 },
             )
         }
-        // Approve once / Deny and inline reply are omitted while AppLock is enforced.
-        if (!appLockActive) {
-            approval?.let { ApprovalActionReceiver.approvalActions(this, it).forEach(builder::addAction) }
-
-            if (allowInlineReply && !sessionId.isNullOrBlank()) {
-                builder.addAction(buildInlineReplyAction(this, sessionId))
-            }
+        // Inline reply is omitted while AppLock is enforced.
+        if (!appLockActive && allowInlineReply && !sessionId.isNullOrBlank()) {
+            builder.addAction(buildInlineReplyAction(this, sessionId))
         }
 
-        val notification = builder.build()
         if (replyGeneration != null) {
             ReplyNotificationTracker.postReplyNotification(
                 context = this,
-                notification = notification,
+                notification = builder.build(),
                 generation = replyGeneration,
             )
         } else {
             ReplyNotificationTracker.postActionNotification(
                 context = this,
-                notification = notification,
+                notification = builder.build(),
+                sessionId = sessionId,
             )
         }
     }
 
+    /**
+     * Announces an approval, question or credential prompt. It is posted right away; when the app does not
+     * know the chat behind [runtimeSessionId], the gateway is asked afterwards and only the tap changes.
+     */
+    private suspend fun showRequestNotification(
+        text: String,
+        requestId: String?,
+        runtimeSessionId: String?,
+        serverRequestId: String? = null,
+        approval: ApprovalNotificationTarget? = null,
+    ) {
+        announceRequest(
+            runtimeSessionId = runtimeSessionId,
+            knownSessionId = ActiveSessionHolder::knownStoredSessionId,
+            lookUpSessionId = { id ->
+                delay(CHAT_LOOKUP_DELAY_MS)
+                // Without a connection the lookup would open one just for this.
+                if (HermesWsClient.isConnected) lookUpSession(id)?.storedId else null
+            },
+            post = { sessionId, chatUnknown ->
+                ReplyNotificationTracker.postRequestNotification(
+                    this,
+                    buildRequestNotification(text, requestId, sessionId, serverRequestId, approval, chatUnknown),
+                    requestId,
+                )
+            },
+            complete = { sessionId ->
+                ReplyNotificationTracker.completeRequestNotification(
+                    this,
+                    // Only the tap changes, so the replacement stays silent.
+                    buildRequestNotification(text, requestId, sessionId, serverRequestId, approval, false)
+                        .apply { flags = flags or Notification.FLAG_ONLY_ALERT_ONCE },
+                    requestId,
+                )
+            },
+        )
+    }
+
+    private fun buildRequestNotification(
+        text: String,
+        requestId: String?,
+        sessionId: String?,
+        serverRequestId: String?,
+        approval: ApprovalNotificationTarget?,
+        chatUnknown: Boolean,
+    ): Notification {
+        val appLockActive =
+            io.wutz.apollo.applock.AppLock
+                .isEnforced()
+        val builder =
+            chatNotificationBuilder(
+                text = text,
+                lockedText = null,
+                appLockActive = appLockActive,
+                contentIntent =
+                    buildContentIntent(this, sessionId, ReplyNotificationTracker.requestTag(requestId)),
+            ).addExtras(
+                android.os.Bundle().apply {
+                    putString(ReplyNotificationTracker.EXTRA_NOTIF_KIND, ReplyNotificationTracker.KIND_ACTION)
+                    putBoolean(ReplyNotificationTracker.EXTRA_CHAT_UNKNOWN, chatUnknown)
+                    serverRequestId?.let { putString(EXTRA_SERVER_REQUEST_ID, it) }
+                    approval?.cardId?.let { putString(ApprovalActionReceiver.EXTRA_APPROVAL_CARD_ID, it) }
+                },
+            )
+        // Approve once / Deny are omitted while AppLock is enforced.
+        if (!appLockActive) {
+            approval?.let { ApprovalActionReceiver.approvalActions(this, it).forEach(builder::addAction) }
+        }
+        return builder.build()
+    }
+
+    private fun chatNotificationBuilder(
+        text: String,
+        lockedText: Int?,
+        appLockActive: Boolean,
+        contentIntent: PendingIntent,
+    ): NotificationCompat.Builder {
+        val visibleText = if (appLockActive) getString(lockedText ?: R.string.notif_locked_action_text) else text
+        return NotificationCompat
+            .Builder(this, CHAT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(getString(R.string.notif_title))
+            .setContentText(visibleText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(visibleText))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setGroup(CHAT_NOTIFICATION_GROUP)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent)
+    }
+
     /** True when the gateway cancelled the server request [id] (timeout, interrupt, answered elsewhere). */
     internal fun isServerRequestWithdrawn(id: String): Boolean = serverRequestSightings.isWithdrawn(id)
-
-    /** Withdraws the posted notification of a server request the gateway cancelled (timeout, interrupt). */
-    private fun withdrawServerRequestNotification(requestId: String) {
-        val manager = getSystemService(NotificationManager::class.java) ?: return
-        val posted =
-            runCatching { manager.activeNotifications }
-                .getOrNull()
-                ?.firstOrNull { it.id == PENDING_NOTIFICATION_ID && it.tag == null }
-                ?: return
-        if (posted.notification.extras.getString(EXTRA_SERVER_REQUEST_ID) == requestId) {
-            manager.cancel(PENDING_NOTIFICATION_ID)
-        }
-    }
 
     /**
      * A completion from a session the phone did not submit (cron, another
@@ -673,11 +888,12 @@ class ChatNotificationService : Service() {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(visibleBody))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setGroup(CHAT_NOTIFICATION_GROUP)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
                 .setAutoCancel(true)
                 .setContentIntent(buildContentIntent(this, ref.storedId))
                 .build()
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        manager.notify(ref.storedId, SESSION_COMPLETE_NOTIFICATION_ID, notification)
+        ReplyNotificationTracker.postSessionCompleteNotification(this, notification, ref.storedId)
     }
 
     private fun buildForegroundNotification(text: String): Notification {
@@ -786,20 +1002,63 @@ class ChatNotificationService : Service() {
         statusCollector =
             serviceScope.launch {
                 launch {
-                    NetworkMonitor.networkChanges.collect {
-                        if (!isAppInForeground.get()) {
-                            BackgroundConnectionController.default.reconcileState()
+                    NetworkMonitor.networkChanges.collect { reconcileAfterAnnouncements() }
+                }
+                launch {
+                    // No completion arrived for these turns. Try to confirm a persisted reply via
+                    // the armed REST boundary before retiring the service; fail closed when unconfirmable (#193).
+                    HermesWsClient.pendingTurnsDropped.collect { dropped ->
+                        if (!isAppInForeground.get() && dropped.isNotEmpty()) {
+                            announcements.begin()
+                            try {
+                                val scopeId = correlationScopeId()
+                                recoverDroppedTurnNotifications(
+                                    dropped = dropped,
+                                    isAppInForeground = { isAppInForeground.get() },
+                                    recover = { sessionId ->
+                                        recoverDroppedTurnReply(
+                                            scopeId = scopeId,
+                                            sessionId = sessionId,
+                                            resolver = turnRowResolver,
+                                        )
+                                    },
+                                    isAlreadyPosted = { sessionId, serverMessageId ->
+                                        ReplyNotificationTracker
+                                            .getActiveTarget(this@ChatNotificationService, sessionId)
+                                            ?.serverMessageId == serverMessageId
+                                    },
+                                    newMessageText = getString(R.string.notif_new_message),
+                                    postReply = { sessionId, preview, completionId, serverMessageId ->
+                                        showReplyNotification(
+                                            text = preview,
+                                            sessionId = sessionId,
+                                            isReplyMessage = true,
+                                            completionId = completionId,
+                                            serverMessageId = serverMessageId,
+                                            allowInlineReply = true,
+                                        )
+                                    },
+                                )
+                            } finally {
+                                announcements.end()
+                            }
                         }
+                        reconcileAfterAnnouncements()
                     }
                 }
                 launch {
-                    HermesWsClient.connectionStatus.collect {
-                        if (!isAppInForeground.get()) {
-                            BackgroundConnectionController.default.reconcileState()
-                        }
-                    }
+                    HermesWsClient.connectionStatus.collect { reconcileAfterAnnouncements() }
                 }
             }
+    }
+
+    /**
+     * The transport disconnects as soon as the last reply has arrived, which is before this service has
+     * announced it. Retiring the service on that status change would lose the notification.
+     */
+    private suspend fun reconcileAfterAnnouncements() {
+        announcements.awaitDone()
+        if (!isAppInForeground.get()) BackgroundConnectionController.default.reconcileState()
     }
 
     internal fun updateNotification(state: BackgroundNotificationState) {

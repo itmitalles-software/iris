@@ -8,15 +8,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.HistoryEdu
@@ -59,6 +63,7 @@ import io.wutz.apollo.ui.common.SearchBar
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
+import io.wutz.apollo.ui.common.clearOnScopeChange
 import kotlinx.coroutines.launch
 
 private data class LogsFilterOption(
@@ -74,11 +79,11 @@ fun LogsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
+    val filters = state.filters
     val spacing = LocalSpacing.current
     val listState = rememberLazyListState()
 
     var query by remember { mutableStateOf("") }
-    var filters by remember { mutableStateOf(LogsFilters()) }
     var pauseScroll by remember { mutableStateOf(false) }
 
     // Server-side filter options, mirroring the desktop LogsPage toolbar
@@ -120,7 +125,7 @@ fun LogsScreen(
         }
 
     LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
+        viewModel.clearOnScopeChange(dataScope, clear = viewModel::clearScopeOwnedState)
         viewModel.loadLogs()
     }
 
@@ -179,117 +184,123 @@ fun LogsScreen(
             }
         },
     ) {
-        when {
-            state.isLoading && state.logs.isEmpty() -> {
-                SkeletonListState()
-            }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // The filters stay reachable in every state, but never take more than half of a low window
+            // (landscape, open keyboard): there they scroll on their own.
+            val maxFilterHeight = maxHeight / 2
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+            ) {
+                Column(
+                    Modifier
+                        .heightIn(max = maxFilterHeight)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = spacing.md)
+                        .padding(top = spacing.sm),
+                ) {
+                    SearchBar(
+                        query = query,
+                        onQueryChange = { query = it },
+                        placeholder = stringResource(R.string.logs_search_placeholder),
+                        modifier = Modifier.padding(bottom = spacing.xs),
+                    )
 
-            state.errorMessage != null -> {
-                ErrorState(
-                    message = state.errorMessage?.asString() ?: stringResource(R.string.error_unknown),
-                    onRetry = { viewModel.loadLogs() },
-                )
-            }
+                    // Server-side filter chips
+                    FilterChipRow(
+                        options = fileOptions,
+                        selected = filters.file,
+                        onSelected = { viewModel.setFilters(filters.copy(file = it)) },
+                        modifier = Modifier.padding(bottom = spacing.xs),
+                    )
+                    FilterChipRow(
+                        options = levelOptions,
+                        selected = filters.level,
+                        onSelected = { viewModel.setFilters(filters.copy(level = it)) },
+                        modifier = Modifier.padding(bottom = spacing.xs),
+                    )
+                    FilterChipRow(
+                        options = componentOptions,
+                        selected = filters.component,
+                        onSelected = { viewModel.setFilters(filters.copy(component = it)) },
+                        modifier = Modifier.padding(bottom = spacing.xs),
+                    )
+                    FilterChipRow(
+                        options = lineOptions,
+                        selected = filters.lines.toString(),
+                        onSelected = { viewModel.setFilters(filters.copy(lines = it.toInt())) },
+                        modifier = Modifier.padding(bottom = spacing.sm),
+                    )
+                }
 
-            state.logs.isEmpty() -> {
-                EmptyState(
-                    title = stringResource(R.string.logs_empty_title),
-                    subtitle = stringResource(R.string.logs_empty_desc),
-                    icon = Icons.Filled.HistoryEdu,
-                )
-            }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        state.isLoading && state.logs.isEmpty() -> {
+                            SkeletonListState()
+                        }
 
-            else -> {
-                Box(Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        state = listState,
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.surfaceContainerLowest),
-                        contentPadding =
-                            PaddingValues(
-                                horizontal = spacing.md,
-                                vertical = spacing.sm,
-                            ),
-                    ) {
-                        // Search bar
-                        item {
-                            SearchBar(
-                                query = query,
-                                onQueryChange = { query = it },
-                                placeholder = stringResource(R.string.logs_search_placeholder),
-                                modifier = Modifier.padding(bottom = spacing.xs),
+                        state.errorMessage != null -> {
+                            ErrorState(
+                                message = state.errorMessage?.asString() ?: stringResource(R.string.error_unknown),
+                                onRetry = { viewModel.loadLogs() },
                             )
                         }
 
-                        // Server-side filter chips
-                        item {
-                            FilterChipRow(
-                                options = fileOptions,
-                                selected = filters.file,
-                                onSelected = { viewModel.setFilters(filters.copy(file = it)) },
-                                modifier = Modifier.padding(bottom = spacing.xs),
-                            )
-                        }
-                        item {
-                            FilterChipRow(
-                                options = levelOptions,
-                                selected = filters.level,
-                                onSelected = { viewModel.setFilters(filters.copy(level = it)) },
-                                modifier = Modifier.padding(bottom = spacing.xs),
-                            )
-                        }
-                        item {
-                            FilterChipRow(
-                                options = componentOptions,
-                                selected = filters.component,
-                                onSelected = { viewModel.setFilters(filters.copy(component = it)) },
-                                modifier = Modifier.padding(bottom = spacing.xs),
-                            )
-                        }
-                        item {
-                            FilterChipRow(
-                                options = lineOptions,
-                                selected = filters.lines.toString(),
-                                onSelected = { viewModel.setFilters(filters.copy(lines = it.toInt())) },
-                                modifier = Modifier.padding(bottom = spacing.sm),
+                        state.logs.isEmpty() -> {
+                            EmptyState(
+                                title = stringResource(R.string.logs_empty_title),
+                                subtitle = stringResource(R.string.logs_empty_desc),
+                                icon = Icons.Filled.HistoryEdu,
                             )
                         }
 
-                        items(filteredLogs) { logLine ->
-                            Text(
-                                text = logLine,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 2.dp),
-                            )
-                        }
-                    }
-
-                    // Jump-to-bottom FAB — only when paused and scrolled up
-                    if (pauseScroll && filteredLogs.isNotEmpty()) {
-                        FloatingActionButton(
-                            onClick = {
-                                scope.launch {
-                                    listState.animateScrollToItem(filteredLogs.size)
+                        else -> {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding =
+                                    PaddingValues(
+                                        start = spacing.md,
+                                        end = spacing.md,
+                                        bottom = spacing.sm,
+                                    ),
+                            ) {
+                                items(filteredLogs) { logLine ->
+                                    Text(
+                                        text = logLine,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 2.dp),
+                                    )
                                 }
-                            },
-                            modifier =
-                                Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(16.dp),
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.KeyboardDoubleArrowDown,
-                                contentDescription =
-                                    stringResource(R.string.logs_content_desc_jump_bottom),
-                            )
+                            }
+
+                            // Jump-to-bottom FAB — only when paused and scrolled up
+                            if (pauseScroll && filteredLogs.isNotEmpty()) {
+                                FloatingActionButton(
+                                    onClick = {
+                                        scope.launch {
+                                            listState.animateScrollToItem(filteredLogs.lastIndex)
+                                        }
+                                    },
+                                    modifier =
+                                        Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(16.dp),
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.KeyboardDoubleArrowDown,
+                                        contentDescription =
+                                            stringResource(R.string.logs_content_desc_jump_bottom),
+                                    )
+                                }
+                            }
                         }
                     }
                 }

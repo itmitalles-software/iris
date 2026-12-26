@@ -283,6 +283,50 @@ class ChatViewModelAttachmentsTest : ChatViewModelTestBase() {
         }
 
     @Test
+    fun `openAttachment shares a sent local snapshot through FileProvider`() =
+        runTest {
+            val snapshot = java.io.File(app.filesDir, "chat-send/msg-1/0").apply { parentFile!!.mkdirs() }
+            snapshot.writeText("pdf")
+            val missing = java.io.File(app.filesDir, "chat-send/msg-1/1")
+            mockkStatic(Uri::class)
+            every { Uri.parse(any()) } answers {
+                val value = arg<String>(0)
+                mockk {
+                    every { scheme } returns value.substringBefore(':')
+                    every { path } returns value.substringAfter("file://")
+                }
+            }
+            mockkObject(GatewayFileClient)
+            mockkConstructor(Intent::class)
+            every { anyConstructed<Intent>().setDataAndType(any(), any()) } answers { self as Intent }
+            every { anyConstructed<Intent>().addFlags(any()) } answers { self as Intent }
+            mockkStatic(FileProvider::class)
+            val shared = mockk<Uri>()
+            every { FileProvider.getUriForFile(any(), any(), any(), any()) } returns shared
+            every { app.applicationContext } returns app
+            every { app.packageName } returns "io.wutz.apollo"
+            val intentSlot = slot<Intent>()
+            every { app.startActivity(capture(intentSlot)) } returns Unit
+            val vm = createViewModel()
+
+            vm.openAttachment(Attachment(uri = "file://${snapshot.path}", name = "a.pdf", mimeType = "application/pdf"))
+            advanceUntilIdle()
+
+            verify { FileProvider.getUriForFile(app, "io.wutz.apollo.fileprovider", snapshot, "a.pdf") }
+            verify { intentSlot.captured.setDataAndType(shared, "application/pdf") }
+            verify { intentSlot.captured.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            assertNull(vm.uiState.value.openError)
+
+            // A local file is never looked up on the gateway, not even when it is gone.
+            vm.openAttachment(Attachment(uri = "file://${missing.path}", name = "b.pdf", mimeType = "application/pdf"))
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.openError != null)
+            verify(exactly = 1) { app.startActivity(any()) }
+            coVerify(exactly = 0) { GatewayFileClient.fetch(any(), any()) }
+        }
+
+    @Test
     fun `saveAttachment writes gateway file to selected document`() =
         runTest {
             mockkObject(GatewayFileClient)

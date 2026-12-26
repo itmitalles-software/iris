@@ -17,11 +17,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,7 +36,9 @@ import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.McpServer
 import io.wutz.apollo.theme.Spacing
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.DetailDialog
+import io.wutz.apollo.ui.common.OutlinedButton
 import io.wutz.apollo.ui.common.rememberSyncedTextFieldState
 import io.wutz.apollo.ui.common.toDetailRows
 import io.wutz.apollo.ui.mcp.McpServersUiState

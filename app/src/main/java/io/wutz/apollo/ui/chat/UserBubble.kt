@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -58,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.Attachment
 import io.wutz.apollo.theme.DarkOnSurface
+import io.wutz.apollo.theme.HermesShapes
 import io.wutz.apollo.theme.LightOnSurface
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.theme.LocalThemePreset
@@ -68,8 +68,7 @@ import io.wutz.apollo.ui.chat.tool.rememberToolText
 import io.wutz.apollo.util.BidiUtils
 import kotlinx.coroutines.launch
 
-private val UserBubbleShape =
-    RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp)
+private val UserBubbleShape = HermesShapes.medium
 
 /**
  * The user-message bubble — the universal anchor in the full-bleed chat
@@ -170,6 +169,9 @@ fun UserBubble(
                         DarkOnSurface
                     }
                 }
+            // Time, copy icon and token count keep 4.5:1 on every accent: dimmed only where the contrast allows.
+            val metaIconColor = secondaryOnBubble(userBubbleTextColor, primary, 0.7f)
+            val metaTimeColor = secondaryOnBubble(userBubbleTextColor, primary, 0.6f)
             Box {
                 Surface(
                     modifier =
@@ -215,6 +217,7 @@ fun UserBubble(
                                 attachments = message.attachments,
                                 diagnosticId = ChatImageDiagnostics.rowKey(message.id),
                                 frameKeyPrefix = message.id,
+                                cacheScope = message.id,
                                 textColor = userBubbleTextColor,
                                 onOpen = onOpenAttachment,
                                 onSave = onSaveAttachment,
@@ -252,7 +255,7 @@ fun UserBubble(
                                                     },
                                                 ),
                                             modifier = Modifier.size(12.dp),
-                                            tint = userBubbleTextColor.copy(alpha = 0.7f),
+                                            tint = metaIconColor,
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(2.dp))
@@ -262,7 +265,7 @@ fun UserBubble(
                                                 message.timestamp,
                                                 DateFormat.is24HourFormat(LocalContext.current),
                                             ),
-                                        color = userBubbleTextColor.copy(alpha = 0.6f),
+                                        color = metaTimeColor,
                                         style = MaterialTheme.typography.labelSmall,
                                     )
                                     DeliveryChecks(
@@ -287,7 +290,7 @@ fun UserBubble(
                                                         R.string.chat_msg_tokens,
                                                         TokenEstimator.formatTokenCount(message.tokenCount),
                                                     ),
-                                                color = userBubbleTextColor.copy(alpha = 0.7f),
+                                                color = metaIconColor,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 modifier = Modifier.testTag("bubble_token_count"),
                                             )

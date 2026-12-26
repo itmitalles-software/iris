@@ -18,29 +18,59 @@ Your agent keeps running on your own computer. Iris is the remote control in you
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/apollo-landing.png" width="200" alt="Iris welcome screen with emblem and wordmark">
-  <img src="docs/screenshots/apollo-chat.png" width="200" alt="Iris chat with a tool call and code block">
-  <img src="docs/screenshots/apollo-navigation.png" width="200" alt="Iris navigation">
-  <img src="docs/screenshots/apollo-about.png" width="200" alt="About Iris">
+  <img src="docs/screenshots/iris-landing.png" width="200" alt="Iris welcome screen with the winged bust, rainbow emblem and wordmark, Sign in button">
+  <img src="docs/screenshots/iris-chat.png" width="200" alt="Iris chat with a terminal tool call and a reply with a bash code block">
+  <img src="docs/screenshots/iris-navigation.png" width="200" alt="Iris navigation drawer with the selected Chat row in rainbow colors">
+  <img src="docs/screenshots/iris-about.png" width="200" alt="About Iris with version, build and license information">
 </p>
+
+<details>
+<summary>Dark mode and German</summary>
+
+<p align="center">
+  <img src="docs/screenshots/iris-landing-dark.png" width="120" alt="Iris welcome screen, dark mode">
+  <img src="docs/screenshots/iris-chat-dark.png" width="120" alt="Iris chat, dark mode">
+  <img src="docs/screenshots/iris-navigation-dark.png" width="120" alt="Iris navigation drawer, dark mode">
+  <img src="docs/screenshots/iris-about-dark.png" width="120" alt="Iris About, dark mode">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/iris-landing-de.png" width="120" alt="Iris welcome screen, German">
+  <img src="docs/screenshots/iris-chat-de.png" width="120" alt="Iris chat, German">
+  <img src="docs/screenshots/iris-navigation-de.png" width="120" alt="Iris navigation drawer, German">
+  <img src="docs/screenshots/iris-about-de.png" width="120" alt="Iris About, German">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/iris-landing-de-dark.png" width="120" alt="Iris welcome screen, German, dark mode">
+  <img src="docs/screenshots/iris-chat-de-dark.png" width="120" alt="Iris chat, German, dark mode">
+  <img src="docs/screenshots/iris-navigation-de-dark.png" width="120" alt="Iris navigation drawer, German, dark mode">
+  <img src="docs/screenshots/iris-about-de-dark.png" width="120" alt="Iris About, German, dark mode">
+</p>
+
+</details>
 
 ## Features
 
 - **Chat:** live streaming replies, Markdown with syntax highlighting, code
   copy, tool calls and their results, reasoning, inline images and media,
   stop/interrupt, steer, branch and compress sessions, roll back the agent's
-  file changes to a checkpoint, and slash commands.
+  file changes to a checkpoint, slash commands, and
+  `@file:`/`@folder:`/`@diff` context references with completion.
 - **Approvals and questions:** tool approvals, clarify questions, sudo,
   secret and vault prompts, answered in the chat or from a notification.
 - **Sessions and projects:** browse, search, pin, resume and manage sessions.
-  Group sessions by project and start new chats inside a project. After a
+  Group sessions by project and start new chats inside a project. List the
+  history of all profiles together and open a row in its own profile. After a
   dropped connection Iris replays missed events and parked approvals; it
   never closes server sessions, so other clients keep their runs.
 - **Files:** attach images, PDFs and other files, or **share them into Iris
   from any app** through the Android share sheet. Browse and download files
   on the host, and open agent-generated files.
-- **Automation:** cron jobs, Kanban boards and tasks, webhooks.
-- **Agent management:** models and providers, profiles, skills, MCP servers,
+- **Automation:** cron jobs, Kanban boards and tasks (with AI decomposition of
+  triage tasks and messenger notifications per task), webhooks.
+- **Agent management:** models and providers (including custom
+  OpenAI-compatible endpoints), profiles, skills, MCP servers,
   plugins, toolsets, environment keys, config, live logs, processes, gateway
   and channel status, usage and token analytics.
 - **Android integration:** notifications for finished tasks and pending
@@ -52,9 +82,9 @@ Your agent keeps running on your own computer. Iris is the remote control in you
 - **Large screens and keyboards:** wide layouts keep the chat readable on
   tablets and foldables; Ctrl+Enter sends from a hardware keyboard.
 - **Look and language:** the Iris design system (true-black AMOLED dark by
-  default, a purple accent with a rainbow highlight, colorful accents or one accent
+  default, a white-grey or granite accent, colorful accents or one accent
   picked on a rainbow slider, classical
-  display type and purple engraving illustrations; see
+  display type and engraving illustrations in rainbow colors; see
   [docs/BRANDING.md](docs/BRANDING.md)), an optional all-white light mode, Material You
   and seven further themes. English and German follow
   the system language, with a manual switch in Settings (plus partial

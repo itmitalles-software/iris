@@ -41,6 +41,9 @@ data class KeysUiState(
     val showAddDialog: Boolean = false,
     val deleteTargetKey: String? = null,
     val deletingKeys: Set<String> = emptySet(),
+    /** Keys whose value editor is open; a save closes it only once the server accepted the value. */
+    val editingKeys: Set<String> = emptySet(),
+    val savingKeys: Set<String> = emptySet(),
     val keysChanged: Boolean = false,
     val isRestartingGateway: Boolean = false,
     val errorMessage: UiText? = null,
@@ -73,9 +76,15 @@ class KeysViewModel :
      * restart the wrong gateway) or show the old server's values.
      */
     private var scopeGeneration = 0
+    private val keyMutationVersion = mutableMapOf<String, Int>()
+
+    private fun bumpKeyVersion(key: String) {
+        keyMutationVersion[key] = (keyMutationVersion[key] ?: 0) + 1
+    }
 
     fun clearScopeOwnedState() {
         scopeGeneration++
+        keyMutationVersion.clear()
         _uiState.update {
             it.copy(
                 isLoading = false,
@@ -83,6 +92,8 @@ class KeysViewModel :
                 revealedValues = emptyMap(),
                 deleteTargetKey = null,
                 deletingKeys = emptySet(),
+                editingKeys = emptySet(),
+                savingKeys = emptySet(),
                 isAddingKey = false,
                 keysChanged = false,
                 isRestartingGateway = false,
@@ -209,6 +220,7 @@ class KeysViewModel :
             return
         }
 
+        bumpKeyVersion(key)
         _uiState.update { it.copy(isAddingKey = true) }
         val generation = scopeGeneration
         viewModelScope.launch {
@@ -225,6 +237,8 @@ class KeysViewModel :
                             showAddDialog = false,
                             newKeyName = "",
                             newKeyValue = "",
+                            revealedValues =
+                                if (key in it.revealedValues) it.revealedValues + (key to value) else it.revealedValues,
                             keysChanged = true,
                             toastMessage = UiText.res(R.string.keys_msg_added),
                         )
@@ -259,6 +273,7 @@ class KeysViewModel :
     }
 
     private fun deleteKey(key: String) {
+        bumpKeyVersion(key)
         _uiState.update { it.copy(deletingKeys = it.deletingKeys + key) }
         val generation = scopeGeneration
         viewModelScope.launch {
@@ -272,6 +287,7 @@ class KeysViewModel :
                     _uiState.update {
                         it.copy(
                             deletingKeys = it.deletingKeys - key,
+                            revealedValues = it.revealedValues - key,
                             keysChanged = true,
                             toastMessage = UiText.res(R.string.keys_msg_deleted),
                         )
@@ -293,12 +309,13 @@ class KeysViewModel :
 
     fun revealKey(key: String) {
         val generation = scopeGeneration
+        val version = keyMutationVersion[key] ?: 0
         viewModelScope.launch {
             val result =
                 withContext(ioDispatcher) {
                     safeApiCall { ApiClient.hermesApi.revealEnvVar(EnvVarRevealRequest(key)) }
                 }
-            if (generation != scopeGeneration) return@launch
+            if (generation != scopeGeneration || (keyMutationVersion[key] ?: 0) != version) return@launch
             when (result) {
                 is NetworkResult.Success -> {
                     val body = result.data
@@ -328,10 +345,26 @@ class KeysViewModel :
         }
     }
 
+    fun startEditingKey(key: String) {
+        _uiState.update { it.copy(editingKeys = it.editingKeys + key) }
+    }
+
+    fun cancelEditingKey(key: String) {
+        _uiState.update { it.copy(editingKeys = it.editingKeys - key) }
+    }
+
     fun updateKey(
         key: String,
         value: String,
     ) {
+        // The server stores a blank value as is, which would wipe the secret; removing a key is what delete is for.
+        if (value.isBlank()) {
+            _uiState.update { it.copy(toastMessage = UiText.res(R.string.keys_msg_key_value_required)) }
+            return
+        }
+        if (key in _uiState.value.savingKeys) return
+        bumpKeyVersion(key)
+        _uiState.update { it.copy(savingKeys = it.savingKeys + key) }
         val generation = scopeGeneration
         viewModelScope.launch {
             val result =
@@ -343,6 +376,10 @@ class KeysViewModel :
                 is NetworkResult.Success -> {
                     _uiState.update {
                         it.copy(
+                            editingKeys = it.editingKeys - key,
+                            savingKeys = it.savingKeys - key,
+                            revealedValues =
+                                if (key in it.revealedValues) it.revealedValues + (key to value) else it.revealedValues,
                             keysChanged = true,
                             toastMessage = UiText.res(R.string.keys_msg_updated),
                         )
@@ -353,6 +390,7 @@ class KeysViewModel :
                 is NetworkResult.Failure -> {
                     _uiState.update {
                         it.copy(
+                            savingKeys = it.savingKeys - key,
                             toastMessage = UiText.failure(R.string.keys_msg_update_failed, result.error.toUiText()),
                         )
                     }

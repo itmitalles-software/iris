@@ -8,11 +8,17 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.AuthManager
+import io.wutz.apollo.data.local.DataScope
+import io.wutz.apollo.data.model.ActionResponse
+import io.wutz.apollo.data.model.ActionStatusResponse
 import io.wutz.apollo.data.model.HubSkill
 import io.wutz.apollo.data.model.SaveSkillContentRequest
 import io.wutz.apollo.data.model.SkillContentResponse
+import io.wutz.apollo.data.model.SkillHubInstallRequest
 import io.wutz.apollo.data.model.SkillHubSource
 import io.wutz.apollo.data.model.SkillHubSourcesResponse
+import io.wutz.apollo.data.model.SkillHubUninstallRequest
 import io.wutz.apollo.data.model.SkillScanFinding
 import io.wutz.apollo.data.model.SkillScanResponse
 import io.wutz.apollo.data.remote.ApiClient
@@ -21,7 +27,9 @@ import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
@@ -275,5 +283,235 @@ class SkillsViewModelTest {
 
         assertNull(vm.uiState.value.editingSkillName)
         assertNull(vm.uiState.value.skillContent)
+    }
+
+    // ── Hub scan and preview belong to the opened skill ──
+
+    @Test
+    fun `a late scan verdict of the previous skill is ignored`() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockApi.scanHubSkill("a/tool") } coAnswers {
+            withContext(NonCancellable) { gate.await() }
+            Response.success(scanResponse.copy(identifier = "a/tool", verdict = "safe"))
+        }
+        coEvery { mockApi.scanHubSkill("b/tool") } returns
+            Response.success(scanResponse.copy(identifier = "b/tool", verdict = "dangerous"))
+        val vm = createViewModel()
+
+        vm.scanHubSkill("a/tool")
+        settle()
+        vm.scanHubSkill("b/tool")
+        settle()
+        gate.complete(Unit)
+        settle()
+
+        assertEquals("b/tool", vm.uiState.value.hubScanIdentifier)
+        assertEquals(
+            "dangerous",
+            vm.uiState.value.hubScanResult
+                ?.verdict,
+        )
+    }
+
+    @Test
+    fun `a scan verdict after closing the scan is ignored`() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockApi.scanHubSkill("a/tool") } coAnswers {
+            withContext(NonCancellable) { gate.await() }
+            Response.success(scanResponse)
+        }
+        val vm = createViewModel()
+
+        vm.scanHubSkill("a/tool")
+        settle()
+        vm.clearHubScan()
+        gate.complete(Unit)
+        settle()
+
+        assertNull(vm.uiState.value.hubScanResult)
+    }
+
+    @Test
+    fun `a late preview of the previous skill is ignored`() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockApi.previewHubSkill("a/tool") } coAnswers {
+            withContext(NonCancellable) { gate.await() }
+            Response.success(SkillContentResponse(name = "tool", content = "text of a"))
+        }
+        coEvery { mockApi.previewHubSkill("b/tool") } returns
+            Response.success(SkillContentResponse(name = "tool", content = "text of b"))
+        val vm = createViewModel()
+
+        vm.previewHubSkill("a/tool")
+        settle()
+        vm.previewHubSkill("b/tool")
+        settle()
+        gate.complete(Unit)
+        settle()
+
+        assertEquals("b/tool", vm.uiState.value.hubPreviewIdentifier)
+        assertEquals("text of b", vm.uiState.value.hubPreviewContent)
+    }
+
+    // ── Hub install: identifier in, result of the background action out ──
+
+    private val hubTool = HubSkill(name = "tool", identifier = "b/tool")
+
+    private fun stubInstall(vararg states: Response<ActionStatusResponse>) {
+        coEvery { mockApi.installHubSkill(any()) } returns
+            Response.success(ActionResponse(ok = true, name = "skills-install"))
+        coEvery { mockApi.getActionStatus("skills-install") } returnsMany states.toList()
+    }
+
+    private fun running() = Response.success(ActionStatusResponse(running = true))
+
+    private fun exited(
+        code: Int?,
+        vararg lines: String,
+    ) = Response.success(ActionStatusResponse(running = false, exit_code = code, lines = lines.toList()))
+
+    @Test
+    fun `an install sends the identifier and reports success only after the action ended`() {
+        stubInstall(running(), exited(0, "Installed: tool"))
+        val vm = createViewModel()
+
+        vm.installSkill(hubTool)
+        testDispatcher.scheduler.advanceTimeBy(2_000)
+        testDispatcher.scheduler.runCurrent()
+
+        assertEquals("b/tool", vm.uiState.value.installingSkillId)
+        assertNull(vm.uiState.value.toastMessage)
+
+        settle()
+
+        coVerify(exactly = 1) { mockApi.installHubSkill(SkillHubInstallRequest(identifier = "b/tool")) }
+        assertNull(vm.uiState.value.installingSkillId)
+        assertEquals(UiText.res(R.string.skills_msg_installed, "tool"), vm.uiState.value.toastMessage)
+        coVerify(exactly = 1) { mockApi.getSkills() }
+    }
+
+    @Test
+    fun `a blocked install is reported as failed with the server's last line`() {
+        stubInstall(exited(1, "Scanning tool", "Installation blocked: dangerous verdict", ""))
+        val vm = createViewModel()
+
+        vm.installSkill(hubTool)
+        settle()
+
+        assertEquals(
+            UiText.failure(
+                R.string.skills_msg_install_failed,
+                "tool",
+                UiText.raw("Installation blocked: dangerous verdict"),
+            ),
+            vm.uiState.value.toastMessage,
+        )
+        coVerify(exactly = 0) { mockApi.getSkills() }
+    }
+
+    @Test
+    fun `an unreadable install result only claims the start`() {
+        stubInstall(Response.error(404, "{}".toResponseBody("application/json".toMediaTypeOrNull())))
+        val vm = createViewModel()
+
+        vm.installSkill(hubTool)
+        settle()
+
+        assertEquals(UiText.res(R.string.skills_msg_install_started, "tool"), vm.uiState.value.toastMessage)
+        assertEquals(false, vm.uiState.value.isInstalling)
+    }
+
+    @Test
+    fun `a hub skill without identifier is installed by name`() {
+        assertEquals("b/tool", hubTool.installId)
+        assertEquals("tool", HubSkill(name = "tool", identifier = " ").installId)
+        assertEquals("tool", HubSkill(name = "tool").installId)
+    }
+
+    // ── Hub uninstall: wait for background action completion ──
+
+    private fun stubUninstall(vararg states: Response<ActionStatusResponse>) {
+        coEvery { mockApi.uninstallHubSkill(any()) } returns
+            Response.success(ActionResponse(ok = true, name = "skills-uninstall"))
+        coEvery { mockApi.getActionStatus("skills-uninstall") } returnsMany states.toList()
+    }
+
+    @Test
+    fun `uninstall keeps spinner while action is running and reports success only after exit 0`() {
+        stubUninstall(running(), exited(0, "Uninstalled: tool"))
+        val vm = createViewModel()
+
+        vm.uninstallSkill("tool")
+        testDispatcher.scheduler.advanceTimeBy(2_000)
+        testDispatcher.scheduler.runCurrent()
+
+        assertEquals(true, vm.uiState.value.isUninstalling)
+        assertEquals("tool", vm.uiState.value.uninstallingSkillName)
+        assertNull(vm.uiState.value.toastMessage)
+        coVerify(exactly = 0) { mockApi.getSkills() }
+
+        settle()
+
+        coVerify(exactly = 1) { mockApi.uninstallHubSkill(SkillHubUninstallRequest(name = "tool")) }
+        assertEquals(false, vm.uiState.value.isUninstalling)
+        assertNull(vm.uiState.value.uninstallingSkillName)
+        assertEquals(UiText.res(R.string.skills_msg_uninstalled, "tool"), vm.uiState.value.toastMessage)
+        coVerify(exactly = 1) { mockApi.getSkills() }
+    }
+
+    @Test
+    fun `failed uninstall reports the server's last output line and does not reload skills`() {
+        stubUninstall(exited(1, "Removing tool", "Uninstall failed: permission denied", ""))
+        val vm = createViewModel()
+
+        vm.uninstallSkill("tool")
+        settle()
+
+        assertEquals(
+            UiText.failure(
+                R.string.skills_msg_uninstall_failed,
+                "tool",
+                UiText.raw("Uninstall failed: permission denied"),
+            ),
+            vm.uiState.value.toastMessage,
+        )
+        assertEquals(false, vm.uiState.value.isUninstalling)
+        coVerify(exactly = 0) { mockApi.getSkills() }
+    }
+
+    @Test
+    fun `unreadable uninstall action status falls back to uninstall started`() {
+        stubUninstall(Response.error(404, "{}".toResponseBody("application/json".toMediaTypeOrNull())))
+        val vm = createViewModel()
+
+        vm.uninstallSkill("tool")
+        settle()
+
+        assertEquals(UiText.res(R.string.skills_msg_uninstall_started, "tool"), vm.uiState.value.toastMessage)
+        assertEquals(false, vm.uiState.value.isUninstalling)
+    }
+
+    @Test
+    fun `switching scope while uninstall is polling suppresses stale toast and reload`() {
+        val scopeA = DataScope("conn-a", "https://a.example.test", "default", 0L)
+        val scopeB = DataScope("conn-b", "https://b.example.test", "default", 0L)
+        var currentScope = scopeA
+        mockkObject(AuthManager)
+        every { AuthManager.currentDataScope() } answers { currentScope }
+        coEvery { mockApi.uninstallHubSkill(any()) } returns
+            Response.success(ActionResponse(ok = true, name = "skills-uninstall"))
+        coEvery { mockApi.getActionStatus("skills-uninstall") } coAnswers {
+            currentScope = scopeB
+            exited(0, "Uninstalled: tool")
+        }
+        val vm = createViewModel()
+
+        vm.uninstallSkill("tool")
+        settle()
+
+        assertEquals(false, vm.uiState.value.isUninstalling)
+        assertNull(vm.uiState.value.uninstallingSkillName)
+        assertNull(vm.uiState.value.toastMessage)
+        coVerify(exactly = 0) { mockApi.getSkills() }
     }
 }

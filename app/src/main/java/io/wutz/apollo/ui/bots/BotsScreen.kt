@@ -22,7 +22,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -35,7 +34,6 @@ import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -48,13 +46,13 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,12 +69,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.NavigationController
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.ProfileInfo
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.BotAvatar
+import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.EmptyState
 import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.common.SkeletonListState
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.asString
 import kotlinx.coroutines.launch
@@ -91,10 +92,12 @@ fun BotsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(initialPage = state.selectedTab.ordinal) { BotsTab.entries.size }
     var isSearchActive by remember { mutableStateOf(false) }
-    var showCreateDialog by remember { mutableStateOf(false) }
-    var showCreateGroupDialog by remember { mutableStateOf(false) }
-    var editingBot by remember { mutableStateOf<ProfileInfo?>(null) }
-    var disbandingGroup by remember { mutableStateOf<GroupInfo?>(null) }
+    var showCreateDialog by rememberSaveable { mutableStateOf(false) }
+    var showCreateGroupDialog by rememberSaveable { mutableStateOf(false) }
+    var editingBotName by rememberSaveable { mutableStateOf<String?>(null) }
+    var disbandingGroupName by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingBot = editingBotName?.let { name -> state.profiles.firstOrNull { it.name == name } }
+    val disbandingGroup = disbandingGroupName?.let { name -> state.displayGroups.firstOrNull { it.name == name } }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(pagerState.currentPage) {
@@ -116,7 +119,7 @@ fun BotsScreen(
 
     disbandingGroup?.let { group ->
         AlertDialog(
-            onDismissRequest = { disbandingGroup = null },
+            onDismissRequest = { disbandingGroupName = null },
             title = {
                 Text(
                     text = stringResource(R.string.bots_group_disband_confirm_title, group.name),
@@ -130,7 +133,7 @@ fun BotsScreen(
                 Button(
                     onClick = {
                         viewModel.disbandGroupChat(group.name) {
-                            disbandingGroup = null
+                            disbandingGroupName = null
                         }
                     },
                     colors =
@@ -143,7 +146,7 @@ fun BotsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { disbandingGroup = null }) {
+                TextButton(onClick = { disbandingGroupName = null }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -153,15 +156,15 @@ fun BotsScreen(
     editingBot?.let { bot ->
         EditBotBottomSheet(
             bot = bot,
-            onDismiss = { editingBot = null },
+            onDismiss = { editingBotName = null },
             onSave = { title, description, shape, color ->
                 viewModel.updateBotMeta(bot.name, title, description, shape, color) {
-                    editingBot = null
+                    editingBotName = null
                 }
             },
             onDelete = {
                 viewModel.deleteBot(bot.name) {
-                    editingBot = null
+                    editingBotName = null
                 }
             },
         )
@@ -439,7 +442,7 @@ fun BotsScreen(
                                                     }
                                                 },
                                                 onEditClick = {
-                                                    editingBot = profile
+                                                    editingBotName = profile.name
                                                 },
                                             )
                                         }
@@ -485,7 +488,7 @@ fun BotsScreen(
                                                 }
                                             },
                                             onDisbandClick = {
-                                                disbandingGroup = group
+                                                disbandingGroupName = group.name
                                             },
                                         )
                                     }
@@ -522,11 +525,11 @@ private fun ActiveNowStrip(
         ) {
             activeBots.forEach { bot ->
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier =
                         Modifier
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(MaterialTheme.shapes.large)
                             .clickable { onSelectBot(bot) }
                             .testTag("bot_active_chip_${bot.name}"),
                 ) {
@@ -568,7 +571,7 @@ private fun BotCard(
     val hasWorker = profile.worker_session != null
 
     Card(
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         colors =
             CardDefaults.cardColors(
                 containerColor =
@@ -578,11 +581,12 @@ private fun BotCard(
                         MaterialTheme.colorScheme.surface
                     },
             ),
+        border = if (isActiveProfile) null else flatCardBorder(MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier =
             modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .clickable(onClick = onClick)
                 .testTag("bot_card_${profile.name}"),
     ) {
@@ -613,7 +617,7 @@ private fun BotCard(
                     )
                     if (isHidden) {
                         Surface(
-                            shape = CircleShape,
+                            shape = MaterialTheme.shapes.extraSmall,
                             color = MaterialTheme.colorScheme.surfaceVariant,
                         ) {
                             Text(
@@ -678,16 +682,17 @@ private fun GroupCard(
     modifier: Modifier = Modifier,
 ) {
     Card(
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         colors =
             CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface,
             ),
+        border = flatCardBorder(MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier =
             modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .clickable(onClick = onClick)
                 .testTag("group_card_${group.name}"),
     ) {

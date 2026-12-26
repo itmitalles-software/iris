@@ -1,8 +1,9 @@
 package io.wutz.apollo.data.remote
 
 import android.content.Context
-import android.content.SharedPreferences
+import io.wutz.apollo.data.config.ServerEndpoint
 import io.wutz.apollo.data.local.AuthManager
+import io.wutz.apollo.data.local.SecretStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -39,16 +40,20 @@ object CookieManager {
 
     fun initialize(
         context: Context,
-        legacyPrefsDeferred: Deferred<SharedPreferences>? = null,
+        legacyStoreDeferred: Deferred<SecretStore>? = null,
         initialServerId: String = PersistentCookieJar.DEFAULT_SERVER_ID,
     ) {
         if (jar != null) return
         synchronized(this) {
             if (jar != null) return
             val store =
-                EncryptedCookieStore(context.applicationContext, legacyPrefsDeferred) {
-                    runCatching { AuthManager.getBaseUrl() }.getOrNull()?.toHttpUrlOrNull()
-                }
+                EncryptedCookieStore(
+                    context = context.applicationContext,
+                    legacyStoreDeferred = legacyStoreDeferred,
+                    legacySessionUrl = {
+                        runCatching { AuthManager.getBaseUrl() }.getOrNull()?.toHttpUrlOrNull()
+                    },
+                )
             jar =
                 PersistentCookieJar(
                     store = store,

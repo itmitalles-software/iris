@@ -158,7 +158,7 @@ class ChannelsViewModel :
                                     p
                                 }
                             },
-                        restartNeeded = !hotServed,
+                        restartNeeded = state.restartNeeded || !hotServed,
                         togglingId = null,
                         toastMessage =
                             if (hotServed) {
@@ -276,7 +276,7 @@ class ChannelsViewModel :
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        restartNeeded = !hotServed,
+                        restartNeeded = it.restartNeeded || !hotServed,
                         toastMessage = message,
                     )
                 }

@@ -6,4 +6,5 @@
     <cache-path name="shared_media" path="shared_media/" />
     <cache-path name="gateway_files" path="gateway_files/" />
     <cache-path name="managed_files" path="managed_files/" />
+    <files-path name="chat_send" path="chat-send/" />
 </paths>

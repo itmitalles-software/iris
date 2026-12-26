@@ -10,6 +10,10 @@ import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import io.wutz.apollo.R
+import io.wutz.apollo.data.model.extensionForMime
+import io.wutz.apollo.data.model.extractFileExtension
+import io.wutz.apollo.data.model.mediaNameFromPath
+import io.wutz.apollo.data.model.normalizeFrameworkMime
 import io.wutz.apollo.data.remote.GatewayFileClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

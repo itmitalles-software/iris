@@ -3,6 +3,7 @@ package io.wutz.apollo.ui.plugins
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.model.MemoryProviderConfigResponse
 import io.wutz.apollo.data.model.MemoryProviderConfigUpdateRequest
 import io.wutz.apollo.data.model.MemoryProviderSetupRequest
@@ -13,6 +14,7 @@ import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.toUiText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,8 +59,9 @@ class MemoryProviderDetailViewModel :
     val uiState: StateFlow<MemoryProviderDetailUiState> = _uiState.asStateFlow()
 
     private var providerName: String = ""
+    private var providerScope: DataScope? = null
 
-    /** Bumped by [setProvider]; a response for an earlier provider must not touch the current one's state. */
+    /** Bumped by [setProvider]; a response for an earlier provider or server must not touch the current one's state. */
     private var providerGeneration = 0
 
     /** Applies [transform] only while the provider of [generation] is still the one shown. */
@@ -70,13 +73,16 @@ class MemoryProviderDetailViewModel :
     }
 
     /**
-     * Point the shared instance at [name] and drop all state from the
-     * previously viewed provider (config, edits, setup result) so one
-     * provider's data never bleeds into another.
+     * Point the shared instance at [name] on the current server and profile
+     * and drop all state from the previously viewed provider (config, edits,
+     * setup result) so one provider's data never bleeds into another, nor
+     * into the same provider of another server.
      */
     fun setProvider(name: String) {
-        if (name == providerName) return
+        val scope = currentDataScopeOrNull()
+        if (name == providerName && scope == providerScope) return
         providerName = name
+        providerScope = scope
         providerGeneration++
         _uiState.value = MemoryProviderDetailUiState(providerName = name)
     }

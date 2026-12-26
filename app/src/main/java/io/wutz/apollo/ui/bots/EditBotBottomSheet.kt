@@ -17,21 +17,18 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +45,9 @@ import io.wutz.apollo.data.model.BotAvatarMeta
 import io.wutz.apollo.data.model.ProfileInfo
 import io.wutz.apollo.theme.parseHexColor
 import io.wutz.apollo.ui.common.BotAvatar
+import io.wutz.apollo.ui.common.Button
+import io.wutz.apollo.ui.common.OutlinedButton
+import io.wutz.apollo.ui.common.TextButton
 
 private val AVAILABLE_SHAPES = listOf("circle", "square", "rounded", "hexagon")
 private val PALETTE_COLORS =
@@ -73,11 +73,11 @@ fun EditBotBottomSheet(
     onDelete: () -> Unit,
 ) {
     val meta = bot.botMeta()
-    var title by remember { mutableStateOf(meta?.title ?: bot.effectiveTitle) }
-    var description by remember { mutableStateOf(meta?.description ?: bot.effectiveDescription) }
-    var selectedShape by remember { mutableStateOf(meta?.avatar?.shape ?: "circle") }
-    var selectedColor by remember { mutableStateOf(meta?.avatar?.color ?: PALETTE_COLORS[0]) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var title by rememberSaveable(bot.name) { mutableStateOf(meta?.title ?: bot.effectiveTitle) }
+    var description by rememberSaveable(bot.name) { mutableStateOf(meta?.description ?: bot.effectiveDescription) }
+    var selectedShape by rememberSaveable(bot.name) { mutableStateOf(meta?.avatar?.shape ?: "circle") }
+    var selectedColor by rememberSaveable(bot.name) { mutableStateOf(meta?.avatar?.color ?: PALETTE_COLORS[0]) }
+    var showDeleteConfirm by rememberSaveable(bot.name) { mutableStateOf(false) }
 
     if (showDeleteConfirm) {
         AlertDialog(

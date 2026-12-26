@@ -1,12 +1,16 @@
 name: PR Automation
 
-# Runs on pull_request_target so fork PRs get a write token. Never checks out or
-# runs PR code: the script comes from the base branch. Order: label first, then
-# the template comment. (The pass/fail gate itself is the `pr-template` job in
-# android.yml, since workflows cannot `needs` each other.)
+# Runs on pull_request, not pull_request_target: GitHub blocks pull_request_target on
+# public repositories unless an Actions policy allows it, and this workflow ended in
+# startup_failure on every PR. A PR from a branch of this repository gets a token that
+# can write labels and comments (the job permissions below); a PR from a fork or by
+# Dependabot gets a read-only token, so both jobs are skipped there: no label, no
+# comment. The script still comes from the base branch. Order: label first, then the
+# template comment. (The pass/fail gate itself is the `pr-template` job in android.yml,
+# since workflows cannot `needs` each other.)
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review]
     branches: [main]
 
@@ -20,6 +24,8 @@ permissions:
 jobs:
   label:
     name: Auto-Label
+    # Same-repository PRs only; fork and Dependabot PRs have a read-only token.
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -31,15 +37,16 @@ jobs:
         with:
           dot: true
           sync-labels: false
-        # Reads .github/labeler.yml from the base branch. Additive only
+        # Reads .github/labeler.yml from the PR's merge commit. Additive only
         # (sync-labels: false) so manual and Dependabot labels are never removed.
 
   template-comment:
     name: PR Template Comment
     needs: [label]
     # Comment even if labeling failed; the label is cosmetic, the comment is not.
-    # Owner-authored PRs skip the template comment.
-    if: ${{ !cancelled() && !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) }}
+    # Owner-authored PRs skip the template comment; fork and Dependabot PRs cannot get
+    # one (read-only token).
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:

@@ -379,6 +379,24 @@ internal suspend fun correlateCompletedTurnRow(
     }
 }
 
+/**
+ * Recovers the persisted assistant reply for a dropped turn using the boundary
+ * armed before that turn was submitted. Always consumes the boundary in
+ * `finally` with its generation guard so later turns are unaffected.
+ */
+internal suspend fun recoverDroppedTurnReply(
+    scopeId: String,
+    sessionId: String,
+    resolver: TurnRowResolver = defaultTurnRowResolver,
+): RecoveredTurnReply? {
+    val boundary = TurnCorrelationTracker.boundaryFor(scopeId, sessionId) ?: return null
+    return try {
+        resolver.recoverReply(sessionId, boundary)
+    } finally {
+        TurnCorrelationTracker.clearBoundary(scopeId, sessionId, boundary.generation)
+    }
+}
+
 /** Production resolver — reads the newest REST page for the session. */
 internal val defaultTurnRowResolver =
     TurnRowResolver(fetchLatestRows = { sessionId -> fetchTurnRows(sessionId) })

@@ -14,11 +14,15 @@ import io.wutz.apollo.applock.AppLock
 import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.local.ComposerDraftStore
 import io.wutz.apollo.data.local.SessionListCacheStore
+import io.wutz.apollo.data.local.SessionsFilterPreferencesStore
 import io.wutz.apollo.data.remote.CertificateImageInterceptor
 import io.wutz.apollo.data.remote.ClientCertificates
 import io.wutz.apollo.data.remote.NetworkMonitor
 import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.remote.ServerTrust
+import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.WsEvent
+import io.wutz.apollo.notification.ReplyNotificationTracker
 import io.wutz.apollo.notification.TurnCorrelationTracker
 import io.wutz.apollo.shortcuts.SessionShortcuts
 import io.wutz.apollo.ui.analytics.AnalyticsPreloader
@@ -29,8 +33,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 class HermesControlApp :
@@ -53,10 +59,19 @@ class HermesControlApp :
         AuthManager.init(this)
         NetworkMonitor.init(this)
         SessionListCacheStore.init(this)
+        SessionsFilterPreferencesStore.init(this)
         ComposerDraftStore.init(this)
         // Reply-notification turn boundaries survive process death (armed before
         // each mobile prompt, consumed by the matching completion).
         TurnCorrelationTracker.attach(this)
+        // An approval or question answered here or withdrawn by the gateway leaves the shade, also while the
+        // notification service is not running because the app is open.
+        appScope.launch {
+            merge(
+                HermesWsClient.answeredPrompts,
+                HermesWsClient.events.filterIsInstance<WsEvent.ServerRequestCancelled>().map { it.id },
+            ).collect { ReplyNotificationTracker.cancelRequestNotification(this@HermesControlApp, it) }
+        }
         appScope.launch {
             AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
             // Session shortcuts of a previous connection, profile or login disappear when the scope changes.

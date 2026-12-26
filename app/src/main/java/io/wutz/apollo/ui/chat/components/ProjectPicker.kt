@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -77,7 +79,13 @@ fun ProjectPickerChip(
     )
     if (open) {
         ModalBottomSheet(onDismissRequest = { open = false }) {
-            Column(modifier = Modifier.fillMaxWidth().padding(bottom = spacing.lg)) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = spacing.lg),
+            ) {
                 Text(
                     stringResource(R.string.chat_project_picker_title),
                     style = MaterialTheme.typography.titleMedium,

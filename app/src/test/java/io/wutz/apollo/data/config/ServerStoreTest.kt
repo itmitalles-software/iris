@@ -4,12 +4,12 @@ import androidx.datastore.core.DataStore
 import io.wutz.apollo.theme.AccentMode
 import io.wutz.apollo.theme.DEFAULT_ACCENT_HUE
 import io.wutz.apollo.theme.DEFAULT_ACCENT_MODE
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
@@ -151,12 +151,13 @@ class ServerStoreTest {
         assertFalse(decoded.checkReleaseCandidateUpdates)
     }
 
-    /** Serial like the real DataStore; the first write is slow to expose out-of-order persists. */
+    /** Serial like the real DataStore; the first write is gated to expose out-of-order persists. */
     private class FakeDataStore(
         initial: ServerStoreState,
     ) : DataStore<ServerStoreState> {
         private val mutex = Mutex()
         private val writes = AtomicInteger(0)
+        val releaseFirstWrite = CompletableDeferred<Unit>()
         val state = MutableStateFlow(initial)
         override val data: StateFlow<ServerStoreState> = state
 
@@ -165,7 +166,7 @@ class ServerStoreTest {
         ): ServerStoreState =
             mutex.withLock {
                 val next = transform(state.value)
-                if (writes.incrementAndGet() == 1) delay(100)
+                if (writes.incrementAndGet() == 1) releaseFirstWrite.await()
                 state.value = next
                 next
             }
@@ -189,8 +190,12 @@ class ServerStoreTest {
                         }
                     }
                 }
-            start.countDown()
-            workers.forEach { it.join() }
+            try {
+                start.countDown()
+                workers.forEach { it.join() }
+            } finally {
+                dataStore.releaseFirstWrite.complete(Unit)
+            }
 
             assertEquals(threads * perThread, store.getLatestState().lastOpenedSessionIds.size)
             withTimeout(10_000) { scope.coroutineContext[Job]!!.children.forEach { it.join() } }

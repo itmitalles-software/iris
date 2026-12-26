@@ -39,7 +39,7 @@ object GatewayFileClient {
     private const val DOWNLOAD_PATH = "/api/files/download"
     private const val STREAM_PATH = "/api/files/stream"
 
-    /** Downloads are reused for this long before a fresh fetch is made. */
+    /** Unchanged downloads are reused for this long before a fresh fetch is made. */
     private const val CACHE_REUSE_TTL_MS = 10 * 60 * 1000L
 
     /** Path → content-type map from the last download of that path, so cache
@@ -48,12 +48,16 @@ object GatewayFileClient {
     private const val MAX_MIME_CACHE_ENTRIES = 256
     private val mimeByPath = ConcurrentHashMap<String, String>()
 
+    /** ETag of the cached copy, to notice that the file changed on the gateway. */
+    private val etagByPath = ConcurrentHashMap<String, String>()
+
     private fun recordMime(
         path: String,
         mime: String,
     ) {
         if (mimeByPath.size >= MAX_MIME_CACHE_ENTRIES) {
             mimeByPath.clear()
+            etagByPath.clear()
         }
         mimeByPath[path] = mime
     }
@@ -91,11 +95,11 @@ object GatewayFileClient {
         path: String,
     ): String? {
         val kind =
-            io.wutz.apollo.ui.chat
+            io.wutz.apollo.data.model
                 .mediaKindForPath(path)
         val endpoint =
-            if (kind == io.wutz.apollo.ui.chat.MediaKind.AUDIO ||
-                kind == io.wutz.apollo.ui.chat.MediaKind.VIDEO
+            if (kind == io.wutz.apollo.data.model.MediaKind.AUDIO ||
+                kind == io.wutz.apollo.data.model.MediaKind.VIDEO
             ) {
                 STREAM_PATH
             } else {
@@ -191,32 +195,36 @@ object GatewayFileClient {
         val url =
             buildDownloadUrl(baseUrl, token, path)
                 ?: return GatewayFileResult.Failure(IllegalArgumentException("not an absolute gateway path: $path"))
-        // Cache fast path: a recent download of this path is reused as-is, so
-        // repeat opens skip the network entirely. Stale entries fall through
-        // to a fresh fetch, which overwrites the cache file.
+        // The agent often overwrites a file it already showed, so a recent download is reused only
+        // while the gateway still reports the same ETag, or when it cannot be asked at all. The
+        // gateway ignores If-None-Match; comparing the header skips the body just as well.
         val cacheName = cacheFileNameFor(path, ClientCertificates.cacheKey(url.toHttpUrl()))
         val fresh = File(cacheDir, cacheName).takeIf { isFreshCacheFile(it) }
-        if (fresh != null) {
-            return GatewayFileResult.Success(
-                GatewayFile(
-                    name = fileNameFromPath(path),
-                    mimeType = mimeByPath[cacheName] ?: "application/octet-stream",
-                    cacheFile = fresh,
-                ),
-            )
-        }
+        val cached =
+            fresh?.let {
+                GatewayFileResult.Success(
+                    GatewayFile(
+                        name = fileNameFromPath(path),
+                        mimeType = mimeByPath[cacheName] ?: "application/octet-stream",
+                        cacheFile = it,
+                    ),
+                )
+            }
         val resp =
             try {
                 OkHttpProvider.base.newCall(Request.Builder().url(url).build()).execute()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 // Offline, DNS, TLS or interceptor failures: report, never throw.
-                return GatewayFileResult.Failure(e)
+                return cached ?: GatewayFileResult.Failure(e)
             }
         return try {
             classifyStatus(resp.code)?.let { return it }
             if (!resp.isSuccessful) {
                 return GatewayFileResult.Failure(IOException("HTTP ${resp.code}"))
             }
+            val etag = resp.header("ETag")
+            if (cached != null && etag != null && etag == etagByPath[cacheName]) return cached
             val name =
                 resp.header("Content-Disposition")?.let { parseFilename(it) }
                     ?: fileNameFromPath(path)
@@ -225,6 +233,7 @@ object GatewayFileClient {
                 streamBodyToCache(resp, cacheDir, cacheName)
                     ?: return GatewayFileResult.Failure(IOException("failed to write $name to cache"))
             recordMime(cacheName, mime)
+            if (etag != null) etagByPath[cacheName] = etag else etagByPath.remove(cacheName)
             GatewayFileResult.Success(GatewayFile(name, mime, cacheFile))
         } catch (e: CancellationException) {
             // Never swallow cancellation — the caller's job was cancelled.

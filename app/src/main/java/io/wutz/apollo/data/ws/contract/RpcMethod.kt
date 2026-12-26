@@ -33,6 +33,31 @@ object HermesRpcCaller : TypedRpcCaller {
     ): R = HermesWsClient.call(method, params)
 }
 
+object HermesRpcSender : TypedRpcSender {
+    override fun <P> send(
+        method: RpcMethod<P, *>,
+        params: P,
+        onSent: ((String) -> Unit)?,
+    ): String = HermesWsClient.send(method, params, onSent)
+}
+
+object QuietHermesRpcCaller : TypedRpcCaller {
+    override suspend fun <P, R> call(
+        method: RpcMethod<P, R>,
+        params: P,
+    ): R = HermesWsClient.call(method, params, suppressErrorEvent = true)
+}
+
+/** [TypedRpcCaller] with an explicit per-call timeout (for long RPCs such as `session.compress`). */
+class TimeoutHermesRpcCaller(
+    private val timeoutMs: Long,
+) : TypedRpcCaller {
+    override suspend fun <P, R> call(
+        method: RpcMethod<P, R>,
+        params: P,
+    ): R = HermesWsClient.call(method, params, timeoutMs = timeoutMs)
+}
+
 object RpcMethods {
     val SESSION_EVENTS_SINCE: RpcMethod<SessionEventsSinceParams, SessionEventsSinceResult> =
         RpcMethod(
@@ -534,6 +559,13 @@ object RpcMethods {
             JsonElement.serializer(),
         )
 
+    val COMPLETE_PATH: RpcMethod<CompletePathParams, CompletionItemsResult> =
+        RpcMethod(
+            WsMethods.COMPLETE_PATH,
+            CompletePathParams.serializer(),
+            CompletionItemsResult.serializer(),
+        )
+
     // Passthrough JsonElement results: callers keep their existing legacy decoders.
     val COMMAND_DISPATCH: RpcMethod<CommandDispatchParams, JsonElement> =
         RpcMethod(
@@ -643,6 +675,7 @@ object RpcMethods {
             MODEL_OPTIONS,
             CLIENT_CAPABILITIES,
             COMMANDS_CATALOG,
+            COMPLETE_PATH,
             COMMAND_DISPATCH,
             SLASH_EXEC,
             FILE_ATTACH,

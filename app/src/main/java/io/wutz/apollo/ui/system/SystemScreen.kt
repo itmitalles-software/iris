@@ -12,21 +12,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.wutz.apollo.R
+import io.wutz.apollo.data.model.HookEntry
 import io.wutz.apollo.theme.LocalSpacing
 import io.wutz.apollo.ui.chat.MediaImageStore
 import io.wutz.apollo.ui.common.ActionProgressDialog
@@ -36,12 +38,14 @@ import io.wutz.apollo.ui.common.ErrorState
 import io.wutz.apollo.ui.common.HermesScaffold
 import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.common.SkeletonListState
+import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.system.components.HookCreateDialog
 import io.wutz.apollo.ui.system.components.actionLogSection
 import io.wutz.apollo.ui.system.components.checkpointsSection
+import io.wutz.apollo.ui.system.components.countRemovedWith
 import io.wutz.apollo.ui.system.components.credentialsSection
 import io.wutz.apollo.ui.system.components.curatorSection
 import io.wutz.apollo.ui.system.components.gatewaySection
@@ -52,13 +56,6 @@ import io.wutz.apollo.ui.system.components.shellHooksSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** Staged SAF-picked backup archive for the restore flow (issue #786). */
-private data class PendingImport(
-    val uri: Uri,
-    val name: String,
-    val mime: String,
-)
 
 @Composable
 fun SystemScreen(
@@ -81,7 +78,6 @@ fun SystemScreen(
     // ── Backup import (issue #786) ────────────────────────────────────────
     val context = LocalContext.current
     val importScope = rememberCoroutineScope()
-    var pendingImport by remember { mutableStateOf<PendingImport?>(null) }
     val importPickerLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenDocument(),
@@ -95,14 +91,11 @@ fun SystemScreen(
                                 uri.lastPathSegment?.substringAfterLast("/")?.takeIf { it.isNotBlank() }
                                     ?: "backup.zip"
                             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                            PendingImport(uri, name, mime)
+                            ImportFile(uri, name, mime)
                         }
                     }
                 meta.fold(
-                    onSuccess = {
-                        pendingImport = it
-                        resolvedViewModel.setImportFile(it.name)
-                    },
+                    onSuccess = resolvedViewModel::setImportFile,
                     onFailure = {
                         resolvedViewModel.showToast(
                             UiText.res(R.string.file_read_failed_reason, it.message.orEmpty()),
@@ -161,8 +154,51 @@ fun SystemScreen(
         )
     }
 
+    // Shell hook delete confirmation
+    var hookToDeleteEvent by rememberSaveable { mutableStateOf<String?>(null) }
+    var hookToDeleteCommand by rememberSaveable { mutableStateOf<String?>(null) }
+    val hookToDelete =
+        if (hookToDeleteEvent != null || hookToDeleteCommand != null) {
+            state.hooks?.hooks?.firstOrNull {
+                it.event == hookToDeleteEvent && it.command == hookToDeleteCommand
+            }
+        } else {
+            null
+        }
+    hookToDelete?.let { hook ->
+        val removed =
+            state.hooks
+                ?.hooks
+                .orEmpty()
+                .countRemovedWith(hook)
+                .coerceAtLeast(1)
+        ConfirmDialog(
+            title = stringResource(R.string.system_hooks_delete_confirm_title),
+            message =
+                pluralStringResource(
+                    R.plurals.system_hooks_delete_confirm_desc,
+                    removed,
+                    removed,
+                    hook.event.orEmpty(),
+                    hook.command.orEmpty(),
+                ),
+            onConfirm = {
+                resolvedViewModel.deleteHook(hook.event.orEmpty(), hook.command.orEmpty())
+                hookToDeleteEvent = null
+                hookToDeleteCommand = null
+            },
+            onDismiss = {
+                hookToDeleteEvent = null
+                hookToDeleteCommand = null
+            },
+            confirmText = stringResource(R.string.action_delete),
+            isDestructive = true,
+            icon = Icons.Filled.Delete,
+        )
+    }
+
     // Prune checkpoints confirmation
-    var pruneConfirm by remember { mutableStateOf(false) }
+    var pruneConfirm by rememberSaveable { mutableStateOf(false) }
     if (pruneConfirm) {
         ConfirmDialog(
             title = stringResource(R.string.system_checkpoints_prune_confirm_title),
@@ -178,39 +214,14 @@ fun SystemScreen(
     }
 
     // Restore confirmation
-    var importConfirm by remember { mutableStateOf(false) }
+    var importConfirm by rememberSaveable { mutableStateOf(false) }
     if (importConfirm) {
         ConfirmDialog(
             title = stringResource(R.string.system_op_import_confirm_title),
             message = stringResource(R.string.system_op_import_confirm_desc),
             onConfirm = {
                 importConfirm = false
-                val pending = pendingImport
-                pendingImport = null
-                if (pending != null) {
-                    importScope.launch {
-                        val read =
-                            withContext(Dispatchers.IO) {
-                                runCatching {
-                                    context.contentResolver.openInputStream(pending.uri)?.use { it.readBytes() }
-                                }
-                            }
-                        read.fold(
-                            onSuccess = { bytes ->
-                                if (bytes != null) {
-                                    resolvedViewModel.importArchive(pending.name, bytes, pending.mime)
-                                } else {
-                                    resolvedViewModel.showToast(UiText.res(R.string.file_read_failed))
-                                }
-                            },
-                            onFailure = {
-                                resolvedViewModel.showToast(
-                                    UiText.res(R.string.file_read_failed_reason, it.message.orEmpty()),
-                                )
-                            },
-                        )
-                    }
-                }
+                resolvedViewModel.restoreImportFile()
             },
             onDismiss = { importConfirm = false },
             confirmText = stringResource(R.string.system_confirm_restore),
@@ -337,7 +348,15 @@ fun SystemScreen(
                     checkpointsSection(state, spacing) { pruneConfirm = it }
 
                     // ── 9. Shell Hooks ──
-                    shellHooksSection(state, spacing, resolvedViewModel)
+                    shellHooksSection(
+                        state,
+                        spacing,
+                        resolvedViewModel,
+                        onDeleteHook = {
+                            hookToDeleteEvent = it.event
+                            hookToDeleteCommand = it.command
+                        },
+                    )
 
                     // ── 10. Action Log ──
                     if (state.activeAction != null) {

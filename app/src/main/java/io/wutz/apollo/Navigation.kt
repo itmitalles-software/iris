@@ -53,7 +53,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -77,7 +76,6 @@ import io.wutz.apollo.theme.AccentScope
 import io.wutz.apollo.theme.IrisWordmarkStyle
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.theme.LocalIrisAccent
-import io.wutz.apollo.theme.irisRainbowFill
 import io.wutz.apollo.ui.common.DisableDrawerGestures
 import io.wutz.apollo.ui.common.DrawerGestureController
 import io.wutz.apollo.ui.common.LocalDrawerGestureController
@@ -339,10 +337,10 @@ fun MainNavigation(sessionId: String? = null) {
         NavigationController.goBack()
     }
 
-    // Registered last so it wins: back closes an open modal drawer before it reaches the
-    // double-back-to-exit handler above.
-    BackHandler(enabled = drawerState.isOpen) {
-        scope.launch { drawerState.close() }
+    // Back closes an open modal drawer before anything else. Registered only while open, so it is the
+    // newest handler and wins over the double-back-to-exit handler and those of the screen below.
+    if (drawerState.isOpen) {
+        BackHandler { scope.launch { drawerState.close() } }
     }
 
     val drawerItems: @Composable ColumnScope.() -> Unit = {
@@ -498,7 +496,8 @@ internal fun ColumnScope.AppDrawerItems(
     )
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-    val rainbow = irisRainbowFill()
+    // Large font sizes may wrap a label, so the item keeps its flexible Material height there.
+    val itemHeight = if (LocalDensity.current.fontScale > 1.3f) Modifier else Modifier.height(48.dp)
     for (section in DrawerSection.entries) {
         Text(
             text = stringResource(section.titleRes).uppercase(),
@@ -525,31 +524,19 @@ internal fun ColumnScope.AppDrawerItems(
                         label = { Text(stringResource(entry.labelRes)) },
                         selected = selected,
                         onClick = { onNavigate(entry.key) },
-                        // The rainbow is a gradient, so it replaces the container color behind the item.
-                        modifier =
-                            if (selected && rainbow != null) {
-                                Modifier.background(rainbow.brush, CircleShape)
-                            } else {
-                                Modifier
-                            },
-                        shape = CircleShape,
+                        modifier = Modifier.padding(horizontal = 12.dp).then(itemHeight),
+                        shape = MaterialTheme.shapes.small,
                         colors =
                             NavigationDrawerItemDefaults.colors(
-                                selectedContainerColor =
-                                    if (rainbow != null) {
-                                        Color.Transparent
-                                    } else {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    },
-                                selectedTextColor = rainbow?.onFill ?: MaterialTheme.colorScheme.onPrimaryContainer,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                 // Iris light fills are vivid; their content color keeps the icon AA.
                                 selectedIconColor =
-                                    rainbow?.onFill
-                                        ?: if (LocalIrisAccent.current != null) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        },
+                                    if (LocalIrisAccent.current != null) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
                                 unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             ),

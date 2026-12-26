@@ -14,8 +14,12 @@ import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -41,8 +45,13 @@ import io.wutz.apollo.ui.chat.SecretPromptUi
 import io.wutz.apollo.ui.chat.SudoPromptUi
 import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.resolve
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+
+/** How long a reply has to stay on screen before its notification counts as read. */
+private const val READ_DWELL_MS = 1_500L
 
 @Composable
 fun ChatLifecycleEffects(
@@ -89,10 +98,16 @@ fun ChatLifecycleEffects(
         }
     }
 
-    // Land instantly at the bottom on a session switch (issue #682).
+    // Land instantly at the bottom on a session switch (issue #682). Rotation and returning from
+    // another screen recompose the same loaded chat; there the restored list position wins.
+    var landedChat by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(currentSessionId) {
         if (currentSessionId != null) {
-            scrollController.jumpToBottom(animated = false)
+            val chat = "${viewModel.instanceId}/$currentSessionId"
+            if (landedChat != chat) {
+                landedChat = chat
+                scrollController.jumpToBottom(animated = false)
+            }
         }
     }
 
@@ -126,7 +141,9 @@ fun ChatLifecycleEffects(
                     ChatReadObserver.findVisibleAssistantMessages(listState.layoutInfo, messageMap)
                 }
             }.distinctUntilChanged()
-                .collect { visibleAssistantMsgs ->
+                .collectLatest { visibleAssistantMsgs ->
+                    // A tapped notification first shows the chat that was open last: passing by is not reading.
+                    delay(READ_DWELL_MS)
                     val scopeId = correlationScopeId()
                     for (msg in visibleAssistantMsgs) {
                         ReplyNotificationTracker.onMessageVisible(

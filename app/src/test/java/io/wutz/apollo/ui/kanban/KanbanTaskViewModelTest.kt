@@ -2,12 +2,16 @@ package io.wutz.apollo.ui.kanban
 
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import io.mockk.verify
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.AttachmentListResponse
 import io.wutz.apollo.data.model.DeleteAttachmentResponse
 import io.wutz.apollo.data.model.KanbanAttachment
+import io.wutz.apollo.data.model.KanbanComment
 import io.wutz.apollo.data.model.KanbanRun
 import io.wutz.apollo.data.model.KanbanRunInspection
 import io.wutz.apollo.data.model.KanbanRunResponse
@@ -20,6 +24,7 @@ import io.wutz.apollo.data.model.TaskLinkResponse
 import io.wutz.apollo.data.model.TerminateRunResponse
 import io.wutz.apollo.data.model.UpdateTaskResponse
 import io.wutz.apollo.data.model.WorkerLog
+import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.NetworkError
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.repository.KanbanRepository
@@ -50,12 +55,31 @@ class KanbanTaskViewModelTest {
     private val mockRepository = mockk<KanbanRepository>(relaxed = true)
     private val mockEventsClient = mockk<KanbanEventsClient>(relaxed = true)
 
+    // A view model that outlives its test keeps background work, so every model made here is stopped in tearDown.
+    private val created = mutableListOf<KanbanTaskViewModel>()
+
     private fun createViewModel(enableFallbackPolling: Boolean = false): KanbanTaskViewModel =
         KanbanTaskViewModel(
             repository = mockRepository,
             eventsClientProvider = { mockEventsClient },
             enableFallbackPolling = enableFallbackPolling,
-        )
+        ).also { created += it }
+
+    @Before
+    fun setUp() {
+        // loadTask also reads the model list through the shared API. Unmocked, that is a real request whose failure
+        // callback runs on an OkHttp thread and resumes on Dispatchers.Main, possibly while the next test resets it
+        // ("Dispatchers.Main is used concurrently with setting it"). Keep it off the network and off other threads.
+        mockkObject(ApiClient)
+        every { ApiClient.hermesApi } returns mockk(relaxed = true)
+    }
+
+    @After
+    fun tearDown() {
+        created.forEach { it.onCleared() }
+        created.clear()
+        unmockkObject(ApiClient)
+    }
 
     @Test
     fun testLoadTaskSuccess() =
@@ -646,5 +670,273 @@ class KanbanTaskViewModelTest {
             vm.detachScreen()
             verify(exactly = 1) { mockEventsClient.disconnect() }
             vm.onCleared()
+        }
+
+    @Test
+    fun testCommentDraftIsClearedOnlyWhenTheCommentWasStored() =
+        runTest(testDispatcher) {
+            coEvery { mockRepository.getTask(any(), "dev") } answers { detailOf(firstArg()) }
+            coEvery { mockRepository.addComment("t_1", "dev", "Note") } returns
+                NetworkResult.Failure(NetworkError.Http(500, "boom"))
+            val vm = createViewModel()
+            vm.loadTask("dev", "t_1")
+            testDispatcher.scheduler.advanceUntilIdle()
+            vm.setCommentDraft("Note")
+
+            vm.addComment("dev", "t_1", "Note")
+            testDispatcher.scheduler.advanceUntilIdle()
+            vm.postNoteAndRequeue("dev", "t_1", "Note")
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals("Note", vm.uiState.value.commentDraft)
+
+            coEvery { mockRepository.addComment("t_1", "dev", "Note") } returns NetworkResult.Success(Unit)
+            vm.addComment("dev", "t_1", "Note")
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals("", vm.uiState.value.commentDraft)
+        }
+
+    @Test
+    fun testStoredNoteIsNotOfferedAgainWhenRequeueFails() =
+        runTest(testDispatcher) {
+            coEvery { mockRepository.getTask(any(), "dev") } answers { detailOf(firstArg()) }
+            coEvery { mockRepository.addComment("t_1", "dev", "Note") } returns NetworkResult.Success(Unit)
+            coEvery { mockRepository.reclaimTask("t_1", "dev", any()) } returns
+                NetworkResult.Failure(NetworkError.Http(500, "boom"))
+            val vm = createViewModel()
+            vm.loadTask("dev", "t_1")
+            testDispatcher.scheduler.advanceUntilIdle()
+            vm.setCommentDraft("Note")
+
+            vm.postNoteAndRequeue("dev", "t_1", "Note")
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals("", vm.uiState.value.commentDraft)
+        }
+
+    @Test
+    fun testReloadingTheOpenTaskKeepsContentAndDraft() =
+        runTest(testDispatcher) {
+            coEvery { mockRepository.getTask(any(), "dev") } answers { detailOf(firstArg()) }
+            val vm = createViewModel()
+            vm.loadTask("dev", "t_1")
+            testDispatcher.scheduler.advanceUntilIdle()
+            vm.setCommentDraft("Unsent")
+
+            coEvery { mockRepository.getTask("t_1", "dev") } returns
+                NetworkResult.Failure(NetworkError.Http(500, "boom"))
+            vm.loadTask("dev", "t_1")
+            assertNotNull(vm.uiState.value.detail)
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertNotNull(vm.uiState.value.detail)
+            assertEquals("Unsent", vm.uiState.value.commentDraft)
+            assertNull(vm.uiState.value.errorMessage)
+            assertTrue(vm.uiState.value.toastMessage is UiText.Failure)
+
+            // Another task starts empty.
+            vm.loadTask("dev", "t_2")
+            assertNull(vm.uiState.value.detail)
+            assertEquals("", vm.uiState.value.commentDraft)
+        }
+
+    /** Runs [action] on t_1, opens t_2 while it is still running, types a comment there and lets the action finish. */
+    private fun assertOtherTaskStaysOpen(
+        gate: CompletableDeferred<Unit>,
+        action: KanbanTaskViewModel.() -> Unit,
+    ) = runTest(testDispatcher) {
+        coEvery { mockRepository.getTask(any(), "dev") } answers { detailOf(firstArg()) }
+        val vm = createViewModel()
+        vm.loadTask("dev", "t_1")
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.action()
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.loadTask("dev", "t_2")
+        testDispatcher.scheduler.advanceUntilIdle()
+        val opened = vm.uiState.value.detail
+        vm.setCommentDraft("Unsent")
+
+        gate.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("t_2", opened?.task?.id)
+        assertEquals(opened, vm.uiState.value.detail)
+        assertEquals("Unsent", vm.uiState.value.commentDraft)
+        assertNull(vm.uiState.value.estimate)
+        assertNotNull(vm.uiState.value.toastMessage)
+    }
+
+    @Test
+    fun testSlowReassignDoesNotReturnToThePreviousTask() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockRepository.reassignTask(any(), any(), any(), any()) } coAnswers {
+            gate.await()
+            NetworkResult.Success(ReassignTaskResponse(taskId = "t_1"))
+        }
+        assertOtherTaskStaysOpen(gate) { reassign("dev", "t_1", "scout") }
+    }
+
+    @Test
+    fun testSlowCommentDoesNotReturnToThePreviousTask() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockRepository.addComment("t_1", "dev", "Note") } coAnswers {
+            gate.await()
+            NetworkResult.Success(Unit)
+        }
+        assertOtherTaskStaysOpen(gate) { addComment("dev", "t_1", "Note") }
+    }
+
+    @Test
+    fun testSlowRequeueDoesNotReturnToThePreviousTask() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockRepository.addComment("t_1", "dev", "Note") } returns NetworkResult.Success(Unit)
+        coEvery { mockRepository.reclaimTask("t_1", "dev", any()) } coAnswers {
+            gate.await()
+            NetworkResult.Success(ReclaimTaskResponse(taskId = "t_1"))
+        }
+        assertOtherTaskStaysOpen(gate) { postNoteAndRequeue("dev", "t_1", "Note") }
+    }
+
+    @Test
+    fun testSlowReclaimDoesNotReturnToThePreviousTask() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockRepository.reclaimTask("t_1", "dev", any()) } coAnswers {
+            gate.await()
+            NetworkResult.Success(ReclaimTaskResponse(taskId = "t_1"))
+        }
+        assertOtherTaskStaysOpen(gate) { reclaim("dev", "t_1") }
+    }
+
+    @Test
+    fun testSlowDescriptionIsNotWrittenIntoAnotherTask() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockRepository.updateTask("t_1", "dev", any()) } coAnswers {
+            gate.await()
+            NetworkResult.Success(UpdateTaskResponse())
+        }
+        assertOtherTaskStaysOpen(gate) { updateDescription("dev", "t_1", "Text of the first task") }
+    }
+
+    @Test
+    fun testSlowModelChangeDoesNotReturnToThePreviousTask() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { mockRepository.updateTask("t_1", "dev", any()) } coAnswers {
+            gate.await()
+            NetworkResult.Success(UpdateTaskResponse())
+        }
+        assertOtherTaskStaysOpen(gate) { updateModelOverride("dev", "t_1", KanbanModelOverride()) }
+    }
+
+    @Test
+    fun testSwitchingTasksClearsPreviousCommentsAndTracksIdentity() =
+        runTest(testDispatcher) {
+            val taskAGate =
+                NetworkResult.Success(
+                    KanbanTaskDetailResponse(
+                        task = KanbanTaskFull(id = "t_1", title = "Task A", status = "todo"),
+                        comments =
+                            listOf(
+                                KanbanComment(id = 1L, author = "alice", body = "Old comment", createdAt = 1L),
+                            ),
+                    ),
+                )
+            val taskBDeferred = CompletableDeferred<NetworkResult<KanbanTaskDetailResponse>>()
+            coEvery { mockRepository.getTask("t_1", "dev", any(), any()) } returns taskAGate
+            coEvery { mockRepository.getTask("t_2", "dev", any(), any()) } coAnswers { taskBDeferred.await() }
+
+            val vm = createViewModel()
+            vm.loadTask("dev", "t_1")
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals("dev", vm.uiState.value.loadedBoard)
+            assertEquals("t_1", vm.uiState.value.loadedTaskId)
+            assertEquals(
+                1,
+                vm.uiState.value.detail
+                    ?.comments
+                    ?.size,
+            )
+
+            vm.loadTask("dev", "t_2")
+            assertNull(vm.uiState.value.detail)
+            assertNull(vm.uiState.value.loadedBoard)
+            assertNull(vm.uiState.value.loadedTaskId)
+            assertEquals("dev", vm.uiState.value.requestedBoard)
+            assertEquals("t_2", vm.uiState.value.requestedTaskId)
+
+            val taskBDetail =
+                KanbanTaskDetailResponse(
+                    task = KanbanTaskFull(id = "t_2", title = "Task B", status = "todo"),
+                    comments = listOf(KanbanComment(id = 2L, author = "bob", body = "New comment", createdAt = 2L)),
+                )
+            taskBDeferred.complete(NetworkResult.Success(taskBDetail))
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals("dev", vm.uiState.value.loadedBoard)
+            assertEquals("t_2", vm.uiState.value.loadedTaskId)
+            assertEquals(
+                listOf("New comment"),
+                vm.uiState.value.detail
+                    ?.comments
+                    ?.map { it.body },
+            )
+        }
+
+    @Test
+    fun testLateReloadForPreviousTaskDoesNotPopulateCurrentTask() =
+        runTest(testDispatcher) {
+            val taskAReload = CompletableDeferred<NetworkResult<KanbanTaskDetailResponse>>()
+            val taskBDeferred = CompletableDeferred<NetworkResult<KanbanTaskDetailResponse>>()
+            var taskACalls = 0
+            coEvery { mockRepository.getTask("t_1", "dev", any(), any()) } coAnswers {
+                taskACalls++
+                if (taskACalls == 1) {
+                    NetworkResult.Success(
+                        KanbanTaskDetailResponse(
+                            task = KanbanTaskFull(id = "t_1", title = "Task A", status = "todo"),
+                            comments = listOf(KanbanComment(id = 1L, author = "alice", body = "A", createdAt = 1L)),
+                        ),
+                    )
+                } else {
+                    taskAReload.await()
+                }
+            }
+            coEvery { mockRepository.getTask("t_2", "dev", any(), any()) } coAnswers { taskBDeferred.await() }
+
+            val vm = createViewModel()
+            vm.loadTask("dev", "t_1")
+            testDispatcher.scheduler.advanceUntilIdle()
+            vm.loadTask("dev", "t_1")
+            testDispatcher.scheduler.runCurrent()
+
+            vm.loadTask("dev", "t_2")
+            testDispatcher.scheduler.runCurrent()
+
+            taskAReload.complete(
+                NetworkResult.Success(
+                    KanbanTaskDetailResponse(
+                        task = KanbanTaskFull(id = "t_1", title = "Task A", status = "todo"),
+                        comments = listOf(KanbanComment(id = 9L, author = "alice", body = "Stale A", createdAt = 9L)),
+                    ),
+                ),
+            )
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertNull(vm.uiState.value.detail)
+            assertNull(vm.uiState.value.loadedTaskId)
+
+            taskBDeferred.complete(
+                NetworkResult.Success(
+                    KanbanTaskDetailResponse(
+                        task = KanbanTaskFull(id = "t_2", title = "Task B", status = "todo"),
+                        comments = emptyList(),
+                    ),
+                ),
+            )
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals("t_2", vm.uiState.value.loadedTaskId)
+            assertTrue(
+                vm.uiState.value.detail
+                    ?.comments
+                    .isNullOrEmpty(),
+            )
         }
 }

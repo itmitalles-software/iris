@@ -62,6 +62,7 @@ import io.wutz.apollo.data.model.SessionTreeItem
 import io.wutz.apollo.data.model.UNTITLED_SESSION_TITLE
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.theme.LocalSpacing
+import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.theme.parseProjectColor
 import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
@@ -203,6 +204,10 @@ fun SessionCard(
     onDelete: () -> Unit,
     onShare: (() -> Unit)? = null,
     onExport: (() -> Unit)? = null,
+    // Owning profile, shown on the unified "All profiles" list; null on the plain list.
+    profileLabel: String? = null,
+    // A row of another profile can only be opened: the menu and its accessibility actions are off.
+    readOnly: Boolean = false,
 ) {
     val spacing = LocalSpacing.current
     val statusColors = LocalHermesStatusColors.current
@@ -217,7 +222,7 @@ fun SessionCard(
 
     val accessibilityActions =
         sessionCustomActions(
-            enabled = !isSelecting,
+            enabled = !isSelecting && !readOnly,
             isDeleting = isDeleting,
             isPinned = isPinned,
             onTogglePin = onTogglePin,
@@ -237,8 +242,14 @@ fun SessionCard(
                 .semantics { customActions = accessibilityActions }
                 .combinedClickable(
                     onClick = onCardClick,
-                    onLongClickLabel = stringResource(R.string.a11y_session_actions),
-                    onLongClick = { if (!isSelecting) menuExpanded = true },
+                    onClickLabel =
+                        if (readOnly && profileLabel != null) {
+                            stringResource(R.string.sessions_open_in_profile, profileLabel)
+                        } else {
+                            null
+                        },
+                    onLongClickLabel = if (readOnly) null else stringResource(R.string.a11y_session_actions),
+                    onLongClick = { if (!isSelecting && !readOnly) menuExpanded = true },
                 ),
         colors = CardDefaults.cardColors(containerColor = palette.card),
         border =
@@ -249,7 +260,7 @@ fun SessionCard(
             } else if (!isSelecting && liveStatus == SessionLiveStatus.WAITING) {
                 BorderStroke(2.dp, statusColors.warning)
             } else {
-                null
+                flatCardBorder(palette.card)
             },
     ) {
         Box {
@@ -315,6 +326,7 @@ fun SessionCard(
                         session = session,
                         showSource = !isSelecting,
                         liveStatus = liveStatus,
+                        profileLabel = profileLabel,
                         palette = palette,
                     )
                 }
@@ -466,13 +478,14 @@ private fun SessionCardFooter(
     session: SessionInfo,
     showSource: Boolean,
     liveStatus: SessionLiveStatus?,
+    profileLabel: String?,
     palette: SessionCardPalette,
 ) {
     val spacing = LocalSpacing.current
     val messageCount = session.message_count ?: 0
     val model = session.model?.trim().orEmpty()
     val srcIcon = sourceIcon(session.source)
-    val hasBadges = session.hidden == true || liveStatus != null
+    val hasBadges = session.hidden == true || liveStatus != null || profileLabel != null
 
     Layout(
         contents =
@@ -523,6 +536,18 @@ private fun SessionCardFooter(
                             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            if (profileLabel != null) {
+                                val profileDescription =
+                                    stringResource(R.string.sessions_profile_badge_desc, profileLabel)
+                                StatusBadge(
+                                    text = profileLabel,
+                                    status = StatusBadgeType.NEUTRAL,
+                                    modifier =
+                                        Modifier
+                                            .testTag("session_profile_${session.id}")
+                                            .semantics { contentDescription = profileDescription },
+                                )
+                            }
                             if (session.hidden == true) {
                                 StatusBadge(
                                     text = stringResource(R.string.sessions_hidden_badge),

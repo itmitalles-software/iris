@@ -23,6 +23,8 @@
     <string name="chat_secret_body">Der Agent benötigt einen geheimen Wert (Token oder Passwort), um fortzufahren. Er wird nicht angezeigt.</string>
     <string name="chat_secret_value">Geheimnis</string>
     <string name="chat_search_placeholder">Nachrichten durchsuchen…</string>
+    <string name="chat_search_older">Ältere Nachrichten durchsuchen</string>
+    <string name="chat_search_older_running">Ältere Nachrichten werden durchsucht…</string>
     <string name="chat_clear_search_desc">Leeren</string>
     <string name="chat_prev_match_desc">Vorheriger Treffer</string>
     <string name="chat_next_match_desc">Nächster Treffer</string>
@@ -66,7 +68,13 @@
     <string name="error_unknown">Unbekannter Fehler</string>
     <string name="billing_free_plan">Kostenlos</string>
     <string name="billing_usage">Nutzung</string>
-    <string name="billing_cancel">Abbrechen</string>
+    <string name="billing_cancel_subscription">Abo kündigen</string>
+    <string name="billing_keep_subscription">Abo behalten</string>
+    <string name="billing_resume_subscription">Abo fortsetzen</string>
+    <string name="billing_cancel_confirm_title">Abo kündigen?</string>
+    <string name="billing_cancel_confirm_desc">Dein Tarif bleibt bis zum Ende des bezahlten Zeitraums aktiv und verlängert sich nicht. Bis dahin kannst du ihn fortsetzen.</string>
+    <string name="billing_cancelled">Gekündigt</string>
+    <string name="billing_cancelled_ends">Gekündigt, endet: %1$s</string>
     <string name="billing_renews">Verlängert sich: %1$s</string>
     <string name="billing_feature_unavailable">Abrechnung ist auf diesem Server nicht verfügbar (Methode nicht unterstützt)</string>
     <string name="billing_no_active_plan">Kein aktiver Tarif – du nutzt den kostenlosen Tarif.</string>
@@ -205,6 +213,10 @@
     <string name="notif_channel_chat_desc">Benachrichtigungen über neue Antworten von Hermes</string>
     <string name="notif_session_complete">Sitzung beendet: %1$s</string>
     <string name="notif_session_failed">Sitzung fehlgeschlagen: %1$s</string>
+    <plurals name="notif_group_summary">
+        <item quantity="one">%d neue Benachrichtigung</item>
+        <item quantity="other">%d neue Benachrichtigungen</item>
+    </plurals>
     <string name="action_reply">Antworten</string>
 
     <!-- Chat Screen & Bubble -->
@@ -299,6 +311,7 @@
     <string name="chat_relogin_submit">Anmelden</string>
     <string name="chat_relogin_cancel">Abbrechen</string>
     <string name="chat_relogin_error_empty">Benutzername und Passwort dürfen nicht leer sein</string>
+    <string name="chat_relogin_superseded">Anmeldung abgebrochen, weil Server oder Sitzung gewechselt wurden.</string>
     <string name="chat_empty_title">Bereit zum Chatten</string>
     <string name="chat_empty_subtitle">Sende eine Nachricht, um ein Gespräch zu beginnen</string>
     <string name="chat_status_connecting">Verbindung zu Hermes wird hergestellt…</string>
@@ -311,6 +324,16 @@
     <string name="chat_input_placeholder_waiting">Warten auf Antwort…</string>
     <string name="chat_input_placeholder_queue">In Warteschlange — wird gesendet, sobald der Agent frei ist…</string>
     <string name="chat_input_placeholder_type_message">Nachricht eingeben…</string>
+    <!-- Composer @-context completion (complete.path) -->
+    <string name="chat_at_suggestions_description">Vorschläge für Kontextverweise</string>
+    <string name="chat_at_suggestion_description">%1$s einfügen</string>
+    <string name="chat_at_meta_folder">Ordner</string>
+    <string name="chat_at_hint_diff">Git-Diff des Arbeitsverzeichnisses</string>
+    <string name="chat_at_hint_staged">Git-Diff der vorgemerkten Änderungen</string>
+    <string name="chat_at_hint_file">Datei anhängen</string>
+    <string name="chat_at_hint_folder">Ordner anhängen</string>
+    <string name="chat_at_hint_url">Webseite abrufen</string>
+    <string name="chat_at_hint_git">Letzte Git-Commits</string>
     <string name="chat_busy_mode_title">Während der Agent arbeitet</string>
     <string name="chat_busy_mode_desc">Wähle, wie eine neue Nachricht den aktuellen Chat erreicht. Im Leerlauf werden Nachrichten normal gesendet.</string>
     <string name="chat_busy_correct">Aktuellen Durchlauf korrigieren</string>
@@ -320,6 +343,15 @@
     <string name="chat_busy_interrupt_warning">Hartes Unterbrechen kann Sub-Agents stoppen. Einreihen und Lenken lassen die aktuelle Arbeit weiterlaufen.</string>
     <string name="chat_pending_sends">Ausstehende Nachrichten</string>
     <string name="chat_send_accepted">Vom Server akzeptiert</string>
+    <plurals name="chat_voice_kept">
+        <item quantity="one">%d Sprachnachricht nicht umgewandelt</item>
+        <item quantity="other">%d Sprachnachrichten nicht umgewandelt</item>
+    </plurals>
+    <string name="chat_voice_kept_discard_title">Sprachnachrichten verwerfen?</string>
+    <plurals name="chat_voice_kept_discard_text">
+        <item quantity="one">%d Aufnahme wird von diesem Gerät gelöscht.</item>
+        <item quantity="other">%d Aufnahmen werden von diesem Gerät gelöscht.</item>
+    </plurals>
     <plurals name="chat_pending_count">
         <item quantity="one">%d ausstehende Nachricht</item>
         <item quantity="other">%d ausstehende Nachrichten</item>
@@ -379,6 +411,7 @@
     <string name="settings_field_token">Auth-Token</string>
     <string name="settings_keep_connected_in_background_title">Im Hintergrund verbunden bleiben</string>
     <string name="settings_keep_connected_in_background_desc">Hält die Verbindung zu Hermes aufrecht, damit du Freigabeanfragen auch im Hintergrund erhältst. Erlaube dafür Benachrichtigungen. Zeigt eine dauerhafte Benachrichtigung und kann mehr Akku verbrauchen.</string>
+    <string name="settings_keep_connected_in_background_hint">Freigabeanfragen brauchen eine bestehende Verbindung. Solange das aus ist, kann Iris im Hintergrund die Verbindung trennen; eine Anfrage erreicht dich dann unter Umständen erst, wenn du Iris wieder öffnest. Der Agent wartet höchstens 5 Minuten auf deine Antwort (Standard des Servers).</string>
     <string name="settings_notify_session_completions_title">Benachrichtigen, wenn eine Sitzung endet</string>
     <string name="settings_notify_session_completions_desc">Benachrichtigt, wenn eine Hermes-Sitzung endet, während die App im Hintergrund ist. Hält Hermes im Hintergrund verbunden (dauerhafte Benachrichtigung, zusätzlicher Akkuverbrauch), damit dich beendete Sitzungen erreichen.</string>
     <string name="settings_sec_behavior">Verhalten</string>
@@ -466,8 +499,8 @@
     <string name="settings_desc_use_dynamic_colors">Farbschema aus dem Hintergrundbild ableiten (Android 12+)</string>
     <string name="settings_item_theme_preset">Design-Vorlage</string>
     <string name="settings_item_accent">Akzentfarbe</string>
-    <string name="settings_desc_accent">Regenbogen behält einen lila Akzent und markiert das gewählte Ziel mit dem Iris-Regenbogen. Bunt gibt jedem Bildschirm eine eigene Farbe. Mit dem Regler gilt eine Farbe überall.</string>
-    <string name="accent_rainbow">Regenbogen (Standard)</string>
+    <string name="settings_desc_accent">Neutral ist im Dunkelmodus Weißgrau und im Hellmodus Granit. Bunt gibt jedem Bildschirm eine eigene Farbe. Mit dem Regler gilt eine Farbe überall.</string>
+    <string name="accent_neutral">Neutral (Standard)</string>
     <string name="accent_colorful">Bunt</string>
     <string name="accent_hue_slider">Akzent-Farbton</string>
     <string name="accent_hue_state">Farbton %1$d Grad</string>
@@ -583,6 +616,7 @@
     <string name="kanban_default_workdir">Standard-Workdir</string>
     <string name="kanban_workdir_example">z. B. /home/user/project</string>
     <string name="kanban_orchestration_settings">Orchestrierungseinstellungen</string>
+    <string name="kanban_orchestration_load_failed">Die Einstellungen konnten nicht geladen werden.</string>
     <string name="kanban_orchestrator_profile">Orchestrator-Profil</string>
     <string name="kanban_default_assignee">Standard-Zuständiger</string>
     <string name="kanban_auto_decompose">Automatisch zerlegen</string>
@@ -894,6 +928,11 @@
     <string name="system_hooks_field_approve">Jetzt genehmigen (Zustimmung erteilen, damit er ausgelöst wird; sonst bleibt er konfiguriert, aber inaktiv)</string>
     <string name="system_hooks_warning">Shell-Hooks führen beliebige Befehle auf diesem Host aus. Füge nur Skripte hinzu, denen du vertraust. Wirkt ab dem nächsten Neustart von Gateway/Sitzung.</string>
     <string name="system_hooks_create">Hook erstellen</string>
+    <string name="system_hooks_delete_confirm_title">Hook löschen</string>
+    <plurals name="system_hooks_delete_confirm_desc">
+        <item quantity="one">Der Hook für „%2$s“, der %3$s ausführt, wird entfernt.</item>
+        <item quantity="other">Alle %1$d Hooks für „%2$s“, die %3$s ausführen, werden entfernt.</item>
+    </plurals>
 
     <!-- Action log viewer -->
     <string name="system_action_log_title">Aktionsprotokoll</string>
@@ -1021,6 +1060,10 @@
     <string name="chat_project_picker_title">In Projekt starten</string>
     <string name="sessions_project_new_chat">Neuer Chat in %1$s</string>
     <string name="sessions_group_by_project">Nach Projekt gruppieren</string>
+    <string name="sessions_filter_all_profiles">Alle Profile</string>
+    <string name="sessions_all_profiles_search_hint">Die Suche umfasst nur das aktive Profil.</string>
+    <string name="sessions_profile_badge_desc">Profil %1$s</string>
+    <string name="sessions_open_in_profile">Zu Profil %1$s wechseln und öffnen</string>
     <string name="sessions_project_group_collapse">%1$s einklappen</string>
     <string name="sessions_project_group_expand">%1$s ausklappen</string>
     <string name="sessions_fork_indicator">Abgezweigte Sitzung</string>
@@ -1078,6 +1121,8 @@
     <string name="webhooks_dialog_create_title">Abonnement erstellen</string>
     <string name="webhooks_dialog_delete_title">Abonnement löschen</string>
     <string name="webhooks_dialog_delete_message">Möchtest du \"%1$s\" wirklich löschen? Das kann nicht rückgängig gemacht werden. Alle an diese URL gesendeten Events werden abgelehnt.</string>
+    <string name="webhooks_dialog_secret_title">Webhook-Secret</string>
+    <string name="webhooks_dialog_secret_message">Hermes hat dieses Secret für „%1$s“ erzeugt. Kopiere es jetzt, es wird nur einmal angezeigt.</string>
     <string name="webhooks_field_name">Name *</string>
     <string name="webhooks_field_description">Beschreibung</string>
     <string name="webhooks_field_events">Events</string>
@@ -1216,10 +1261,12 @@
     <string name="plugins_settings_secret_hint">Gespeichert in .env als %1$s (leer lassen, um beizubehalten)</string>
     <string name="plugins_server_state_connected">Verbunden</string>
     <string name="plugins_server_state_app_not_running">App läuft nicht</string>
+    <string name="plugins_server_state_hermes_not_connected">Hermes nicht verbunden</string>
     <string name="plugins_server_state_endpoint_unavailable">Endpoint nicht verfügbar</string>
     <string name="plugins_server_state_no_interactive_session">Keine interaktive Sitzung</string>
     <string name="plugins_server_state_version_too_old">Version zu alt</string>
     <string name="plugins_server_state_missing_app">App fehlt</string>
+    <string name="plugins_server_state_unsupported_gpu">GPU nicht unterstützt</string>
     <string name="plugins_server_state_unknown">Status unbekannt</string>
     <string name="plugins_auth_command_hint">Auth-Befehl: %1$s</string>
     <string name="plugins_dashboard_slots">Dashboard-Slots: %1$s</string>
@@ -1553,6 +1600,38 @@
     <string name="providers_expires_in">Läuft ab in %1$s</string>
     <string name="providers_flow_success">OAuth erfolgreich verbunden.</string>
     <string name="providers_action_fix">Beheben</string>
+    <string name="providers_oauth_heading">OAuth-Anbieter</string>
+    <string name="providers_custom_heading">Eigene Endpunkte</string>
+    <string name="providers_custom_add">Hinzufügen</string>
+    <string name="providers_custom_empty">Noch keine eigenen Endpunkte. Füge einen OpenAI-kompatiblen Endpunkt hinzu, zum Beispiel einen lokalen Modellserver.</string>
+    <string name="providers_custom_loading">Eigene Endpunkte werden geladen…</string>
+    <string name="providers_custom_badge_default">Standard</string>
+    <string name="providers_custom_badge_key_set">API-Schlüssel gesetzt</string>
+    <string name="providers_custom_badge_no_key">Kein API-Schlüssel</string>
+    <string name="providers_custom_model_line">Modell: %1$s</string>
+    <string name="providers_custom_action_activate">Aktivieren</string>
+    <string name="providers_custom_action_validate">Endpunkt prüfen</string>
+    <string name="providers_custom_current_none">keiner</string>
+    <string name="providers_custom_activate_title">„%1$s“ aktivieren?</string>
+    <string name="providers_custom_activate_message">Das ändert den Standard-Modellanbieter auf dem Hermes-Server auf diesen Endpunkt (Modell: %1$s). Der bisherige Standard (%2$s) wird ersetzt, und neue Sitzungen nutzen ab sofort den Endpunkt.</string>
+    <string name="providers_custom_delete_title">„%1$s“ löschen?</string>
+    <string name="providers_custom_delete_message">Der Endpunkt wird samt gespeichertem API-Schlüssel aus der Serverkonfiguration entfernt.</string>
+    <string name="providers_custom_delete_message_current">Der Endpunkt wird samt gespeichertem API-Schlüssel aus der Serverkonfiguration entfernt. Er ist der aktuelle Standard, daher wird der Standard-Modellanbieter geleert und du musst einen neuen wählen.</string>
+    <string name="providers_custom_add_title">Eigenen Endpunkt hinzufügen</string>
+    <string name="providers_custom_add_hint">Jeder OpenAI-kompatible Server funktioniert. Der Server prüft den Endpunkt und speichert den Schlüssel; die App behält ihn nicht.</string>
+    <string name="providers_custom_field_name">Name</string>
+    <string name="providers_custom_field_url">Basis-URL</string>
+    <string name="providers_custom_field_url_placeholder">https://host:8000/v1</string>
+    <string name="providers_custom_field_key">API-Schlüssel (optional)</string>
+    <string name="providers_custom_field_model">Modell</string>
+    <string name="providers_custom_key_show">API-Schlüssel anzeigen</string>
+    <string name="providers_custom_key_hide">API-Schlüssel verbergen</string>
+    <string name="providers_custom_validate_required">Prüfe den Endpunkt, bevor du ihn speicherst.</string>
+    <string name="providers_custom_validate_running">Endpunkt wird geprüft…</string>
+    <string name="providers_custom_validate_ok">Endpunkt erreichbar. Gefundene Modelle: %1$d</string>
+    <string name="providers_custom_validate_warning">Die Prüfung ist nicht bestanden: %1$s Du kannst ihn trotzdem speichern, zum Beispiel solange sein Server offline ist.</string>
+    <string name="providers_custom_validate_no_detail">Keine Details vom Server.</string>
+    <string name="providers_custom_validate_failed">Die Prüfung konnte nicht laufen: %1$s</string>
     <string name="action_dismiss">Schließen</string>
     <string name="action_done">Fertig</string>
     <string name="action_close">Schließen</string>
@@ -1665,6 +1744,7 @@
     <string name="timeline_marker_personality_switch">Persönlichkeit gewechselt</string>
     <string name="timeline_marker_auto_continue">Zug automatisch fortgesetzt</string>
     <string name="timeline_marker_delegation_complete">Delegierte Aufgabe abgeschlossen</string>
+    <string name="timeline_marker_process_complete">Hintergrundprozess beendet</string>
     <string name="timeline_marker_skill_invocation">Skill aufgerufen</string>
     <string name="timeline_marker_internal_notification">Systembenachrichtigung</string>
     <string name="timeline_marker_max_iterations">Tool-Aufruf-Limit erreicht</string>
@@ -1706,6 +1786,7 @@
     <string name="profile_command">Befehl: %1$s</string>
     <string name="profile_remove_server">Server entfernen</string>
     <string name="profile_transport">Transport: %1$s</string>
+    <string name="profile_url">URL: %1$s</string>
     <string name="profiles_create">Profil erstellen</string>
     <string name="profiles_more_options">Weitere Optionen</string>
     <string name="providers_via">über %1$s</string>
@@ -1804,6 +1885,7 @@
     <string name="group_chat_settings_high_limits_adjust">Limits anpassen</string>
     <string name="group_chat_action_settings">Einstellungen</string>
     <string name="group_chat_stopped_by_user">Diskussion gestoppt</string>
+    <string name="group_chat_led_elsewhere">Ein anderes Gerät leitet diese Diskussion gerade. Sende erneut, sobald es fertig ist.</string>
     <string name="group_chat_action_stop">Generierung stoppen</string>
 
     <!-- Credential Vault (issue #1090) -->
@@ -1927,6 +2009,13 @@
 
     <!-- Kanban task detail -->
     <string name="kanban_specify_task">Aufgabe präzisieren</string>
+    <string name="kanban_decompose_task">In Teilaufgaben zerlegen</string>
+    <string name="kanban_decompose_confirm_title">Aufgabe zerlegen?</string>
+    <string name="kanban_decompose_confirm_message">Hermes lässt sein Hilfsmodell diese Aufgabe in Teilaufgaben zerlegen und deinen Profilen zuweisen. Dabei entstehen neue Aufgaben auf dem Board; das kann einige Minuten dauern.</string>
+    <string name="kanban_decompose_confirm_action">Zerlegen</string>
+    <string name="kanban_decompose_progress">Aufgabe wird zerlegt… das kann einige Minuten dauern.</string>
+    <string name="kanban_notifications_title">Benachrichtigungen</string>
+    <string name="kanban_notifications_hint">Updates zu dieser Aufgabe im Home-Channel eines Messengers erhalten.</string>
     <string name="kanban_add_parent">Übergeordnete Aufgabe hinzufügen</string>
     <string name="kanban_parent_id">ID der übergeordneten Aufgabe</string>
     <string name="kanban_run_details">Lauf-Details</string>
@@ -2025,6 +2114,8 @@
     <string name="notif_replied">Geantwortet</string>
     <string name="notif_reply_failed">Antwort nicht gesendet</string>
     <string name="notif_reply_failed_with_text">Antwort nicht gesendet: %1$s</string>
+    <string name="notif_reply_uncertain">Zustellung unklar</string>
+    <string name="notif_reply_uncertain_with_text">Zustellung unklar. Prüfe den Chat, bevor du das noch einmal sendest: %1$s</string>
     <string name="notif_locked_reply_text">Neue Nachricht – Iris zum Lesen entsperren</string>
     <string name="notif_locked_action_text">Aktion erforderlich – Iris entsperren</string>
     <string name="notif_locked_session_complete_text">Sitzung abgeschlossen – Iris zum Ansehen entsperren</string>
@@ -2099,7 +2190,7 @@
     <string name="model_action_configure">Konfigurieren</string>
     <string name="model_aux_summary_overrides">%1$d überschrieben · %2$d auto</string>
     <string name="model_moa_not_loaded">nicht geladen</string>
-    <string name="model_aux_tasks_desc">Hilfsaufgaben übernehmen Nebenjobs wie Bildanalyse, Sitzungssuche und Komprimierung. „auto“ heißt: Hauptmodell verwenden.</string>
+    <string name="model_aux_tasks_desc">Hilfsaufgaben übernehmen Nebenjobs wie Bildanalyse, Sitzungstitel und Komprimierung. „auto“ heißt: Hauptmodell verwenden.</string>
     <string name="model_aux_auto_main">auto (Hauptmodell verwenden)</string>
     <string name="model_provider_default">(Anbieter-Standard)</string>
     <string name="content_desc_pin_model">Modell anheften</string>
@@ -2109,12 +2200,26 @@
     <string name="model_aux_session_search_hint">Suche in früheren Gesprächen</string>
     <string name="model_aux_compression">Komprimierung</string>
     <string name="model_aux_compression_hint">Kontextkomprimierung</string>
-    <string name="model_aux_code_exec">Codeausführung</string>
-    <string name="model_aux_code_exec_hint">Laufzeit für Codeblöcke</string>
-    <string name="model_aux_computer_use">Computersteuerung</string>
-    <string name="model_aux_computer_use_hint">Desktop-/Browser-Automatisierung</string>
-    <string name="model_aux_web_search">Websuche</string>
-    <string name="model_aux_web_search_hint">Live-Suchanfragen</string>
+    <string name="model_aux_skills_hub">Skills-Hub</string>
+    <string name="model_aux_skills_hub_hint">Skill-Suche</string>
+    <string name="model_aux_approval">Freigabe</string>
+    <string name="model_aux_approval_hint">intelligente Auto-Freigabe</string>
+    <string name="model_aux_mcp">MCP</string>
+    <string name="model_aux_mcp_hint">MCP-Tool-Auswahl</string>
+    <string name="model_aux_title_generation">Titelerzeugung</string>
+    <string name="model_aux_title_generation_hint">Sitzungstitel</string>
+    <string name="model_aux_review">Review</string>
+    <string name="model_aux_review_hint">/review-Subagent</string>
+    <string name="model_aux_voice_chat">Sprachchat</string>
+    <string name="model_aux_voice_chat_hint">gesprochene Antworten</string>
+    <string name="model_aux_triage_specifier">Triage-Spezifizierer</string>
+    <string name="model_aux_triage_specifier_hint">arbeitet Kanban-Aufgaben aus</string>
+    <string name="model_aux_kanban_decomposer">Kanban-Zerleger</string>
+    <string name="model_aux_kanban_decomposer_hint">teilt Aufgaben auf</string>
+    <string name="model_aux_profile_describer">Profilbeschreiber</string>
+    <string name="model_aux_profile_describer_hint">automatische Profilbeschreibungen</string>
+    <string name="model_aux_curator">Kurator</string>
+    <string name="model_aux_curator_hint">prüft die Skill-Nutzung</string>
     <plurals name="model_aux_summary_all_auto">
         <item quantity="one">%1$d Aufgabe · alle auto</item>
         <item quantity="other">%1$d Aufgaben · alle auto</item>
@@ -2245,6 +2350,10 @@
     <string name="skills_source_badge_hub">Hub</string>
     <string name="skills_source_badge_builtin">integriert</string>
     <string name="skills_source_badge_optional">opt.</string>
+    <string name="skills_source_badge_external">extern</string>
+    <string name="skills_source_badge_agent">eigene</string>
+    <string name="skills_uninstall_confirm_title">%1$s deinstallieren?</string>
+    <string name="skills_uninstall_confirm_msg">Der Skill und seine Dateien werden vom Server entfernt. Du kannst ihn über den Hub wieder installieren.</string>
     <plurals name="credentials_key_count">
         <item quantity="one">%1$d Schlüssel</item>
         <item quantity="other">%1$d Schlüssel</item>
@@ -2301,8 +2410,10 @@
     <string name="skills_msg_search_failed">Suche fehlgeschlagen: %1$s</string>
     <string name="skills_msg_hub_sources_failed">Hub-Quellen konnten nicht geladen werden: %1$s</string>
     <string name="skills_msg_installed">Installiert: %1$s</string>
+    <string name="skills_msg_install_started">Installation gestartet: %1$s</string>
     <string name="skills_msg_install_failed">%1$s konnte nicht installiert werden: %2$s</string>
     <string name="skills_msg_uninstalled">Deinstalliert: %1$s</string>
+    <string name="skills_msg_uninstall_started">Deinstallation gestartet: %1$s</string>
     <string name="skills_msg_uninstall_failed">%1$s konnte nicht deinstalliert werden: %2$s</string>
     <string name="skills_msg_toggle_failed">Skill konnte nicht umgeschaltet werden: %1$s</string>
     <string name="skills_msg_content_load_failed">Skill-Inhalt konnte nicht geladen werden: %1$s</string>
@@ -2483,6 +2594,13 @@
     <string name="kanban_msg_run_not_terminated">Lauf wurde nicht beendet</string>
     <string name="kanban_msg_task_specified">Aufgabe spezifiziert</string>
     <string name="kanban_msg_specification_failed">Spezifizierung fehlgeschlagen</string>
+    <string name="kanban_msg_decompose_failed">Zerlegen fehlgeschlagen</string>
+    <string name="kanban_msg_task_decomposed_single">Die Aufgabe wurde überarbeitet, aber nicht aufgeteilt</string>
+    <plurals name="kanban_msg_task_decomposed">
+        <item quantity="one">In %1$d Teilaufgabe zerlegt</item>
+        <item quantity="other">In %1$d Teilaufgaben zerlegt</item>
+    </plurals>
+    <string name="kanban_msg_home_channel_failed">Benachrichtigung konnte nicht geändert werden: %1$s</string>
     <string name="kanban_msg_parent_link_not_created">Verknüpfung zur übergeordneten Aufgabe wurde nicht erstellt</string>
     <string name="kanban_msg_parent_linked_gated">Verknüpft; Aufgabe wartet auf übergeordnete Aufgabe</string>
     <string name="kanban_msg_parent_linked">Übergeordnete Aufgabe verknüpft</string>
@@ -2626,6 +2744,14 @@
     <string name="providers_msg_oauth_connected">OAuth verbunden</string>
     <string name="providers_msg_expiry_min_sec">%1$d Min. %2$d s</string>
     <string name="providers_msg_expiry_sec">%1$d s</string>
+    <string name="providers_custom_load_failed">Eigene Endpunkte konnten nicht geladen werden: %1$s</string>
+    <string name="providers_custom_msg_saved">Endpunkt gespeichert</string>
+    <string name="providers_custom_name_taken">Ein Endpunkt namens „%1$s“ existiert schon und würde überschrieben. Wähle einen anderen Namen oder lösche den alten zuerst.</string>
+    <string name="providers_custom_msg_save_failed">Speichern fehlgeschlagen: %1$s</string>
+    <string name="providers_custom_msg_activated">„%1$s“ ist jetzt der Standardanbieter</string>
+    <string name="providers_custom_msg_activate_failed">Aktivieren fehlgeschlagen: %1$s</string>
+    <string name="providers_custom_msg_deleted">„%1$s“ gelöscht</string>
+    <string name="providers_custom_msg_delete_failed">Löschen fehlgeschlagen: %1$s</string>
     <!-- Model -->
     <string name="model_msg_load_options_failed">Modelloptionen konnten nicht geladen werden: %1$s</string>
     <string name="model_msg_expensive_confirm">Dieses Modell ist teuer. Fortfahren?</string>
@@ -3000,7 +3126,9 @@
     <string name="chat_msg_btw_usage">Verwendung: `/btw &lt;Frage&gt;` – stelle eine Nebenfrage zu dieser Sitzung, ohne ihren Verlauf zu ändern.</string>
     <string name="chat_msg_command_no_output">/%1$s: keine Ausgabe</string>
     <string name="chat_msg_command_not_supported_mobile">%1$s wird auf dem Smartphone nicht unterstützt</string>
+    <string name="chat_msg_compress_aborted">Komprimierung abgebrochen. Es wurden keine Nachrichten entfernt.</string>
     <string name="chat_msg_compress_no_session">Keine aktive Sitzung zum Komprimieren.</string>
+    <string name="chat_msg_compress_pending">Die Komprimierung läuft im Hintergrund weiter.</string>
     <string name="chat_msg_compressed_history_incomplete">%1$s\nVerlauf nicht vollständig aktualisiert; zwischengespeicherter Verlauf bleibt erhalten.</string>
     <string name="chat_msg_context_compressed">Kontext komprimiert.</string>
     <string name="chat_msg_create_session_failed">Sitzung konnte nicht erstellt werden: %1$s</string>
@@ -3055,6 +3183,8 @@
     <string name="chat_msg_voice_note_failed">Transkription der Sprachnachricht fehlgeschlagen: %1$s</string>
     <string name="chat_msg_voice_note_offline">Sprachnachricht nicht gesendet – keine Verbindung</string>
     <string name="chat_msg_voice_note_unsent">Sprachnachricht nicht gesendet – Transkript bleibt im Eingabefeld</string>
+    <string name="chat_msg_first_prompt_unsent">Deine erste Nachricht wurde wegen eines Verbindungsabbruchs nicht gesendet. Sie steht wieder im Eingabefeld.</string>
+    <string name="chat_msg_answer_unsent">Nicht gesendet: keine Verbindung. Bitte antworte noch einmal, sobald Iris verbunden ist.</string>
     <!-- Sessions -->
     <string name="sessions_msg_load_failed">Sitzungen konnten nicht geladen werden: %1$s</string>
     <string name="sessions_msg_load_more_failed_reason">Weitere Einträge konnten nicht geladen werden: %1$s</string>
@@ -3066,6 +3196,7 @@
     <string name="sessions_msg_pinned">Sitzung angeheftet</string>
     <string name="sessions_msg_unpinned">Sitzung losgelöst</string>
     <string name="sessions_msg_pin_failed">Anheften fehlgeschlagen: %1$s</string>
+    <string name="sessions_msg_profile_switch_failed">Profilwechsel fehlgeschlagen: %1$s</string>
     <string name="sessions_msg_archived">Sitzung archiviert</string>
     <string name="sessions_msg_unarchived">Sitzung wiederhergestellt</string>
     <string name="sessions_msg_archive_failed">Archivieren fehlgeschlagen: %1$s</string>
@@ -3179,6 +3310,9 @@
     <string name="profiles_msg_create_failed">Profil konnte nicht erstellt werden: %1$s</string>
     <!-- App update -->
     <string name="update_msg_network_error">Netzwerkfehler – prüfe deine Verbindung</string>
+    <string name="update_msg_rate_limited">Zu viele Anfragen an GitHub – versuche es später erneut</string>
+    <string name="update_msg_github_error">GitHub meldet einen Fehler (%1$d) – versuche es später erneut</string>
+    <string name="update_msg_unreadable_response">Die Antwort von GitHub ist nicht lesbar – versuche es später erneut</string>
     <string name="update_msg_check_failed">Suche nach Updates fehlgeschlagen</string>
     <string name="update_msg_no_release">Noch kein Release gefunden</string>
     <string name="update_msg_no_apk">Das Release enthält keine APK-Datei</string>

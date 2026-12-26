@@ -55,7 +55,7 @@ object OkHttpProvider {
             .newBuilder()
             .cookieJar(resolveCookieJar())
             .readTimeout(0, TimeUnit.MILLISECONDS)
-            .pingInterval(30, TimeUnit.SECONDS)
+            .pingInterval(60, TimeUnit.SECONDS)
             .addInterceptor(ServerHeadersInterceptor())
             .followRedirects(false)
             .followSslRedirects(false)

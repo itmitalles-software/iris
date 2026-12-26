@@ -5,10 +5,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,7 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
+import io.wutz.apollo.data.model.HookEntry
 import io.wutz.apollo.theme.Spacing
+import io.wutz.apollo.ui.common.FilledTonalButton
 import io.wutz.apollo.ui.common.SectionHeader
 import io.wutz.apollo.ui.system.SystemUiState
 import io.wutz.apollo.ui.system.SystemViewModel
@@ -25,6 +26,7 @@ fun LazyListScope.shellHooksSection(
     state: SystemUiState,
     spacing: Spacing,
     viewModel: SystemViewModel,
+    onDeleteHook: (HookEntry) -> Unit,
 ) {
     val hooks = state.hooks?.hooks ?: emptyList()
 
@@ -52,9 +54,17 @@ fun LazyListScope.shellHooksSection(
         }
     }
 
-    items(hooks, key = { "${it.event}:${it.command}" }) { hook ->
-        HookCard(hook = hook, spacing = spacing, onDelete = {
-            viewModel.deleteHook(hook.event ?: "", hook.command ?: "")
-        })
+    itemsIndexed(hooks, key = { index, hook -> shellHookKey(index, hook) }) { _, hook ->
+        HookCard(hook = hook, spacing = spacing, onDelete = { onDeleteHook(hook) })
     }
 }
+
+/** Two hooks may share event and command and differ only in their matcher or timeout. */
+internal fun shellHookKey(
+    index: Int,
+    hook: HookEntry,
+): String = "$index:${hook.event}:${hook.command}"
+
+/** The server deletes by event and command, so every entry sharing both with [hook] is removed. */
+internal fun List<HookEntry>.countRemovedWith(hook: HookEntry): Int =
+    count { it.event == hook.event && it.command == hook.command }

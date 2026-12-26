@@ -50,6 +50,7 @@ class LogsViewModel :
     private val logsCache = SwrCache<String, LogResponse>()
 
     fun clearScopeOwnedState() {
+        loadJob?.cancel()
         _uiState.update { it.copy(isLoading = false, logs = emptyList(), errorMessage = null) }
     }
 
@@ -92,8 +93,9 @@ class LogsViewModel :
             )
     }
 
-    /** Update the server-side filters and immediately reload. */
+    /** Update the server-side filters and reload at once; a load still running for the old filters is dropped. */
     fun setFilters(filters: LogsFilters) {
+        loadJob?.cancel()
         _uiState.update { it.copy(filters = filters) }
         loadLogs()
     }

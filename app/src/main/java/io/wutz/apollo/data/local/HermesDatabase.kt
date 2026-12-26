@@ -138,13 +138,13 @@ abstract class HermesDatabase : RoomDatabase() {
         suspend fun get(context: Context): HermesDatabase =
             withContext(Dispatchers.IO) {
                 instance?.let { return@withContext it }
-                val password = AuthManager.getDatabasePassword()
+                val dbFile = context.getDatabasePath("hermes_control.db")
+                val password = AuthManager.getDatabaseKey(context, dbFile)
                 synchronized(this@Companion) {
                     instance?.let { return@synchronized it }
                     // SQLCipher can't open plaintext SQLite databases — if an old
                     // unencrypted DB exists (v1), delete it so Room + SQLCipher can
                     // create an encrypted replacement from scratch.
-                    val dbFile = context.getDatabasePath("hermes_control.db")
                     if (dbFile.exists() && isPlaintextSqliteDatabase(dbFile)) {
                         context.deleteDatabase("hermes_control.db")
                     }

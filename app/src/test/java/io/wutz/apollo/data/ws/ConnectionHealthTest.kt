@@ -26,6 +26,7 @@ class ConnectionHealthTest {
         var pingDelayMs: Long = 100L,
         var pingShouldFail: Boolean = false,
         var pendingReplyState: Boolean = false,
+        var appInForeground: Boolean = true,
         var initialTimeMs: Long = 100_000L,
     ) {
         var currentTimeMs: Long = initialTimeMs
@@ -52,6 +53,7 @@ class ConnectionHealthTest {
                     cancelCalls.incrementAndGet()
                 },
                 pendingReply = { pendingReplyState },
+                isAppInForeground = { appInForeground },
                 nowMs = { currentTimeMs },
                 log = { logs.add(it) },
                 debugLog = { debugLogs.add(it) },
@@ -633,5 +635,86 @@ class ConnectionHealthTest {
     fun stopRacingWakeProbeLaunch_cancelsTheNewJob() =
         runTest {
             assertStopDuringLaunchWins { it.probeLivenessOnWake() }
+        }
+
+    @Test
+    fun backgroundIdleUses60sHeartbeatAnd120sStaleThresholdAndSkipsRecentFramePing() =
+        runTest {
+            val fixture =
+                Fixture(
+                    scope = this,
+                    connected = true,
+                    pendingReplyState = false,
+                    appInForeground = false,
+                    pingDelayMs = 0L,
+                    initialTimeMs = 10_000L,
+                )
+            try {
+                fixture.health.start()
+                runCurrent()
+                // An inbound frame at 40s keeps the 60s tick from firing a redundant ping.
+                advanceTimeBy(30_000L)
+                fixture.currentTimeMs += 30_000L
+                fixture.health.onInboundFrame()
+
+                advanceTimeBy(30_000L)
+                fixture.currentTimeMs += 30_000L
+                runCurrent()
+                assertEquals(0, fixture.pingCalls.size)
+                assertEquals(0, fixture.cancelCalls.get())
+                assertTrue(fixture.health.isHealthy)
+
+                // No more inbound frames: at 60s later (elapsed 90s >= 60s) one ping runs.
+                advanceTimeBy(60_000L)
+                fixture.currentTimeMs += 60_000L
+                runCurrent()
+                assertEquals(1, fixture.pingCalls.size)
+                assertEquals(0, fixture.cancelCalls.get())
+
+                // Stale check honors 120s threshold in background idle mode.
+                fixture.health.forceHealthCheckForTest(120_000L)
+                assertEquals(0, fixture.cancelCalls.get())
+                fixture.health.forceHealthCheckForTest(120_001L)
+                assertEquals(1, fixture.cancelCalls.get())
+            } finally {
+                fixture.health.stop()
+            }
+        }
+
+    @Test
+    fun backgroundWithPendingReplyKeeps15sHeartbeatAndModeSwitchRestartsDelay() =
+        runTest {
+            val fixture =
+                Fixture(
+                    scope = this,
+                    connected = true,
+                    pendingReplyState = true,
+                    appInForeground = false,
+                    pingDelayMs = 0L,
+                    initialTimeMs = 10_000L,
+                )
+            try {
+                fixture.health.start()
+                runCurrent()
+                advanceTimeBy(15_000L)
+                fixture.currentTimeMs += 15_000L
+                runCurrent()
+                assertEquals(1, fixture.pingCalls.size)
+
+                // Dropping pendingReply transitions into 60s background-idle mode promptly.
+                fixture.pendingReplyState = false
+                fixture.health.onConnectionModeChanged()
+                advanceTimeBy(15_000L)
+                fixture.currentTimeMs += 15_000L
+                runCurrent()
+                assertEquals(1, fixture.pingCalls.size)
+
+                advanceTimeBy(45_000L)
+                fixture.currentTimeMs += 45_000L
+                runCurrent()
+                assertEquals(2, fixture.pingCalls.size)
+            } finally {
+                fixture.health.stop()
+            }
         }
 }

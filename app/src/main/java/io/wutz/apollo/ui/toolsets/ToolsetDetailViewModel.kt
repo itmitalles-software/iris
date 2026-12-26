@@ -3,6 +3,7 @@ package io.wutz.apollo.ui.toolsets
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.wutz.apollo.R
+import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.model.EnvVarDeleteRequest
 import io.wutz.apollo.data.model.EnvVarRevealRequest
 import io.wutz.apollo.data.model.ToolsetConfigResponse
@@ -15,6 +16,7 @@ import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.ui.common.ToastHost
 import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.toUiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -69,25 +71,42 @@ class ToolsetDetailViewModel :
     val uiState: StateFlow<ToolsetDetailUiState> = _uiState.asStateFlow()
 
     private var toolsetName: String = ""
+    private var toolsetScope: DataScope? = null
     private var postSetupJob: Job? = null
 
+    /** Bumped by [setToolset]; a response for an earlier toolset or server must not touch the current state. */
+    private var toolsetGeneration = 0
+
+    /** Applies [transform] only while the toolset of [generation] is still the one shown. */
+    private fun updateIfCurrent(
+        generation: Int,
+        transform: (ToolsetDetailUiState) -> ToolsetDetailUiState,
+    ) {
+        if (generation == toolsetGeneration) _uiState.update(transform)
+    }
+
     /**
-     * Point the shared instance at [name] and drop all state from the
-     * previously viewed toolset (config, revealed secrets, running
-     * post-setup) so one toolset's data never bleeds into another.
+     * Point the shared instance at [name] on the current server and profile and
+     * drop all state from the previously viewed toolset (config, revealed
+     * secrets, running post-setup) so one toolset's data never bleeds into
+     * another, nor into the same toolset of another server.
      */
     fun setToolset(name: String) {
-        if (name == toolsetName) return
+        val scope = currentDataScopeOrNull()
+        if (name == toolsetName && scope == toolsetScope) return
         toolsetName = name
+        toolsetScope = scope
+        toolsetGeneration++
         postSetupJob?.cancel()
         _uiState.value = ToolsetDetailUiState()
     }
 
     fun loadConfig() {
+        val generation = toolsetGeneration
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
             val result = safeApiCall { ApiClient.hermesApi.getToolsetConfig(toolsetName) }
-            _uiState.update { state ->
+            updateIfCurrent(generation) { state ->
                 when (result) {
                     is NetworkResult.Success -> {
                         val config = result.data
@@ -129,6 +148,7 @@ class ToolsetDetailViewModel :
 
     fun selectProvider(provider: ToolsetProvider) {
         if (_uiState.value.selectingProvider != null) return
+        val generation = toolsetGeneration
         _uiState.update { it.copy(selectingProvider = provider.name) }
         viewModelScope.launch {
             val result =
@@ -138,7 +158,7 @@ class ToolsetDetailViewModel :
                         ToolsetProviderSelectRequest(provider = provider.name),
                     )
                 }
-            _uiState.update { state ->
+            updateIfCurrent(generation) { state ->
                 when (result) {
                     is NetworkResult.Success -> {
                         val message =
@@ -180,6 +200,7 @@ class ToolsetDetailViewModel :
         value: String,
     ) {
         if (value.isBlank()) return
+        val generation = toolsetGeneration
         _uiState.update { it.copy(savingEnvKey = key) }
         viewModelScope.launch {
             val result =
@@ -189,7 +210,7 @@ class ToolsetDetailViewModel :
                         ToolsetEnvUpdateRequest(env = mapOf(key to value)),
                     )
                 }
-            _uiState.update { state ->
+            updateIfCurrent(generation) { state ->
                 when (result) {
                     is NetworkResult.Success -> {
                         state.copy(
@@ -216,10 +237,11 @@ class ToolsetDetailViewModel :
     }
 
     fun clearEnvVar(key: String) {
+        val generation = toolsetGeneration
         _uiState.update { it.copy(deletingEnvKey = key) }
         viewModelScope.launch {
             val result = safeApiCall { ApiClient.hermesApi.deleteEnvVar(EnvVarDeleteRequest(key)) }
-            _uiState.update { state ->
+            updateIfCurrent(generation) { state ->
                 when (result) {
                     is NetworkResult.Success -> {
                         state.copy(
@@ -247,9 +269,10 @@ class ToolsetDetailViewModel :
     }
 
     fun revealEnvVar(key: String) {
+        val generation = toolsetGeneration
         viewModelScope.launch {
             val result = safeApiCall { ApiClient.hermesApi.revealEnvVar(EnvVarRevealRequest(key)) }
-            _uiState.update { state ->
+            updateIfCurrent(generation) { state ->
                 when (result) {
                     is NetworkResult.Success -> {
                         state.copy(revealedValues = state.revealedValues + (key to result.data.value))
@@ -284,6 +307,7 @@ class ToolsetDetailViewModel :
      */
     fun runPostSetup(key: String) {
         if (_uiState.value.postSetup?.running == true) return
+        val generation = toolsetGeneration
         postSetupJob?.cancel()
         _uiState.update { it.copy(postSetup = PostSetupState(key = key, running = true)) }
         postSetupJob =
@@ -297,7 +321,7 @@ class ToolsetDetailViewModel :
                     }
                 when (spawn) {
                     is NetworkResult.Failure -> {
-                        _uiState.update {
+                        updateIfCurrent(generation) {
                             it.copy(
                                 postSetup = null,
                                 toastMessage =
@@ -311,7 +335,7 @@ class ToolsetDetailViewModel :
 
                     is NetworkResult.Success -> {
                         if (spawn.data.ok != true) {
-                            _uiState.update {
+                            updateIfCurrent(generation) {
                                 it.copy(
                                     postSetup = null,
                                     toastMessage = UiText.res(R.string.toolsets_msg_setup_spawn_rejected),
@@ -326,7 +350,7 @@ class ToolsetDetailViewModel :
                             if (status is NetworkResult.Success) {
                                 val data = status.data
                                 val done = data.running != true
-                                _uiState.update { state ->
+                                updateIfCurrent(generation) { state ->
                                     state.copy(
                                         postSetup =
                                             state.postSetup?.copy(

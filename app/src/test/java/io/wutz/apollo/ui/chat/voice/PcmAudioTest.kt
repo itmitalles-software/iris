@@ -79,4 +79,14 @@ class PcmAudioTest {
         assertFalse(buffer.isCapturing)
         assertArrayEquals(byteArrayOf(), buffer.finish())
     }
+
+    @Test
+    fun `playback buffer is always a multiple of the frame size`() {
+        assertEquals(11_026, PcmAudio.playbackBufferBytes(minBufferBytes = 3_000, sampleRate = 22_050, frameBytes = 2))
+        assertEquals(22_052, PcmAudio.playbackBufferBytes(minBufferBytes = 3_000, sampleRate = 22_050, frameBytes = 4))
+        assertEquals(12_000, PcmAudio.playbackBufferBytes(minBufferBytes = 3_000, sampleRate = 24_000, frameBytes = 2))
+        assertEquals(20_000, PcmAudio.playbackBufferBytes(minBufferBytes = 20_000, sampleRate = 22_050, frameBytes = 2))
+        // getMinBufferSize reports errors as negative values.
+        assertEquals(11_026, PcmAudio.playbackBufferBytes(minBufferBytes = -2, sampleRate = 22_050, frameBytes = 2))
+    }
 }
