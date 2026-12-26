@@ -229,6 +229,91 @@
     <string name="chat_timeline_load_more">Load more</string>
     <string name="chat_timeline_retry">Retry</string>
     <string name="chat_timeline_refresh">Refresh</string>
+    <!-- Checkpoint rollback (issue #36) -->
+    <string name="checkpoints_menu_item">Checkpoints</string>
+    <string name="checkpoints_title">Checkpoints</string>
+    <string name="checkpoints_subtitle">Undo file changes the agent made in this session\'s folder.</string>
+    <string name="checkpoints_close">Close checkpoints</string>
+    <string name="checkpoints_back">Back to the checkpoint list</string>
+    <string name="checkpoints_refresh">Refresh checkpoints</string>
+    <string name="checkpoints_dismiss_message">Dismiss message</string>
+    <string name="checkpoints_no_session">Open a conversation first: checkpoints belong to a running session.</string>
+    <string name="checkpoints_disabled_title">Checkpoints are switched off</string>
+    <string name="checkpoints_disabled_desc">This Hermes server does not save checkpoints, so there is nothing to restore. Switch them on in the server\'s config.yaml (checkpoints: enabled: true), then let the agent edit files again.</string>
+    <string name="checkpoints_empty_title">No checkpoints yet</string>
+    <string name="checkpoints_empty_desc">Hermes saves a checkpoint before the agent changes files in a turn. None exists for this folder yet.</string>
+    <string name="checkpoints_unsupported">This server does not offer checkpoint rollback. Update Hermes to use it.</string>
+    <string name="checkpoints_err_generic">The request failed.</string>
+    <string name="checkpoints_err_with_detail">The server refused the request: %1$s</string>
+    <string name="checkpoints_err_busy">The agent is working. Wait until it finishes or stop it, then try again.</string>
+    <string name="checkpoints_err_session_gone">This session is no longer running on the server. Reopen the conversation and try again.</string>
+    <string name="checkpoints_row_fallback">Checkpoint</string>
+    <string name="checkpoints_row_action">Show changes since this checkpoint</string>
+    <string name="checkpoints_detail_intro">Changes since this checkpoint. Restoring puts these files back as they were then.</string>
+    <plurals name="checkpoints_changes_summary">
+        <item quantity="one">%d file changed since this checkpoint</item>
+        <item quantity="other">%d files changed since this checkpoint</item>
+    </plurals>
+    <string name="checkpoints_no_changes">Nothing differs from this checkpoint any more. If you expected changes, it may have been pruned: refresh the list.</string>
+    <string name="checkpoints_truncated">The server sends only the first 4,000 characters of the diff. Files after that are listed without a preview.</string>
+    <string name="checkpoints_file_no_preview">No preview: the server cut the diff off before this file.</string>
+    <string name="checkpoints_file_preview_cut">Preview cut off.</string>
+    <string name="checkpoints_file_binary">Binary file, no text preview.</string>
+    <string name="checkpoints_file_created">Created after this checkpoint. Restoring all files can delete it.</string>
+    <string name="checkpoints_file_renamed">Renamed. Restoring a single file is not available.</string>
+    <string name="checkpoints_file_path_shortened">Path shortened by the server. Restoring a single file is not available.</string>
+    <plurals name="checkpoints_file_lines_changed">
+        <item quantity="one">%d line changed</item>
+        <item quantity="other">%d lines changed</item>
+    </plurals>
+    <string name="checkpoints_restore_file">Restore this file</string>
+    <string name="checkpoints_restore_all">Restore all files</string>
+    <string name="checkpoints_restore_all_busy">Wait until the agent finishes: restoring all files can also rewind the chat.</string>
+    <string name="checkpoints_confirm_all_title">Restore all files?</string>
+    <string name="checkpoints_confirm_all_body">Every file that differs from checkpoint %1$s (\u201c%2$s\u201d) can be overwritten with the version saved then. Newer Hermes versions keep files you edited yourself since; older ones overwrite those too.</string>
+    <plurals name="checkpoints_confirm_files_header">
+        <item quantity="one">%d file can be overwritten:</item>
+        <item quantity="other">%d files can be overwritten:</item>
+    </plurals>
+    <plurals name="checkpoints_confirm_files_more">
+        <item quantity="one">and %d more file</item>
+        <item quantity="other">and %d more files</item>
+    </plurals>
+    <plurals name="checkpoints_confirm_created_header">
+        <item quantity="one">%d file was created since and can be deleted:</item>
+        <item quantity="other">%d files were created since and can be deleted:</item>
+    </plurals>
+    <string name="checkpoints_confirm_created">Newer Hermes versions delete files the agent created after the checkpoint; older ones leave them on disk.</string>
+    <string name="checkpoints_confirm_snapshot">Hermes saves a snapshot of the current state first. It appears in this list, and you can restore single files from it if you change your mind.</string>
+    <string name="checkpoints_confirm_rewind">The chat can be rewound by one turn: your latest message and everything after it is then removed from this conversation.</string>
+    <string name="checkpoints_confirm_all_action">Restore all</string>
+    <string name="checkpoints_confirm_file_title">Restore this file?</string>
+    <string name="checkpoints_confirm_file_body">%1$s is overwritten with its version from checkpoint %2$s, including edits you made yourself since. The chat is not changed.</string>
+    <string name="checkpoints_confirm_file_action">Restore file</string>
+    <string name="checkpoints_restored_file">Restored %1$s from checkpoint %2$s.</string>
+    <string name="checkpoints_restored_all">Restored all files to checkpoint %1$s.</string>
+    <plurals name="checkpoints_restored_all_rewound">
+        <item quantity="one">Restored all files to checkpoint %1$s. %2$d message was removed from this chat.</item>
+        <item quantity="other">Restored all files to checkpoint %1$s. %2$d messages were removed from this chat.</item>
+    </plurals>
+    <string name="checkpoints_restored_nothing">Nothing was restored: you edited all changed files yourself, so Hermes kept them.</string>
+    <plurals name="checkpoints_kept_user_edits">
+        <item quantity="one">%1$d file with your own edits was kept: %2$s</item>
+        <item quantity="other">%1$d files with your own edits were kept: %2$s</item>
+    </plurals>
+    <plurals name="checkpoints_kept_oversize">
+        <item quantity="one">%1$d file is too large for checkpoints and was kept: %2$s</item>
+        <item quantity="other">%1$d files are too large for checkpoints and were kept: %2$s</item>
+    </plurals>
+    <plurals name="checkpoints_failed_deletes">
+        <item quantity="one">%1$d file could not be deleted: %2$s</item>
+        <item quantity="other">%1$d files could not be deleted: %2$s</item>
+    </plurals>
+    <string name="checkpoints_restore_failed">Restore failed: %1$s</string>
+    <plurals name="chat_msg_checkpoint_rewound">
+        <item quantity="one">Files restored to a checkpoint. The chat was rewound: %d message removed.</item>
+        <item quantity="other">Files restored to a checkpoint. The chat was rewound: %d messages removed.</item>
+    </plurals>
     <string name="chat_history_window_title">Viewing earlier messages</string>
     <string name="chat_history_window_latest">Back to latest</string>
     <string name="chat_history_window_more_older">Earlier messages exist before this window.</string>
