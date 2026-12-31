@@ -186,6 +186,9 @@ typed descriptor: `HermesWsClient.call(RpcMethods.X, params)` (suspending), `req
 features live in delegates in `ui/chat/` that get `uiState`, the scope, dispatchers
 and narrow lambdas: request tracking (`ChatRequestTracker`), timeline and history
 windows (`ChatTimelineDelegate`), the context meter (`ChatContextUsageDelegate`),
+checkpoint rollback (`ChatCheckpointsDelegate`, hosted by its own
+`ChatCheckpointsViewModel` like the integrations sheet; after a full restore the
+chat reloads its history through `ChatViewModel.reloadAfterCheckpointRewind`),
 `/compress` (`ChatCompressionDelegate`) with the ordered local transcript writes
 (`ChatLocalTranscriptWriter`), slash commands (`ChatSlashCommandsDelegate`), `@` context completion
 (`ChatAtContextDelegate`, `complete.path`), plus

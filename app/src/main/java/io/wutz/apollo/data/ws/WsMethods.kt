@@ -24,6 +24,11 @@ object WsMethods {
 
     /** Lifetime usage snapshot (calls, token totals, compression count). */
     const val SESSION_USAGE = "session.usage"
+
+    // ── Checkpoint rollback (issue #36) ───────────────────────────────────
+    const val ROLLBACK_LIST = "rollback.list"
+    const val ROLLBACK_DIFF = "rollback.diff"
+    const val ROLLBACK_RESTORE = "rollback.restore"
     const val PROFILES_CONFIGURE = "profiles.configure"
     const val PROFILES_LIST = "profiles.list"
     const val MODEL_OPTIONS = "model.options"
