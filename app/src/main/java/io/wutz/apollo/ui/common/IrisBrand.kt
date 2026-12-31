@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -34,28 +35,34 @@ import io.wutz.apollo.theme.LocalThemePreset
 import io.wutz.apollo.theme.ThemePreset
 import io.wutz.apollo.theme.irisArtRainbow
 
+internal const val IRIS_EMBLEM_TAG = "iris_emblem"
+
 /**
  * Iris's brand lockup: emblem, IRIS wordmark and "for hermes agent"
  * (docs/BRANDING.md). Used on the landing screen and in About; the launcher
- * only shows "Iris".
+ * only shows "Iris". A screen never shows Iris twice: pass [showEmblem] = false
+ * next to an illustration of her.
  */
 @Composable
 fun IrisBrandLockup(
     modifier: Modifier = Modifier,
     emblemSize: Dp = 120.dp,
     wordmarkSize: Float = 40f,
+    showEmblem: Boolean = true,
 ) {
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Image(
-            painter = painterResource(R.drawable.ic_iris_emblem),
-            contentDescription = null,
-            modifier = Modifier.size(emblemSize),
-        )
-        Spacer(modifier = Modifier.height(12.dp))
+        if (showEmblem) {
+            Image(
+                painter = painterResource(R.drawable.ic_iris_emblem),
+                contentDescription = null,
+                modifier = Modifier.size(emblemSize).testTag(IRIS_EMBLEM_TAG),
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
         Text(
             text = stringResource(R.string.brand_wordmark),
             style = IrisWordmarkStyle.copy(fontSize = wordmarkSize.sp),

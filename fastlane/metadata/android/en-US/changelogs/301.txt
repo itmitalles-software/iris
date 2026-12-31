@@ -1,0 +1,1 @@
+The start screen shows Iris only once: the small logo below the illustration is gone.

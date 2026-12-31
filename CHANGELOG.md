@@ -5,6 +5,12 @@ Semantic Versioning. Since 2026-10-13 Iris no longer merges Hermes Mobile
 changes (see [ORIGIN.md](ORIGIN.md)); fixes ported by hand are listed like any
 other change. The entries below keep the names used at the time.
 
+## 0.3.1 — 2026-12-31
+
+### Changed
+
+- The start screen shows Iris only once: the small logo below the illustration is gone.
+
 ## 0.3.0 — 2026-12-31
 
 The first release as Iris: a new name, logo and look, new features for
