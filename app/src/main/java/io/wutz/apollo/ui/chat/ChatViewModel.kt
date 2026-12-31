@@ -167,6 +167,8 @@ data class ChatUiState(
     val currentSessionId: String? = null,
     /** Changes whenever the chat switches to another (or a new) conversation. */
     val chatGeneration: Long = 0L,
+    /** The current [chatGeneration] was opened as a new chat, not as an existing conversation. */
+    val startedAsNewChat: Boolean = true,
     val sessions: List<SessionUi> = emptyList(),
     val chatTitle: String = DEFAULT_CHAT_TITLE,
     val connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
@@ -322,6 +324,12 @@ data class ChatUiState(
 
     /** False until the user (or agent) says something; the "Session created" marker does not count (#1527). */
     val hasConversation: Boolean get() = messages.any { !it.isSessionStartMarker() }
+
+    /**
+     * A new chat the user has not written in yet. It may already have a session id: the app creates
+     * the session by itself. Local notices do not count as writing.
+     */
+    val isUnsentNewChat: Boolean get() = startedAsNewChat && messages.all { it.role == MessageRole.SYSTEM }
 
     /**
      * True only while a generation can actually be interrupted: typing can
@@ -5614,6 +5622,7 @@ class ChatViewModel(
                 isSessionReady = false,
                 currentSessionId = sessionId,
                 chatGeneration = generation,
+                startedAsNewChat = sessionId == null,
                 chatTitle = title,
                 isAgentTyping = false,
                 isSending = false,

@@ -74,6 +74,41 @@ class ChatViewModelReconnectTest : ChatViewModelTestBase() {
         }
 
     @Test
+    fun aNewChatStaysUnsentAfterItsSessionWasCreatedAndUntilTheFirstPrompt() =
+        runTest {
+            assertTrue(createViewModel().uiState.value.isUnsentNewChat)
+
+            // The session id is already there when the screen first looks at the state (#224).
+            val (viewModel, sessionId) = createViewModelWithSession()
+            assertEquals(sessionId, viewModel.uiState.value.currentSessionId)
+            assertTrue(viewModel.uiState.value.isUnsentNewChat)
+
+            assertTrue(viewModel.sendMessage("First prompt"))
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isUnsentNewChat)
+        }
+
+    @Test
+    fun anExistingConversationIsNeverAnUnsentNewChat() =
+        runTest {
+            stubEmptySessionRests("session-456")
+            val (viewModel, _) = createViewModelWithSession()
+            captureSends()
+
+            viewModel.switchSession("session-456")
+            advanceUntilIdle()
+            // No message is shown yet: an empty list alone does not make a chat new.
+            assertEquals(
+                Triple("session-456", 0, false),
+                viewModel.uiState.value.run { Triple(currentSessionId, messages.size, isUnsentNewChat) },
+            )
+
+            viewModel.createNewSession()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isUnsentNewChat)
+        }
+
+    @Test
     fun attachmentsStagedInAnUnpromptedChatSurviveAReconnect() =
         runTest {
             val (viewModel, _) = createViewModelWithSession()
