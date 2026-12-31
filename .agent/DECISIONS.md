@@ -67,6 +67,8 @@ burying them in dated log entries.
   purple illustrations stay. This replaces the purple base accent below.
 - **Failed voice notes are kept** (2026-12-24, same page): with a retry, until the server has
   transcribed them, the user discards them or logs out (`VoiceNoteStore`).
+- **Go for v0.3.0 with #150, #158 and #161** (2026-12-31, owner, review page
+  `iris-held-back-prs-20261226`): merge all three, then release. This replaces the next entry.
 - **v0.3.0 and the held-back PRs** (2026-12-24, same page): #150, #158 and #161 follow after
   v0.3.0. The page did not give a go for the v0.3.0 tag itself.
 - **White light mode and a free accent** (2026-12-21, owner request: "der helle
