@@ -385,7 +385,7 @@ fun ChatScreen(
         rememberComposerDrafts(
             inputState = inputState,
             chatGeneration = state.chatGeneration,
-            sessionId = state.currentSessionId,
+            sessionId = state.currentSessionId.takeUnless { state.isUnsentNewChat },
             scopeKey = dataScope?.persistentKey("composer-draft"),
         )
 
@@ -1056,7 +1056,7 @@ fun ChatScreen(
                     onSend = {
                         if (!imagePaste.isReceiving && viewModel.sendMessage(inputState.text.toString())) {
                             inputState.clearText()
-                            scrollScope.launch { composerDrafts.onSendAccepted() }
+                            composerDrafts.onSendAccepted()
                             // Jump only after an accepted send. A readiness race keeps the draft intact.
                             scrollController.jumpToBottom(animated = true)
                         }

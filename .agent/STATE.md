@@ -330,4 +330,3 @@ and `~/reviews/iris-merge-prs-20261226/`):
 - **Hermes compatibility:** `rollback.restore` overwrites the user's own edits up to Hermes 0.22.0;
   newer versions keep them but delete files the agent created. Hermes 1.0 rejects the old methods
   for compress, branch and usage (#222).
-- **Open bug:** the draft of an empty new chat is missing after some app starts (#224).
