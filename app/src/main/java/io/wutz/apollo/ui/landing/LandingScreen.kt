@@ -62,7 +62,7 @@ fun LandingScreen(
                     art = IrisArt.LANDING,
                     modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp),
                 )
-                IrisBrandLockup(emblemSize = 72.dp, wordmarkSize = 34f)
+                IrisBrandLockup(wordmarkSize = 34f, showEmblem = false)
             } else {
                 IrisBrandLockup()
             }
