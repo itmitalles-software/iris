@@ -5,10 +5,58 @@ Semantic Versioning. Since 2026-10-13 Iris no longer merges Hermes Mobile
 changes (see [ORIGIN.md](ORIGIN.md)); fixes ported by hand are listed like any
 other change. The entries below keep the names used at the time.
 
-## Unreleased
+## 0.3.0 — 2026-12-31
+
+The first release as Iris: a new name, logo and look, new features for
+providers, the composer, history, Kanban, checkpoints and code changes, and a
+large round of security and reliability fixes.
 
 ### New
 
+- **New look.** The light theme is white and the accent colour is free to choose
+  (Settings > Appearance): the default is neutral, white-grey in dark mode and
+  granite in light mode, Colorful gives every screen its own colour, and a
+  rainbow slider picks any hue. Accents are chosen so that text and icons keep
+  their contrast. The illustrations are drawn in rainbow colours and corners are
+  nearly square throughout the app.
+- **New logo.** A head with seven rainbow ribbons replaces the old emblem in the
+  app icon, the app, the notification icon, the store graphics and the website.
+- Hermes terminal UI: an optional Iris skin (`integrations/hermes-tui/`) draws the
+  logo as block-character art on the start screen and uses the Iris palette.
+- Chat composer: typing `@` completes context references. The suggestions come
+  from the server (`complete.path`: `@file:`, `@folder:`, `@diff`, `@staged`,
+  `@git:`, `@url:`, agent profiles and plugin providers); tapping one replaces
+  only the `@` word under the cursor, and Hermes expands the reference when the
+  message is sent. File names with spaces are quoted. A server without the
+  method simply shows no suggestions (#37).
+- Providers: a "Custom endpoints" section lists the OpenAI-compatible endpoints
+  configured on the Hermes server and adds, activates and deletes them
+  (issue #38). An endpoint has to pass the server's check (reachability, API
+  key, model list) before it can be saved. Activating asks first because it
+  replaces the server's default model provider; deleting asks first and
+  removes the stored key. The API key is masked, sent once and never kept in
+  the app. Servers without the routes (older Hermes) do not show the section.
+- History can list the conversations of **all profiles** (#39): an "All profiles"
+  filter (shown when the server has more than one profile; the choice is kept)
+  tags every row with its profile. Opening a row of another profile switches to
+  that profile first, like the Profiles screen; a failed switch stays on the
+  list. Rows of another profile are read-only in this list (no pin, archive,
+  rename, delete, share or select), prune and empty-session cleanup are hidden
+  there, and search still covers the active profile only. A server without
+  `GET /api/profiles/sessions` simply does not offer the filter.
+- Kanban: a task in **triage** can be **decomposed into subtasks** from its
+  detail screen (`POST /tasks/{id}/decompose`). Iris asks for confirmation first
+  because the server creates child tasks, shows progress while the helper model
+  works (up to a few minutes, with a matching read timeout and no automatic
+  retry), reports a refusal in the server's words and reloads the task so the
+  new subtasks appear.
+- Kanban: a task's detail shows a **Notifications** card with one switch per
+  messenger that has a home channel, to subscribe the task to or unsubscribe it
+  from that channel. A refused change flips the switch back and says why; the
+  card is hidden when the server has no home channel or does not know the route.
+- When the stored sign-in data cannot be decrypted (for example after restoring
+  the app data on a new phone), the error screen offers a confirmed "Reset Iris
+  data" action instead of failing on every start (#28).
 - Review the agent's code changes from the chat menu (**Changes**, #35): the
   session's working directory and branch, the changed files with their diffs
   (long diffs load in steps), stage and unstage single files, commit with a
@@ -36,13 +84,49 @@ other change. The entries below keep the names used at the time.
 
 ### Changed
 
-- The default accent is neutral now: white-grey in dark mode and granite in light
-  mode instead of purple. "Colorful" or your own color can still be chosen in
-  Settings → Appearance.
-- The selected menu entry is grey, with space to the screen edge, instead of a
-  full-width rainbow.
-- The illustrations are drawn in rainbow colors instead of purple.
-- Corners are nearly square throughout the app.
+- Settings → Behavior: under "Stay connected in background" a hint explains that
+  approval requests (Approve / Deny) need a live connection and that the agent
+  waits at most 5 minutes for the answer (server default). It shows only while
+  neither this switch nor "Notify when a session completes" keeps Iris connected (#58).
+- Long replies render faster while streaming: only the still-open end of a reply
+  is parsed again on each update, and the replies around the viewport of an
+  opened chat are prepared in the background, so the first scroll does not parse
+  them on the main thread (#155).
+- Apollo is now **Iris**: new app name and launcher label, brand line "IRIS —
+  For Hermes Agent — by wutz.io", renamed in-app texts (English and German),
+  About and licence screens, notification channel names, launcher shortcuts,
+  Play/F-Droid store texts and the wordmark. The developer stays wutz.io.
+- README and Fastlane screenshots show the Iris look (light default; dark, German
+  and dark German variants in `docs/screenshots`), captured from a release build
+  (#112). German Fastlane phone screenshots were added.
+- The GitHub repository is now `itmitalles-software/iris` (was
+  `wutz-io/apollo-hermes-android`; GitHub redirects the old address). The About
+  screen, the in-app update checker and all documentation use the new address.
+- Release APKs are named `iris-<tag>.apk` (was `apollo-<tag>.apk`); the release
+  title is "Iris <tag> — by wutz.io". The update checker accepts both asset
+  names, so installed Apollo builds update to Iris through the same
+  application ID (`io.wutz.apollo`) and signing key.
+- The website moves to `iris.wutz.io` (was `apollo.wutz.io`) and links the
+  imprint and privacy policy at itmitalles.de; its privacy section now states
+  what the app does and does not do with your data.
+- The server setup script is now `scripts/server/setup-hermes-for-iris.sh`. It
+  keeps using an existing `~/.config/apollo` directory and otherwise defaults to
+  `~/.config/iris`.
+- Kept for compatibility: the package and application ID `io.wutz.apollo`, the
+  `ThemePreset.APOLLO` setting value, stored preference and database names, and
+  notification channel IDs, so settings, drafts and installs carry over.
+- Light mode: cards that were white on the white page (settings sections, stat
+  tiles, the History list, the System screen, memory, licenses, cron, files, tool settings and
+  others) now have a fine neutral border so they stay visible. Dark mode, the
+  other themes and Material You are unchanged.
+- Signing out asks for confirmation first, because it discards the local drafts
+  of all profiles and queued messages (chats stay on the server). A connection
+  test result always belongs to the active profile.
+- Dependencies are updated (Gradle, Android Gradle Plugin, Compose, Coil,
+  SQLCipher, OkHttp and more) and the app compiles against Android 37.1.
+- Under the hood: the WebSocket client is an instance of `HermesWsConnection`
+  now, large chat and RPC functions were split into smaller ones, and flaky unit
+  tests were fixed (no visible change).
 - A voice note that could not be transcribed is kept on the device, also when
   there is no connection. "Retry" puts its text into the input field.
 - Sign-in: the keyboard's Go key checks the server and signs in, so the button
@@ -53,6 +137,25 @@ other change. The entries below keep the names used at the time.
 
 ### Fixed
 
+- Busy chats: older messages stay reachable by scrolling after a large sync gap
+  (before, rows could be skipped or "older history" stayed disabled).
+- Back closes an open navigation drawer; the sign-in page is titled "Sign in".
+- Security: with the app lock on, notification previews are redacted and carry
+  no reply or approve actions, inline replies need authentication and the Recents
+  preview is hidden. The self-updater accepts only HTTPS GitHub hosts and checks
+  the APK's package, version and signing certificate before installing. Cookies
+  are kept per server, and a first sign-in to a new address no longer loses its
+  own cookie. Unsafe Markdown links (`file:`, `content:`) are blocked and shared
+  extras are whitelisted.
+- Reliability: the WebSocket health check, event replay and request cancellation,
+  profile switching, cookie loading, database recovery, caches and voice
+  recording were hardened.
+- Kanban task: the parent-task ID field in the Dependencies card now has the
+  full card width in every language and at large font scales (the long German
+  "Add parent" button no longer squeezes it to a sliver); the button sits below
+  the field (#151).
+- The time, copy icon and token count on your messages keep a readable contrast
+  (at least 4.5:1) in the light theme.
 - Account connectors: error messages follow the app language instead of always
   being English.
 - Unsent messages are kept again when Iris starts: a chat that changed while the
@@ -213,125 +316,11 @@ other change. The entries below keep the names used at the time.
 - Signing in to a different server under the same connection no longer keeps the
   Hermes profile that was selected on the old server.
 
-## 0.3.0 — 2026-12-21
+### Known issues
 
-The first release as Iris: a new name, logo and look, new features for
-providers, the composer, history and Kanban, and a round of security and
-reliability fixes.
-
-### New
-
-- **New look.** The light theme is white and the accent colour is free to choose
-  (Settings > Appearance): the default Rainbow keeps one purple accent with a
-  rainbow highlight on the selected drawer row, Colorful gives every screen its
-  own colour, and a rainbow slider picks any hue. Accents are chosen so that
-  text and icons keep their contrast.
-- **New logo.** A head with seven rainbow ribbons replaces the old emblem in the
-  app icon, the app, the notification icon, the store graphics and the website.
-- Hermes terminal UI: an optional Iris skin (`integrations/hermes-tui/`) draws the
-  logo as block-character art on the start screen and uses the Iris palette.
-- Chat composer: typing `@` completes context references. The suggestions come
-  from the server (`complete.path`: `@file:`, `@folder:`, `@diff`, `@staged`,
-  `@git:`, `@url:`, agent profiles and plugin providers); tapping one replaces
-  only the `@` word under the cursor, and Hermes expands the reference when the
-  message is sent. File names with spaces are quoted. A server without the
-  method simply shows no suggestions (#37).
-- Providers: a "Custom endpoints" section lists the OpenAI-compatible endpoints
-  configured on the Hermes server and adds, activates and deletes them
-  (issue #38). An endpoint has to pass the server's check (reachability, API
-  key, model list) before it can be saved. Activating asks first because it
-  replaces the server's default model provider; deleting asks first and
-  removes the stored key. The API key is masked, sent once and never kept in
-  the app. Servers without the routes (older Hermes) do not show the section.
-- History can list the conversations of **all profiles** (#39): an "All profiles"
-  filter (shown when the server has more than one profile; the choice is kept)
-  tags every row with its profile. Opening a row of another profile switches to
-  that profile first, like the Profiles screen; a failed switch stays on the
-  list. Rows of another profile are read-only in this list (no pin, archive,
-  rename, delete, share or select), prune and empty-session cleanup are hidden
-  there, and search still covers the active profile only. A server without
-  `GET /api/profiles/sessions` simply does not offer the filter.
-- Kanban: a task in **triage** can be **decomposed into subtasks** from its
-  detail screen (`POST /tasks/{id}/decompose`). Iris asks for confirmation first
-  because the server creates child tasks, shows progress while the helper model
-  works (up to a few minutes, with a matching read timeout and no automatic
-  retry), reports a refusal in the server's words and reloads the task so the
-  new subtasks appear.
-- Kanban: a task's detail shows a **Notifications** card with one switch per
-  messenger that has a home channel, to subscribe the task to or unsubscribe it
-  from that channel. A refused change flips the switch back and says why; the
-  card is hidden when the server has no home channel or does not know the route.
-- When the stored sign-in data cannot be decrypted (for example after restoring
-  the app data on a new phone), the error screen offers a confirmed "Reset Iris
-  data" action instead of failing on every start (#28).
-
-### Changed
-
-- Settings → Behavior: under "Stay connected in background" a hint explains that
-  approval requests (Approve / Deny) need a live connection and that the agent
-  waits at most 5 minutes for the answer (server default). It shows only while
-  neither this switch nor "Notify when a session completes" keeps Iris connected (#58).
-- Long replies render faster while streaming: only the still-open end of a reply
-  is parsed again on each update, and the replies around the viewport of an
-  opened chat are prepared in the background, so the first scroll does not parse
-  them on the main thread (#155).
-- Apollo is now **Iris**: new app name and launcher label, brand line "IRIS —
-  For Hermes Agent — by wutz.io", renamed in-app texts (English and German),
-  About and licence screens, notification channel names, launcher shortcuts,
-  Play/F-Droid store texts and the wordmark. The developer stays wutz.io.
-- README and Fastlane screenshots show the Iris look (light default; dark, German
-  and dark German variants in `docs/screenshots`), captured from a release build
-  (#112). German Fastlane phone screenshots were added.
-- The GitHub repository is now `itmitalles-software/iris` (was
-  `wutz-io/apollo-hermes-android`; GitHub redirects the old address). The About
-  screen, the in-app update checker and all documentation use the new address.
-- Release APKs are named `iris-<tag>.apk` (was `apollo-<tag>.apk`); the release
-  title is "Iris <tag> — by wutz.io". The update checker accepts both asset
-  names, so installed Apollo builds update to Iris through the same
-  application ID (`io.wutz.apollo`) and signing key.
-- The website moves to `iris.wutz.io` (was `apollo.wutz.io`) and links the
-  imprint and privacy policy at itmitalles.de; its privacy section now states
-  what the app does and does not do with your data.
-- The server setup script is now `scripts/server/setup-hermes-for-iris.sh`. It
-  keeps using an existing `~/.config/apollo` directory and otherwise defaults to
-  `~/.config/iris`.
-- Kept for compatibility: the package and application ID `io.wutz.apollo`, the
-  `ThemePreset.APOLLO` setting value, stored preference and database names, and
-  notification channel IDs, so settings, drafts and installs carry over.
-- Light mode: cards that were white on the white page (settings sections, stat
-  tiles, the History list, the System screen, memory, licenses, cron, files, tool settings and
-  others) now have a fine neutral border so they stay visible. Dark mode, the
-  other themes and Material You are unchanged.
-- Signing out asks for confirmation first, because it discards the local drafts
-  of all profiles and queued messages (chats stay on the server). A connection
-  test result always belongs to the active profile.
-- Dependencies are updated (Gradle, Android Gradle Plugin, Compose, Coil,
-  SQLCipher, OkHttp and more) and the app compiles against Android 37.1.
-- Under the hood: the WebSocket client is an instance of `HermesWsConnection`
-  now, large chat and RPC functions were split into smaller ones, and flaky unit
-  tests were fixed (no visible change).
-
-### Fixed
-
-- Busy chats: older messages stay reachable by scrolling after a large sync gap
-  (before, rows could be skipped or "older history" stayed disabled).
-- Back closes an open navigation drawer; the sign-in page is titled "Sign in".
-- Security: with the app lock on, notification previews are redacted and carry
-  no reply or approve actions, inline replies need authentication and the Recents
-  preview is hidden. The self-updater accepts only HTTPS GitHub hosts and checks
-  the APK's package, version and signing certificate before installing. Cookies
-  are kept per server, and a first sign-in to a new address no longer loses its
-  own cookie. Unsafe Markdown links (`file:`, `content:`) are blocked and shared
-  extras are whitelisted.
-- Reliability: the WebSocket health check, event replay and request cancellation,
-  profile switching, cookie loading, database recovery, caches and voice
-  recording were hardened.
-- Kanban task: the parent-task ID field in the Dependencies card now has the
-  full card width in every language and at large font scales (the long German
-  "Add parent" button no longer squeezes it to a sliver); the button sits below
-  the field (#151).
-- The time, copy icon and token count on your messages keep a readable contrast
-  (at least 4.5:1) in the light theme; on the purple bubble they were 2.6:1.
+- With Hermes 1.0, compressing and branching a chat do not work in Iris yet (#222).
+- The unsent text of a new, empty chat can be missing after an app start; it is
+  still stored and comes back on a later start (#224).
 
 ## 0.2.0 — 2026-10-14
 
