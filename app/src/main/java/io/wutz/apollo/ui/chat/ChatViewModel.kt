@@ -44,6 +44,8 @@ import io.wutz.apollo.data.ws.HermesProjectsSource
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.JsonRpcError
 import io.wutz.apollo.data.ws.ProjectsSource
+import io.wutz.apollo.data.ws.RPC_METHOD_NOT_FOUND
+import io.wutz.apollo.data.ws.SessionMutations
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.WsMethods
 import io.wutz.apollo.data.ws.contract.CommandDispatchParams
@@ -56,6 +58,7 @@ import io.wutz.apollo.data.ws.contract.HermesRpcCaller
 import io.wutz.apollo.data.ws.contract.ImageAttachBytesParams
 import io.wutz.apollo.data.ws.contract.ProcessStopParams
 import io.wutz.apollo.data.ws.contract.PromptBtwParams
+import io.wutz.apollo.data.ws.contract.QuietHermesRpcCaller
 import io.wutz.apollo.data.ws.contract.RpcMethod
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SessionBranchParams
@@ -1275,8 +1278,9 @@ class ChatViewModel(
             return
         }
         // RpcError is reduced before ViewModel request handling. A stale
-        // session error may settle its own receipt but must not touch this UI.
-        if (event is WsEvent.RpcError && isStaleSessionRequest(event.id)) {
+        // session error may settle its own receipt but must not touch this UI,
+        // and a branch request that another method can still serve has not failed.
+        if (event is WsEvent.RpcError && (isStaleSessionRequest(event.id) || isUnknownBranchWhole(event))) {
             handleRpcError(event.id, event.error)
             return
         }
@@ -2701,21 +2705,10 @@ class ChatViewModel(
         }
 
         if (method == WsMethods.SESSION_BRANCH_WHOLE) {
-            val code =
-                (error as? JsonRpcError)?.code
-                    ?: (error as? Map<*, *>)?.get("code") as? Int
-            if (code == -32601 && pendingBranch != null && pendingBranch.generation == sessionGeneration) {
-                val p = pendingBranch.params
-                val generation = pendingBranch.generation
-                viewModelScope.launch(ioDispatcher) {
-                    wsClient.send(
-                        RpcMethods.SESSION_BRANCH,
-                        SessionBranchParams(sessionId = p.sessionId, name = p.name),
-                        onSent = { branchId ->
-                            trackSessionRequest(branchId, WsMethods.SESSION_BRANCH, generation)
-                        },
-                    )
-                }
+            if (rpcErrorCode(error) == RPC_METHOD_NOT_FOUND && pendingBranch != null &&
+                pendingBranch.generation == sessionGeneration
+            ) {
+                branchWithoutBranchWhole(pendingBranch)
                 return
             }
         }
@@ -2729,6 +2722,42 @@ class ChatViewModel(
                 errorMessage = UiText.res(R.string.chat_msg_rpc_error, method, errorMsg),
                 resumeError = if (method == WsMethods.SESSION_CREATE) UiText.raw(errorMsg) else it.resumeError,
             )
+        }
+    }
+
+    private fun isUnknownBranchWhole(event: WsEvent.RpcError): Boolean =
+        requestTracker.isBranchWhole(event.id) && rpcErrorCode(event.error) == RPC_METHOD_NOT_FOUND
+
+    private fun rpcErrorCode(error: Any?): Int? =
+        (error as? JsonRpcError)?.code ?: (error as? Map<*, *>)?.get("code") as? Int
+
+    /** `session.branch_whole` is unknown to the gateway: it is either newer (`session.mutate`) or older. */
+    private fun branchWithoutBranchWhole(request: PendingBranchRequest) {
+        val params = request.params
+        viewModelScope.launch {
+            val branchedId =
+                try {
+                    SessionMutations(QuietHermesRpcCaller).branch(params.sessionId, params.name)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (request.generation != sessionGeneration) return@launch
+                    if ((e as? HermesWsClient.HermesRpcException)?.code == RPC_METHOD_NOT_FOUND) {
+                        wsClient.send(
+                            RpcMethods.SESSION_BRANCH,
+                            SessionBranchParams(sessionId = params.sessionId, name = params.name),
+                            onSent = { id -> trackSessionRequest(id, WsMethods.SESSION_BRANCH, request.generation) },
+                        )
+                    } else {
+                        val error = UiText.res(R.string.chat_msg_rpc_error, "/branch", e.message.orEmpty())
+                        _uiState.update { it.copy(errorMessage = error) }
+                    }
+                    return@launch
+                }
+            if (request.generation != sessionGeneration) return@launch
+            // The copy is a stored session like any other: opening it subscribes to its events.
+            switchSession(branchedId)
+            addSystemMessage(SystemNotice.SESSION_BRANCHED, persist = true)
         }
     }
 

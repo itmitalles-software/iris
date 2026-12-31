@@ -385,9 +385,47 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
         }
 
     @Test
+    fun forkOnHermes1OpensTheBranchedSession() =
+        runTest {
+            stubEmptySessionRests("branched-1")
+            val (viewModel, sessionId) = createViewModelWithSession()
+            val captured = captureSends()
+            val mutations = mutableListOf<Map<String, Any>>()
+            val answer = CompletableDeferred<Any?>()
+            every { HermesWsClient.request(WsMethods.SESSION_MUTATE, capture(mutations), any(), any()) } returns answer
+
+            viewModel.sendMessage("/fork my-branch")
+            advanceUntilIdle()
+            val branchWhole = captured.single { it.first == WsMethods.SESSION_BRANCH_WHOLE }.second
+            mockEventsFlow.emit(WsEvent.RpcError(branchWhole, JsonRpcError(code = -32601, message = "unknown method")))
+            advanceUntilIdle()
+            // The error banner outlives the state, so the error must not show up even for a moment.
+            assertNull(viewModel.uiState.value.errorMessage)
+            answer.complete(buildJsonObject { put("branched_session_id", "branched-1") })
+            advanceUntilIdle()
+
+            val request = mutations.single()
+            assertEquals(JsonPrimitive(sessionId), request["session_id"])
+            assertEquals(JsonPrimitive("branch"), request["operation"])
+            assertEquals(buildJsonObject { put("title", "my-branch") }, request["payload"])
+            assertEquals("branched-1", viewModel.uiState.value.currentSessionId)
+            assertTrue(
+                viewModel.uiState.value.messages
+                    .any { it.content == SystemNotice.SESSION_BRANCHED },
+            )
+            assertNull(viewModel.uiState.value.errorMessage)
+            assertTrue(captured.any { it.first == WsMethods.SESSION_RESUME })
+            assertTrue(captured.none { it.first == WsMethods.SESSION_BRANCH })
+        }
+
+    @Test
     fun testSlashCommand_fork_branchWholeError32601_retriesWithSessionBranch() =
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()
+            every { HermesWsClient.request(WsMethods.SESSION_MUTATE, any(), any(), any()) } returns
+                CompletableDeferred<Any?>().apply {
+                    completeExceptionally(HermesWsClient.HermesRpcException("unknown method", code = -32601))
+                }
             val captured = mutableListOf<Pair<String, Map<String, Any>>>()
             every { HermesWsClient.send(any(), any(), any()) } answers {
                 val id = "req-${captured.size + 1}"

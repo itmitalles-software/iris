@@ -191,6 +191,24 @@ class ChatViewModelContextUsageTest : ChatViewModelTestBase() {
             assertEquals(JsonPrimitive("runtime-456"), paramsSlot.captured["session_id"])
         }
 
+    @Test
+    fun theCompressionBadgeReadsSessionStatsOnHermes1() =
+        runTest {
+            stubEmptySessionRests("session-a")
+            every { HermesWsClient.request(WsMethods.SESSION_USAGE, any(), any(), any()) } returns
+                CompletableDeferred<Any?>().apply {
+                    completeExceptionally(HermesWsClient.HermesRpcException("unknown method", code = -32601))
+                }
+            every { HermesWsClient.request(WsMethods.SESSION_STATS, any(), any(), any()) } returns
+                CompletableDeferred(mapOf("compression_count" to 3, "context_tokens" to 120))
+            val (viewModel, _) = createViewModelWithSession()
+            advanceUntilIdle()
+            viewModel.fetchContextUsage()
+            advanceUntilIdle()
+
+            assertEquals(3, viewModel.uiState.value.compressionCount)
+        }
+
     /** Hermes 1.0 no longer answers `session.usage`: a background poll must not raise the shared error banner. */
     @Test
     fun contextMeterPollsWithoutTheSharedErrorEvent() =

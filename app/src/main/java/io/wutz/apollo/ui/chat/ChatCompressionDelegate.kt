@@ -4,12 +4,17 @@ import android.util.Log
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.SessionCompressResponse
 import io.wutz.apollo.data.remote.OkHttpProvider
+import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.SESSION_BUSY_REASON
+import io.wutz.apollo.data.ws.SessionMutations
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SessionCompressParams
 import io.wutz.apollo.data.ws.contract.TimeoutHermesRpcCaller
 import io.wutz.apollo.data.ws.contract.TypedRpcCaller
+import io.wutz.apollo.data.ws.reason
 import io.wutz.apollo.data.ws.toAny
 import io.wutz.apollo.data.ws.toJsonElement
+import io.wutz.apollo.data.ws.withUnknownMethodFallback
 import io.wutz.apollo.notification.ReplyNotificationTarget
 import io.wutz.apollo.ui.common.UiText
 import kotlinx.coroutines.CoroutineDispatcher
@@ -26,13 +31,14 @@ private const val COMPRESS_TIMEOUT_MS = 300_000L
 
 private const val STATUS_ABORTED = "aborted"
 private const val STATUS_PENDING = "pending"
-private val KNOWN_STATUSES = setOf("ok", "compressed", STATUS_ABORTED, STATUS_PENDING)
+private const val STATUS_PREVIEW = "preview"
+private val KNOWN_STATUSES = setOf("ok", "compressed", "noop", STATUS_ABORTED, STATUS_PENDING, STATUS_PREVIEW)
 
 /**
- * Runs `/compress` (`session.compress`) and reconciles the transcript with the compacted history. The gateway
- * returns display rows (`text`, `row_id`), so the history is reloaded over REST; only rows that carry stable
- * message ids replace the transcript directly through [transcriptWriter]. Every step is bound to the session and
- * generation that started it.
+ * Runs `/compress` (`session.compress`, or `session.mutate` on newer gateways) and reconciles the transcript
+ * with the compacted history. The old method returns display rows (`text`, `row_id`), so the history is reloaded
+ * over REST; only rows that carry stable message ids replace the transcript directly through [transcriptWriter].
+ * Every step is bound to the session and generation that started it.
  *
  * Extracted behaviour-preservingly from [ChatViewModel].
  */
@@ -55,9 +61,13 @@ internal class ChatCompressionDelegate(
     private val loadSessions: () -> Unit,
     private val handleSessionInfo: (Map<String, Any?>?) -> Unit,
     private val onServerPresenceConfirmed: () -> Unit,
-    private val rpc: TypedRpcCaller = TimeoutHermesRpcCaller(COMPRESS_TIMEOUT_MS),
+    // Failures are reported in the chat, so they do not reach the shared error banner.
+    private val rpc: TypedRpcCaller = TimeoutHermesRpcCaller(COMPRESS_TIMEOUT_MS, quiet = true),
     private val compressRpc: suspend (SessionCompressParams) -> JsonElement = { params ->
-        rpc.call(RpcMethods.SESSION_COMPRESS, params)
+        withUnknownMethodFallback(
+            legacy = { rpc.call(RpcMethods.SESSION_COMPRESS, params) },
+            current = { SessionMutations(rpc).compress(params.sessionId, params.focusTopic) },
+        )
     },
 ) {
     @Volatile
@@ -143,7 +153,12 @@ internal class ChatCompressionDelegate(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (current()) addAssistantMessage("/compress: ${e.message ?: "compression failed"}")
+                if (!current()) return@launch
+                if ((e as? HermesWsClient.HermesRpcException)?.reason == SESSION_BUSY_REASON) {
+                    addAssistantMessage(UiText.res(R.string.chat_msg_compress_busy))
+                } else {
+                    addAssistantMessage("/compress: ${e.message ?: "compression failed"}")
+                }
             } finally {
                 if (current()) uiState.update { it.copy(isCompressing = false, compressionStatus = null) }
             }
@@ -179,11 +194,16 @@ internal class ChatCompressionDelegate(
             return
         }
         pendingCompressionGeneration = null
+        if (response.status == STATUS_PREVIEW) {
+            addAssistantMessage(response.lines.orEmpty().joinToString("\n"))
+            return
+        }
         val aborted = response.status == STATUS_ABORTED || response.summary?.aborted == true
         var historyIncomplete = false
-        if (response.messages == null || aborted) {
+        val replaced = response.messages != null || response.revision != null
+        if (!replaced || aborted) {
             // Nothing was replaced on the server.
-        } else if (response.messages.isNotEmpty() && response.messages.all { it.id != null }) {
+        } else if (!response.messages.isNullOrEmpty() && response.messages.all { it.id != null }) {
             val replacement =
                 withContext(historyDispatcher) {
                     mapServerMessages(

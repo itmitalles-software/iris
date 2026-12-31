@@ -2,6 +2,7 @@ package io.wutz.apollo.data.ws.contract
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data object SessionListParams
@@ -27,6 +28,17 @@ data class SessionBranchWholeParams(
 data class SessionCompressParams(
     @SerialName("session_id") val sessionId: String,
     @SerialName("focus_topic") val focusTopic: String? = null,
+)
+
+/** `session.mutate`: a retry with the same [requestId] is applied once; stale fences are refused. */
+@Serializable
+data class SessionMutateParams(
+    @SerialName("session_id") val sessionId: String,
+    @SerialName("request_id") val requestId: String,
+    @SerialName("expected_revision") val expectedRevision: Long,
+    @SerialName("expected_generation") val expectedGeneration: Long,
+    @SerialName("operation") val operation: String,
+    @SerialName("payload") val payload: JsonObject,
 )
 
 @Serializable

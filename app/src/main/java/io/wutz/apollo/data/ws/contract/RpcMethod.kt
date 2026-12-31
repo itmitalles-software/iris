@@ -48,14 +48,18 @@ object QuietHermesRpcCaller : TypedRpcCaller {
     ): R = HermesWsClient.call(method, params, suppressErrorEvent = true)
 }
 
-/** [TypedRpcCaller] with an explicit per-call timeout (for long RPCs such as `session.compress`). */
+/**
+ * [TypedRpcCaller] with an explicit per-call timeout (for long RPCs such as `session.compress`). [quiet]
+ * keeps failures away from the shared error banner, for callers that report them themselves.
+ */
 class TimeoutHermesRpcCaller(
     private val timeoutMs: Long,
+    private val quiet: Boolean = false,
 ) : TypedRpcCaller {
     override suspend fun <P, R> call(
         method: RpcMethod<P, R>,
         params: P,
-    ): R = HermesWsClient.call(method, params, timeoutMs = timeoutMs)
+    ): R = HermesWsClient.call(method, params, timeoutMs = timeoutMs, suppressErrorEvent = quiet)
 }
 
 object RpcMethods {
@@ -134,6 +138,20 @@ object RpcMethods {
         RpcMethod(
             WsMethods.SESSION_COMPRESS,
             SessionCompressParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val SESSION_MUTATE: RpcMethod<SessionMutateParams, JsonElement> =
+        RpcMethod(
+            WsMethods.SESSION_MUTATE,
+            SessionMutateParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val SESSION_STATS: RpcMethod<SessionIdParams, JsonElement> =
+        RpcMethod(
+            WsMethods.SESSION_STATS,
+            SessionIdParams.serializer(),
             JsonElement.serializer(),
         )
 
@@ -627,6 +645,8 @@ object RpcMethods {
             SESSION_BRANCH,
             SESSION_BRANCH_WHOLE,
             SESSION_COMPRESS,
+            SESSION_MUTATE,
+            SESSION_STATS,
             SESSION_CONTEXT_BREAKDOWN,
             SESSION_USAGE,
             ROLLBACK_LIST,

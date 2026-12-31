@@ -17,7 +17,9 @@ class GatewayContractTest {
     fun everyWsMethodIsInTheContractOrAllowlisted() {
         val unknown =
             wsMethodConstants.filter { (_, method) ->
-                method !in GatewayContract.methods && method !in GatewayContractAllowlist.entries
+                method !in GatewayContract.methods &&
+                    method !in GatewayContract.canonicalMethods &&
+                    method !in GatewayContractAllowlist.entries
             }
         assertTrue(
             "WsMethods constants missing from the gateway contract (backend removed or renamed them?): " +

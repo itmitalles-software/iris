@@ -225,7 +225,7 @@ fun parseUsageSnapshot(result: Any?): UsageSnapshotResponse? {
         apiCalls = num("calls"),
         cacheReadTokens = num("cache_read"),
         cacheWriteTokens = num("cache_write"),
-        compressions = intNum("compressions"),
+        compressions = intNum("compressions") ?: intNum("compression_count"),
         contextUsed = num("context_used"),
         contextMax = num("context_max"),
         contextPercent = intNum("context_percent"),
