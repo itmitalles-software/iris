@@ -182,6 +182,11 @@ sealed interface ConnectorError {
         override val message: String = "Connector service is not supported by this backend.",
     ) : ConnectorError
 
+    /** Another account already has the requested name (`ALIAS_TAKEN`). */
+    data class AliasTaken(
+        override val message: String = "That name is already used.",
+    ) : ConnectorError
+
     data class MalformedEnvelope(
         override val message: String = "Malformed response envelope received from gateway.",
     ) : ConnectorError
@@ -245,6 +250,12 @@ data class ConnectorAccount(
     val updatedAt: String,
     /** Hermes v0.22.0: retired by a reconnect that replaced it; kept for the record, never selectable. */
     val disabled: Boolean = false,
+    /**
+     * True when the gateway's row carried the `disabled` key, which only Hermes v0.22.0 and newer send. Those
+     * versions also know `connectors.accounts.rename` and `alias` on connect, so this is how the app learns
+     * that naming accounts is available before the user tries it.
+     */
+    val reportsDisabled: Boolean = false,
 )
 
 data class ConnectorCatalogEntry(
