@@ -1,5 +1,9 @@
 package io.wutz.apollo.data.local
 
+import android.content.Context
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -15,6 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
@@ -142,6 +147,40 @@ class EncryptedDataStoreSecretStoreTest {
                 assertEquals("kept", reopened.getString("token"))
             } finally {
                 sharedScope.coroutineContext[Job]?.cancelAndJoin()
+            }
+        }
+
+    @Test
+    fun migrationThatStopsHalfwayReleasesTheFileForTheNextOpen() =
+        runBlocking {
+            val context = mockk<Context>()
+            every { context.applicationContext } returns context
+            every { context.filesDir } returns tempFolder.root
+            val cipher = KeystoreAesGcmCipher(InMemoryKeyProvider())
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            var failure: Exception? = CancellationException("caller left")
+            val legacy =
+                object : LegacySecretSource {
+                    override fun exists(name: String): Boolean = true
+
+                    override fun readAll(name: String): Map<String, Any?> {
+                        failure?.let { throw it }
+                        return mapOf("token" to "kept")
+                    }
+
+                    override fun delete(name: String): Boolean = true
+                }
+
+            suspend fun open() =
+                EncryptedDataStoreSecretStore.openWithLegacyMigration(context, "halfway", scope, cipher, legacy)
+            try {
+                assertThrows(CancellationException::class.java) { runBlocking { open() } }
+                failure = IOException("disk")
+                assertThrows(IOException::class.java) { runBlocking { open() } }
+                failure = null
+                assertEquals("kept", open().getString("token"))
+            } finally {
+                scope.coroutineContext[Job]?.cancelAndJoin()
             }
         }
 

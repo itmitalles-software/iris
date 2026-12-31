@@ -1,6 +1,6 @@
 # Iris (formerly Apollo) — verified state
 
-_Last updated: 2026-12-26 (PRs #218, #219, #220, #221 merged into main @ 96d19c9a; refactor branches parked locally until after #178; v0.3.0 still on hold, handover #180)_
+_Last updated: 2026-12-28 (PR #223 merged into main @ fb6631e8; #150, #158, #161 live-checked and waiting for the owner's decision; refactor branches parked locally until after #178; v0.3.0 still on hold, handover #180)_
 
 Owner decisions are in `DECISIONS.md`; open work is in GitHub Issues
 (#4 real-phone check, #28 credential recovery after a device transfer, and
@@ -317,3 +317,16 @@ and `~/reviews/iris-merge-prs-20261226/`):
   `diffoscope`, signature decision, external `fdroiddata` MR), and physical-phone / live-server
   checks (`#177`, `#193`, `#57`, `#4`, `#29` Doze/battery, `#30` in-place upgrade from a previously
   installed APK, `#205` multi-provider login and compute-host `pending` `/compress`).
+
+## Live check of the held-back PRs, 2026-12-26
+
+- **#150, #158 and #161 are not merged.** They were exercised in the app on an emulator (API 37)
+  against an isolated Hermes 1.0.8; CI is green on fb3bd0ba, d4f367c6 and 9666b02a. What was and was
+  not checked is in the last comment of #178. The merge and v0.3.0 decisions wait for the owner.
+- **PR #223** (`fb6631e8`): a cancelled opening of the draft store no longer switches drafts off, and
+  context polls no longer raise the error banner on Hermes 1.0. The in-place upgrade from v0.2.0 to
+  an R8 build works on the emulator; the open rest is in #30.
+- **Hermes compatibility:** `rollback.restore` overwrites the user's own edits up to Hermes 0.22.0;
+  newer versions keep them but delete files the agent created. Hermes 1.0 rejects the old methods
+  for compress, branch and usage (#222).
+- **Open bug:** the draft of an empty new chat is missing after some app starts (#224).

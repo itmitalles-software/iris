@@ -18,6 +18,12 @@ other change. The entries below keep the names used at the time.
   history is then reloaded. Needs `checkpoints.enabled: true` on the Hermes server;
   without it the sheet explains how to switch it on, and on servers without
   `rollback.*` the entry stays hidden.
+- Connectors: name your connector accounts (issue #41). The account list shows
+  the name, a new Rename action sets it, and the connect dialog asks for an
+  optional name. Names are lowercase letters, digits and hyphens, up to 32
+  characters, and cannot be cleared again. This needs Hermes v0.22.0 or newer;
+  on an older server Rename disappears after the first try and the connect
+  dialog stays as it was.
 - In-chat search can continue into older messages that are not loaded yet
   ("Search older messages"), instead of reporting "0/0" for text that exists.
 
@@ -40,6 +46,11 @@ other change. The entries below keep the names used at the time.
 
 ### Fixed
 
+- Account connectors: error messages follow the app language instead of always
+  being English.
+- Unsent messages are kept again when Iris starts: a chat that changed while the
+  draft store was still opening switched drafts off until the next start.
+- A Hermes 1.0 server no longer greets every chat with a `session.usage` error.
 - Background reply notifications now recover from the REST transcript via the
   armed turn boundary when a `message.complete` event is missed during a long
   disconnect gap, failing closed when no reply can be confirmed (`#193`).
