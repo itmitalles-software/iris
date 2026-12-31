@@ -57,6 +57,7 @@ Your agent keeps running on your own computer. Iris is the remote control in you
   stop/interrupt, steer, branch and compress sessions, roll back the agent's
   file changes to a checkpoint, slash commands, and
   `@file:`/`@folder:`/`@diff` context references with completion.
+  Review the agent's code changes, then stage, commit, push or discard them.
 - **Approvals and questions:** tool approvals, clarify questions, sudo,
   secret and vault prompts, answered in the chat or from a notification.
 - **Sessions and projects:** browse, search, pin, resume and manage sessions.

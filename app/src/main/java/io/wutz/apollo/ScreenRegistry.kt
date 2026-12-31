@@ -284,6 +284,7 @@ object ScreenRegistry {
             MemoryProviderDetailKey::class to MemoryScreen,
             GroupChatKey::class to BotsScreen,
             KanbanTaskDetailKey::class to KanbanScreen,
+            GitReviewKey::class to ChatScreen,
         )
 
     /**
