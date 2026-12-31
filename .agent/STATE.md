@@ -1,6 +1,6 @@
 # Iris (formerly Apollo) — verified state
 
-_Last updated: 2026-12-31 (v0.3.0 released from d63cdf3e with #150, #158 and #161; refactor branches parked locally; handover #180)_
+_Last updated: 2026-12-31 (v0.3.1 released from 70ffe584, start screen fix #228; refactor branches parked locally; handover #180)_
 
 Owner decisions are in `DECISIONS.md`; open work is in GitHub Issues
 (#4 real-phone check, #28 credential recovery after a device transfer, and
@@ -38,7 +38,10 @@ the real `ApiClient`).
 
 ## Releases
 
-- Latest: v0.3.0 (versionCode 300), released 2026-12-31 from `d63cdf3e`. Checksum, signer and
+- Latest: v0.3.1 (versionCode 301), released 2026-12-31 from `70ffe584`: only the start screen fix
+  (#228). Checksum, signer and attestation verified; the upgrade from the published v0.3.0 keeps the
+  sign-in and the sessions on an emulator (API 37). Not tested on a phone.
+- v0.3.0 (versionCode 300), released 2026-12-31 from `d63cdf3e`. Checksum, signer and
   attestation verified on the published APK; the upgrade from the published v0.2.0 works on an
   emulator (API 37). Not tested on a phone.
 - The `release tags` ruleset needs the repository-admin bypass, otherwise nobody can push a `v*`
@@ -311,8 +314,7 @@ and `~/reviews/iris-merge-prs-20261226/`):
   - `refactor/full-codebase-pass-65` @ `cde56ba3` (`#65` full pass; commit 1 `8abe8589` compiles
     standalone; `ChatScreen.kt` untouched): `worker` `./gradlew gate` 446/4,494, `apollo_api37`
     44/44.
-- **Unchanged holds / unverified gates:** `#56` (`v0.3.0`), `#178` (`#150`/`#158`/`#161`), `#197`
-  (screenshots), `#116` (Kotlin 2.5.0 / CodeQL `v4.39.7`), `#34` (cross-host `fdroid build` +
+- **Unchanged holds / unverified gates** (#56, #178 and #197 are done since 2026-12-31): `#116` (Kotlin 2.5.0 / CodeQL `v4.39.7`), `#34` (cross-host `fdroid build` +
   `diffoscope`, signature decision, external `fdroiddata` MR), and physical-phone / live-server
   checks (`#177`, `#193`, `#57`, `#4`, `#29` Doze/battery, `#30` in-place upgrade from a previously
   installed APK, `#205` multi-provider login and compute-host `pending` `/compress`).
