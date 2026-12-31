@@ -18,7 +18,7 @@ Your agent keeps running on your own computer. Iris is the remote control in you
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/iris-landing.png" width="200" alt="Iris welcome screen with the winged bust, rainbow emblem and wordmark, Sign in button">
+  <img src="docs/screenshots/iris-landing.png" width="200" alt="Iris welcome screen with the winged bust, wordmark and Sign in button">
   <img src="docs/screenshots/iris-chat.png" width="200" alt="Iris chat with a terminal tool call and a reply with a bash code block">
   <img src="docs/screenshots/iris-navigation.png" width="200" alt="Iris navigation drawer with the selected Chat row in grey">
   <img src="docs/screenshots/iris-about.png" width="200" alt="About Iris with version, build and license information">

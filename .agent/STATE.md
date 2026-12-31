@@ -1,6 +1,6 @@
 # Iris (formerly Apollo) — verified state
 
-_Last updated: 2026-12-28 (PR #223 merged into main @ fb6631e8; #150, #158, #161 live-checked and waiting for the owner's decision; refactor branches parked locally until after #178; v0.3.0 still on hold, handover #180)_
+_Last updated: 2026-12-31 (v0.3.0 released from d63cdf3e with #150, #158 and #161; refactor branches parked locally; handover #180)_
 
 Owner decisions are in `DECISIONS.md`; open work is in GitHub Issues
 (#4 real-phone check, #28 credential recovery after a device transfer, and
@@ -38,13 +38,12 @@ the real `ApiClient`).
 
 ## Releases
 
-- Prepared, not released: v0.3.0 (versionCode 300). `CHANGELOG.md` has `## 0.3.0 — 2026-12-21`
-  and `fastlane/metadata/android/{en-US,de-DE}/changelogs/300.txt` exist; the tag `v0.3.0` is
-  cut only on the owner's go (BUILD.md, "Cutting a release"). Change the CHANGELOG date if
-  the tag is cut on another day. The postponed PRs #161, #158 and #150 are not in the notes.
-- The daily-use round of 2026-12-24 is on `main` under `## Unreleased`. A `v0.3.0` tag cut from
-  `main` contains it, so move those entries into the 0.3.0 section and extend `300.txt` first.
-- Latest: v0.2.0 (versionCode 200), released 2026-10-14 from the improvement
+- Latest: v0.3.0 (versionCode 300), released 2026-12-31 from `d63cdf3e`. Checksum, signer and
+  attestation verified on the published APK; the upgrade from the published v0.2.0 works on an
+  emulator (API 37). Not tested on a phone.
+- The `release tags` ruleset needs the repository-admin bypass, otherwise nobody can push a `v*`
+  tag. It was lost on 2026-10-17 and restored on 2026-12-31.
+- Before that: v0.2.0 (versionCode 200), released 2026-10-14 from the improvement
   round (see below). v0.1.6 (versionCode 106) was the full code review
   (v0.1.5 = security hotfix S1-S3, PR #21; PRs #22-#27 the rest).
 - Release APKs are signed with the owner's offline release key; signer SHA-256
@@ -306,7 +305,7 @@ and `~/reviews/iris-merge-prs-20261226/`):
     in `docs/FDROID.md`. GitHub Actions **5/5 green** (docs-only, 6 code jobs skipped).
 - **GitHub hygiene:** created missing `dependencies` label (referenced by `.github/dependabot.yml`
   and PR `#116`).
-- **Parked locally (NOT pushed, held until after `#178`):**
+- **Parked locally (NOT pushed; `#178` is done, so they can be rebased onto main now):**
   - `refactor/ws-stage3b-and-chat-phase2` @ `b83798f0` (`#32` stage 3b, `#31` phase 2, `#60`
     `ChatViewModelSendTest` split into 4 files / 92 tests): `worker` `./gradlew gate` 450/4,501.
   - `refactor/full-codebase-pass-65` @ `cde56ba3` (`#65` full pass; commit 1 `8abe8589` compiles
@@ -320,9 +319,9 @@ and `~/reviews/iris-merge-prs-20261226/`):
 
 ## Live check of the held-back PRs, 2026-12-26
 
-- **#150, #158 and #161 are not merged.** They were exercised in the app on an emulator (API 37)
+- **#150, #158 and #161** were merged on 2026-12-31. They were exercised in the app on an emulator (API 37)
   against an isolated Hermes 1.0.8; CI is green on fb3bd0ba, d4f367c6 and 9666b02a. What was and was
-  not checked is in the last comment of #178. The merge and v0.3.0 decisions wait for the owner.
+  not checked is in the last comment of #178.
 - **PR #223** (`fb6631e8`): a cancelled opening of the draft store no longer switches drafts off, and
   context polls no longer raise the error banner on Hermes 1.0. The in-place upgrade from v0.2.0 to
   an R8 build works on the emulator; the open rest is in #30.

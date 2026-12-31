@@ -11,10 +11,14 @@ installed apps keep updating) is an independent open-source Android client for H
 | --- | --- |
 | Launcher label | `Iris` only (`app_name`) |
 | Splash (Android 12+) | Emblem plus "IRIS" (white) and "for hermes agent" (`splash_branding`) |
-| Landing, About | Lockup `IrisBrandLockup`: emblem, IRIS wordmark in white (`onSurface`), "for hermes agent" |
+| Landing | Illustration of Iris, then the lockup `IrisBrandLockup` without its emblem; other theme presets show the emblem instead of the illustration |
+| About | Lockup `IrisBrandLockup`: emblem, IRIS wordmark in white (`onSurface`), "for hermes agent" |
 | About details | Developer wutz.io (https://wutz.io) and the independence notice |
 | Navigation header | Mark + IRIS wordmark, subtitle "For Hermes Agent" |
 | Store / releases | "Iris", developer "wutz.io", releases named "Iris vX.Y.Z — by wutz.io" |
+
+**One Iris per screen:** never show two logos, or the logo next to an illustration of Iris, on one
+screen. This also holds for the website, whose header shows only the wordmark above the hero.
 
 "Hermes Agent" is used only as a factual compatibility reference. Do not use
 Nous Research or Hermes Agent logos, the "Nous girl" illustrations, their

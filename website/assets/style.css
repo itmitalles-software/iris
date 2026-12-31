@@ -76,7 +76,6 @@ a:hover { text-decoration-thickness: 2px; }
   border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
-.emblem { width: 40px; height: 40px; }
 .wordmark { color: var(--accent); font-family: "Cinzel", serif; font-weight: 600; letter-spacing: 0.18em; font-size: 20px; }
 .nav { display: flex; gap: 28px; margin-left: auto; font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; }
 .nav a { text-decoration: none; }
