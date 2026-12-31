@@ -144,6 +144,27 @@ object RpcMethods {
             JsonElement.serializer(),
         )
 
+    val ROLLBACK_LIST: RpcMethod<RollbackListParams, RollbackListResult> =
+        RpcMethod(
+            WsMethods.ROLLBACK_LIST,
+            RollbackListParams.serializer(),
+            RollbackListResult.serializer(),
+        )
+
+    val ROLLBACK_DIFF: RpcMethod<RollbackDiffParams, RollbackDiffResult> =
+        RpcMethod(
+            WsMethods.ROLLBACK_DIFF,
+            RollbackDiffParams.serializer(),
+            RollbackDiffResult.serializer(),
+        )
+
+    val ROLLBACK_RESTORE: RpcMethod<RollbackRestoreParams, RollbackRestoreResult> =
+        RpcMethod(
+            WsMethods.ROLLBACK_RESTORE,
+            RollbackRestoreParams.serializer(),
+            RollbackRestoreResult.serializer(),
+        )
+
     val SESSION_USAGE: RpcMethod<SessionIdParams, JsonElement> =
         RpcMethod(
             WsMethods.SESSION_USAGE,
@@ -313,6 +334,14 @@ object RpcMethods {
         RpcMethod(
             WsMethods.CONNECTORS_ACCOUNTS_REMOVE,
             ConnectorsAccountsRemoveParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    // Passthrough JsonElement results: callers keep their existing legacy parsers.
+    val CONNECTORS_ACCOUNTS_RENAME: RpcMethod<ConnectorsAccountsRenameParams, JsonElement> =
+        RpcMethod(
+            WsMethods.CONNECTORS_ACCOUNTS_RENAME,
+            ConnectorsAccountsRenameParams.serializer(),
             JsonElement.serializer(),
         )
 
@@ -600,6 +629,9 @@ object RpcMethods {
             SESSION_COMPRESS,
             SESSION_CONTEXT_BREAKDOWN,
             SESSION_USAGE,
+            ROLLBACK_LIST,
+            ROLLBACK_DIFF,
+            ROLLBACK_RESTORE,
             PROMPT_BTW,
             APPROVAL_PENDING,
             APPROVAL_RECEIVED,
@@ -622,6 +654,7 @@ object RpcMethods {
             CONNECTORS_CATALOG,
             CONNECTORS_ACCOUNTS,
             CONNECTORS_ACCOUNTS_REMOVE,
+            CONNECTORS_ACCOUNTS_RENAME,
             CONNECTORS_POLICY_GET,
             CONNECTORS_POLICY_SET,
             CONNECTORS_TOOLS,

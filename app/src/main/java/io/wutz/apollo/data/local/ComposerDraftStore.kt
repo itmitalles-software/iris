@@ -2,9 +2,11 @@ package io.wutz.apollo.data.local
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -153,14 +155,20 @@ object ComposerDraftStore : ComposerDraftStorage {
         val overrideProvider = testStoreProvider
         if (overrideProvider == null && appContext == null) return null
         return try {
+            // The chat screen restarts its load whenever the session id changes. A caller that leaves must not
+            // stop the opening halfway: the store belongs to the process, and the next caller needs it.
             val store =
-                overrideProvider?.invoke()
-                    ?: EncryptedDataStoreSecretStore.openWithLegacyMigration(
-                        context = checkNotNull(appContext),
-                        storeName = PREFS_FILE,
-                        scope = writeScope,
-                    )
+                withContext(NonCancellable) {
+                    overrideProvider?.invoke()
+                        ?: EncryptedDataStoreSecretStore.openWithLegacyMigration(
+                            context = checkNotNull(appContext),
+                            storeName = PREFS_FILE,
+                            scope = writeScope,
+                        )
+                }
             ComposerDrafts(SecretStoreDraftEntries(store)).also { drafts = it }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             // Never log draft content; the class name is enough to diagnose a keystore problem.
             Log.w(TAG, "Composer drafts are not persisted: ${e.javaClass.simpleName}")

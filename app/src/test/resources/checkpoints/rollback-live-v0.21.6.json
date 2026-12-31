@@ -1,0 +1,54 @@
+{
+ "_source": "Recorded 2026-12-21 from an isolated Hermes v0.21.6 (hermes serve, checkpoints.enabled: true); synthetic files only.",
+ "list": {
+  "enabled": true,
+  "checkpoints": [
+   {
+    "hash": "c924d6ab1308fcac1fa82f9a62491a10eac7aa3b",
+    "timestamp": "2026-12-21T04:55:02+01:00",
+    "message": "add parameter to greet()"
+   },
+   {
+    "hash": "a65f458b4d334018c993313d16571587e01e02c3",
+    "timestamp": "2026-12-21T04:54:45+01:00",
+    "message": "before refactor of greet()"
+   }
+  ]
+ },
+ "list_disabled": {
+  "enabled": false,
+  "checkpoints": []
+ },
+ "diff_two_files": {
+  "stat": "created_later.txt | 1 +\n src/app.py        | 5 ++++-\n 2 files changed, 5 insertions(+), 1 deletion(-)",
+  "diff": "diff --git a/created_later.txt b/created_later.txt\nnew file mode 100644\nindex 0000000..04f55ed\n--- /dev/null\n+++ b/created_later.txt\n@@ -0,0 +1 @@\n+new file from the agent\ndiff --git a/src/app.py b/src/app.py\nindex 61985d7..baa16d9 100644\n--- a/src/app.py\n+++ b/src/app.py\n@@ -1,2 +1,5 @@\n def greet(name):\n-    return f\"hello {name}\"\n+    return f\"hi {name}!\"\n+\n+def bye():\n+    pass"
+ },
+ "diff_truncated": {
+  "stat": "blob.bin                     | Bin 0 -> 1024 bytes\n created_later.txt            |   1 +\n notes.md => notes_renamed.md |   0\n src/big.py                   | 200 +++++++++++++++++++++++++++++++++++++++++++\n src/zz_after.txt             |   1 +\n 5 files changed, 202 insertions(+)",
+  "diff": "diff --git a/blob.bin b/blob.bin\nnew file mode 100644\nindex 0000000..c8b49c8\nBinary files /dev/null and b/blob.bin differ\ndiff --git a/created_later.txt b/created_later.txt\nnew file mode 100644\nindex 0000000..04f55ed\n--- /dev/null\n+++ b/created_later.txt\n@@ -0,0 +1 @@\n+new file from the agent\ndiff --git a/notes.md b/notes_renamed.md\nsimilarity index 100%\nrename from notes.md\nrename to notes_renamed.md\ndiff --git a/src/big.py b/src/big.py\nnew file mode 100644\nindex 0000000..31465bb\n--- /dev/null\n+++ b/src/big.py\n@@ -0,0 +1,200 @@\n+line_0 = 0  # generated padding to exceed the limit\n+line_1 = 1  # generated padding to exceed the limit\n+line_2 = 2  # generated padding to exceed the limit\n+line_3 = 3  # generated padding to exceed the limit\n+line_4 = 4  # generated padding to exceed the limit\n+line_5 = 5  # generated padding to exceed the limit\n+line_6 = 6  # generated padding to exceed the limit\n+line_7 = 7  # generated padding to exceed the limit\n+line_8 = 8  # generated padding to exceed the limit\n+line_9 = 9  # generated padding to exceed the limit\n+line_10 = 10  # generated padding to exceed the limit\n+line_11 = 11  # generated padding to exceed the limit\n+line_12 = 12  # generated padding to exceed the limit\n+line_13 = 13  # generated padding to exceed the limit\n+line_14 = 14  # generated padding to exceed the limit\n+line_15 = 15  # generated padding to exceed the limit\n+line_16 = 16  # generated padding to exceed the limit\n+line_17 = 17  # generated padding to exceed the limit\n+line_18 = 18  # generated padding to exceed the limit\n+line_19 = 19  # generated padding to exceed the limit\n+line_20 = 20  # generated padding to exceed the limit\n+line_21 = 21  # generated padding to exceed the limit\n+line_22 = 22  # generated padding to exceed the limit\n+line_23 = 23  # generated padding to exceed the limit\n+line_24 = 24  # generated padding to exceed the limit\n+line_25 = 25  # generated padding to exceed the limit\n+line_26 = 26  # generated padding to exceed the limit\n+line_27 = 27  # generated padding to exceed the limit\n+line_28 = 28  # generated padding to exceed the limit\n+line_29 = 29  # generated padding to exceed the limit\n+line_30 = 30  # generated padding to exceed the limit\n+line_31 = 31  # generated padding to exceed the limit\n+line_32 = 32  # generated padding to exceed the limit\n+line_33 = 33  # generated padding to exceed the limit\n+line_34 = 34  # generated padding to exceed the limit\n+line_35 = 35  # generated padding to exceed the limit\n+line_36 = 36  # generated padding to exceed the limit\n+line_37 = 37  # generated padding to exceed the limit\n+line_38 = 38  # generated padding to exceed the limit\n+line_39 = 39  # generated padding to exceed the limit\n+line_40 = 40  # generated padding to exceed the limit\n+line_41 = 41  # generated padding to exceed the limit\n+line_42 = 42  # generated padding to exceed the limit\n+line_43 = 43  # generated padding to exceed the limit\n+line_44 = 44  # generated padding to exceed the limit\n+line_45 = 45  # generated padding to exceed the limit\n+line_46 = 46  # generated padding to exceed the limit\n+line_47 = 47  # generated padding to exceed the limit\n+line_48 = 48  # generated padding to exceed the limit\n+line_49 = 49  # generated padding to exceed the limit\n+line_50 = 50  # generated padding to exceed the limit\n+line_51 = 51  # generated padding to exceed the limit\n+line_52 = 52  # generated padding to exceed the limit\n+line_53 = 53  # generated padding to exceed the limit\n+line_54 = 54  # generated padding to exceed the limit\n+line_55 = 55  # generated padding to exceed the limit\n+line_56 = 56  # generated padding to exceed the limit\n+line_57 = 57  # generated padding to exceed the limit\n+line_58 = 58  # generated padding to exceed the limit\n+line_59 = 59  # generated padding to exceed the limit\n+line_60 = 60  # generated padding to exceed the limit\n+line_61 = 61  # generated padding to exceed the limit\n+line_62 = 62  # generated padding to exceed the limit\n+line_63 = 63  # gen"
+ },
+ "restore_file": {
+  "success": true,
+  "restored_to": "a65f458b",
+  "reason": "before refactor of greet()",
+  "directory": "/work/demo",
+  "file": "src/app.py"
+ },
+ "restore_all": {
+  "success": true,
+  "restored_to": "a65f458b",
+  "reason": "before refactor of greet()",
+  "directory": "/work/demo",
+  "history_removed": 2
+ },
+ "restore_file_not_in_checkpoint": {
+  "success": false,
+  "error": "Restore failed: error: pathspec 'created_later.txt' did not match any file(s) known to git",
+  "debug": "error: pathspec 'created_later.txt' did not match any file(s) known to git"
+ },
+ "restore_unknown_hash": {
+  "success": false,
+  "error": "Checkpoint 'deadbeef' not found",
+  "debug": "fatal: Not a valid object name deadbeef"
+ }
+}
