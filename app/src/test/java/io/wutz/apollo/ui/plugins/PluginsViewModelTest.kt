@@ -21,8 +21,8 @@ import io.wutz.apollo.data.remote.mapHttpError
 import io.wutz.apollo.data.ws.PluginRemovalRepository
 import io.wutz.apollo.data.ws.PluginRemovalResult
 import io.wutz.apollo.testutil.MainDispatcherRule
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.toUiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle

@@ -1,7 +1,5 @@
 package io.wutz.apollo.ui.chat
 
-import io.wutz.apollo.data.local.toEntity
-import io.wutz.apollo.data.local.toUiModel
 import io.wutz.apollo.data.model.AttachmentSource
 import io.wutz.apollo.data.model.SessionMessage
 import kotlinx.serialization.json.JsonPrimitive

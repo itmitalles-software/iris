@@ -1,6 +1,6 @@
 package io.wutz.apollo.data.update
 
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 
 /**
  * State of the in-app updater (issue #867) — shared by the About tab's

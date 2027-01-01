@@ -14,7 +14,7 @@ import io.wutz.apollo.data.model.UsageBarsResponse
 import io.wutz.apollo.data.ws.BillingRepository
 import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.testutil.MainDispatcherRule
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.After

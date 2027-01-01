@@ -6,7 +6,7 @@ import io.wutz.apollo.data.model.CronJob
 import io.wutz.apollo.data.model.DeliveryTarget
 import io.wutz.apollo.data.model.UpdateCronJobRequest
 import io.wutz.apollo.data.ws.toJsonElement
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull

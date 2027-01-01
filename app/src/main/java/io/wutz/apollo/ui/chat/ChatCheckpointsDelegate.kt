@@ -9,7 +9,7 @@ import io.wutz.apollo.data.ws.CheckpointRepository
 import io.wutz.apollo.data.ws.CheckpointResult
 import io.wutz.apollo.data.ws.contract.RollbackCheckpointWire
 import io.wutz.apollo.data.ws.contract.RollbackRestoreResult
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

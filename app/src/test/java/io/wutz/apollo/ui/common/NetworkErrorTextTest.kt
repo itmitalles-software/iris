@@ -4,6 +4,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.data.remote.NetworkError
 import io.wutz.apollo.data.remote.httpStatusMessage
 import io.wutz.apollo.data.remote.mapHttpError
+import io.wutz.apollo.util.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.w3c.dom.Element

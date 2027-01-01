@@ -1,4 +1,4 @@
-package io.wutz.apollo.ui.common
+package io.wutz.apollo.util
 
 import android.content.res.Resources
 import io.mockk.every

@@ -48,11 +48,11 @@ import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.ui.common.Button
 import io.wutz.apollo.ui.common.ConfirmDialog
 import io.wutz.apollo.ui.common.OutlinedButton
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.settings.SectionCard
 import io.wutz.apollo.ui.settings.SettingsUiState
 import io.wutz.apollo.ui.settings.SettingsViewModel
+import io.wutz.apollo.util.UiText
 
 @Composable
 internal fun ConnectionSection(

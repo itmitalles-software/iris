@@ -17,7 +17,7 @@ import io.wutz.apollo.data.local.AuthManager
 import io.wutz.apollo.data.remote.OkHttpProvider
 import io.wutz.apollo.data.remote.await
 import io.wutz.apollo.testutil.MainDispatcherRule
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import okhttp3.OkHttpClient
 import org.junit.After

@@ -26,7 +26,7 @@ import io.wutz.apollo.data.remote.await
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.testutil.drainViewModelScope
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

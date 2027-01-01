@@ -26,9 +26,9 @@ import io.wutz.apollo.data.ws.contract.SessionInterruptParams
 import io.wutz.apollo.data.ws.toJsonElement
 import io.wutz.apollo.ui.chat.tool.ToolResultSummary
 import io.wutz.apollo.ui.chat.tool.ToolText
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.util.SharedJson
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher

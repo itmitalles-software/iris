@@ -8,7 +8,7 @@ import io.wutz.apollo.data.ws.contract.ApprovalReceivedParams
 import io.wutz.apollo.data.ws.contract.ApprovalRespondParams
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.TypedRpcSender
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow

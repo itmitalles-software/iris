@@ -2,7 +2,7 @@ package io.wutz.apollo.ui.chat
 
 import io.wutz.apollo.data.model.Attachment
 import io.wutz.apollo.data.model.MessageReaction
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import java.util.UUID
 
 /**

@@ -10,8 +10,9 @@ import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.ui.common.ToastHost
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.clearToast
 import io.wutz.apollo.util.SharedJson
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -205,7 +206,7 @@ class SessionTransferViewModel(
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.clearToast { copy(toastMessage = it) }
     }
 
     private fun begin(): Boolean {

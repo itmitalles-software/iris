@@ -6,7 +6,7 @@ import io.wutz.apollo.data.model.TodoItem
 import io.wutz.apollo.data.model.UsageSnapshotResponse
 import io.wutz.apollo.data.model.extractTodosFromMap
 import io.wutz.apollo.data.ws.WsEvent
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

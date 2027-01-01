@@ -23,9 +23,10 @@ import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.ui.common.ToastHost
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.clearToast
 import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.toUiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -393,7 +394,7 @@ class ProfilesViewModel(
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.clearToast { copy(toastMessage = it) }
     }
 
     /** Server error of one half of a combined load, or "Success" when that half loaded. */

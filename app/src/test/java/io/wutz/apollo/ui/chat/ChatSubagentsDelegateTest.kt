@@ -11,7 +11,7 @@ import io.wutz.apollo.data.model.SubagentListItem
 import io.wutz.apollo.data.model.SubagentListResponse
 import io.wutz.apollo.data.model.SubagentTailResponse
 import io.wutz.apollo.data.ws.SubagentRepository
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow

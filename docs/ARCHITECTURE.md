@@ -475,7 +475,7 @@ load-dependent flakes, so:
   `MainDispatcherRule` installs `NoRealApiClientRule` (`test:testutil/NoRealApiClientRule.kt`) by
   default so an unstubbed `ApiClient` access (including one swallowed by `runCatching`) fails the
   causing test directly.
-- **User-visible ViewModel messages are `UiText`** (`ui/common/UiText.kt`). Assert the
+- **User-visible ViewModel messages are `UiText`** (`util/UiText.kt`; Compose `asString()` in `ui/common/UiTextCompose.kt`). Assert the
   resource id and arguments (`assertEquals(UiText.res(R.string.x, "a"), state.toastMessage)`),
   not English text.
 - **Request failures go through `NetworkError.toUiText()`** (`ui/common/NetworkErrorText.kt`):
@@ -519,9 +519,9 @@ Tracked exceptions (each is a candidate for a step in REFACTORING.md; do not ext
 
 | Reverse edge | Where |
 |---|---|
-| `data -> ui` (9 imports, 5 files) | `ui.chat` types in `data/local/{ChatMessageMapper,ChatMessageEntity,ChatMessageDao}`; `ui.common.UiText` in `data/update/{AppUpdateState,UpdateNoticeManager}` |
+| `data -> ui` (0 imports) | Cleared in `#65`: `UiText` moved to `util/UiText.kt`, persistence rules to `data/local/ChatMessagePersistenceRules.kt`, and `ChatMessageMapper.kt` to `ui/chat/` |
 | `data -> notification`, `data -> root` | `data/remote/ClientCertificates` uses `NotificationHelper` and `ExternalActivityLifecycleGuard` |
-| `util -> ui`, `notification -> ui`, `applock -> ui` | `CronExpressionFormatter` -> `UiText`; `ChatNotificationService`, `TurnRowResolver` -> `ui.chat`; `AppLockGate` -> `IrisBrandLockup` |
+| `notification -> ui`, `applock -> ui` (`util -> ui`: 0) | `ChatNotificationService`, `TurnRowResolver` -> `ui.chat`; `AppLockGate` -> `IrisBrandLockup` |
 
 Known cycles between sub-packages (tracked, do not widen):
 

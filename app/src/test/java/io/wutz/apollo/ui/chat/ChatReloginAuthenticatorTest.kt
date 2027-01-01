@@ -12,7 +12,7 @@ import io.wutz.apollo.data.remote.PasswordLoginClient
 import io.wutz.apollo.data.remote.PasswordLoginResult
 import io.wutz.apollo.data.remote.WsTicketResult
 import io.wutz.apollo.ui.authlogin.failureText
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient

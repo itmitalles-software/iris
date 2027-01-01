@@ -15,9 +15,10 @@ import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.ui.common.ToastHost
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.ui.common.clearToast
 import io.wutz.apollo.ui.common.currentDataScopeOrNull
 import io.wutz.apollo.ui.common.toUiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -372,7 +373,7 @@ class ToolsetDetailViewModel :
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.clearToast { copy(toastMessage = it) }
     }
 
     private fun patchEnvIsSet(

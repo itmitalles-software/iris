@@ -2,7 +2,7 @@ package io.wutz.apollo.util
 
 import io.wutz.apollo.BuildConfig
 import io.wutz.apollo.R
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 
 /**
  * Describes a five-field cron expression in words. Returns [UiText] so the description is rendered in the

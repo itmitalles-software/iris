@@ -4,7 +4,6 @@ import androidx.room3.Dao
 import androidx.room3.Query
 import androidx.room3.Transaction
 import androidx.room3.Upsert
-import io.wutz.apollo.ui.chat.isPermanentlyLocal
 
 @Dao
 interface ChatMessageDao {
@@ -70,7 +69,7 @@ interface ChatMessageDao {
         val anchor =
             if (existing != null) {
                 existing.localAnchorOrder ?: message.localAnchorOrder
-            } else if (canonicalOrder == null && message.toUiModel().isPermanentlyLocal()) {
+            } else if (canonicalOrder == null && message.isPermanentlyLocal()) {
                 message.localAnchorOrder ?: latestCanonicalOrder(message.sessionId) ?: -1L
             } else {
                 message.localAnchorOrder

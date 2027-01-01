@@ -1,7 +1,7 @@
 package io.wutz.apollo.ui.mcp
 
 import io.wutz.apollo.R
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 
 object McpImportSummary {
     /**

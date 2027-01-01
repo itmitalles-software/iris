@@ -16,8 +16,8 @@ import io.wutz.apollo.data.ws.ModelCatalogStore
 import io.wutz.apollo.data.ws.contract.ConfigSetParams
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.toAny
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.toUiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

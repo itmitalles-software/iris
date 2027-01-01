@@ -18,7 +18,7 @@ import io.wutz.apollo.data.ws.contract.ConnectionAnswer
 import io.wutz.apollo.data.ws.contract.ConnectionRespondParams
 import io.wutz.apollo.data.ws.contract.ConnectorOwner
 import io.wutz.apollo.testutil.MainDispatcherRule
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel

@@ -1,8 +1,6 @@
 package io.wutz.apollo.ui.chat
 
 import io.wutz.apollo.data.local.ChatMessageEntity
-import io.wutz.apollo.data.local.toEntity
-import io.wutz.apollo.data.local.toUiModel
 import io.wutz.apollo.ui.chat.fakes.FakeChatMessageDao
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals

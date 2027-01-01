@@ -94,9 +94,9 @@ import io.wutz.apollo.ui.chat.voice.VoiceConversationUiState
 import io.wutz.apollo.ui.chat.voice.VoiceNotice
 import io.wutz.apollo.ui.chat.voice.toUiText
 import io.wutz.apollo.ui.common.ActionProgressController
-import io.wutz.apollo.ui.common.UiText
-import io.wutz.apollo.ui.common.resolve
 import io.wutz.apollo.ui.common.toUiText
+import io.wutz.apollo.util.UiText
+import io.wutz.apollo.util.resolve
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers

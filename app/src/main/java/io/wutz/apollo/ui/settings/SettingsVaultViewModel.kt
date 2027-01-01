@@ -7,8 +7,8 @@ import io.wutz.apollo.data.local.DataScope
 import io.wutz.apollo.data.model.VaultItem
 import io.wutz.apollo.data.model.VaultSource
 import io.wutz.apollo.data.ws.VaultRepository
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.currentDataScopeOrNull
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow

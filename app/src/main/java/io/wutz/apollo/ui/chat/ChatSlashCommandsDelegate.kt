@@ -22,8 +22,8 @@ import io.wutz.apollo.data.ws.contract.TypedRpcCaller
 import io.wutz.apollo.data.ws.contract.TypedRpcSender
 import io.wutz.apollo.data.ws.toAny
 import io.wutz.apollo.ui.common.ActionProgressController
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.toUiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

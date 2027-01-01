@@ -43,8 +43,8 @@ import io.wutz.apollo.ui.chat.ChatViewModel
 import io.wutz.apollo.ui.chat.ClarifyUi
 import io.wutz.apollo.ui.chat.SecretPromptUi
 import io.wutz.apollo.ui.chat.SudoPromptUi
-import io.wutz.apollo.ui.common.UiText
-import io.wutz.apollo.ui.common.resolve
+import io.wutz.apollo.util.UiText
+import io.wutz.apollo.util.resolve
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged

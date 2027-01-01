@@ -23,7 +23,7 @@ import io.wutz.apollo.data.update.AppUpdateState
 import io.wutz.apollo.data.update.UpdateInfo
 import io.wutz.apollo.data.update.UpdateNoticeManager
 import io.wutz.apollo.testutil.MainDispatcherRule
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable

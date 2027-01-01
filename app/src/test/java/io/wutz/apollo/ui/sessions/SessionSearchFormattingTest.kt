@@ -2,7 +2,7 @@ package io.wutz.apollo.ui.sessions
 
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.SessionSearchResult
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

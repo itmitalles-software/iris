@@ -3,6 +3,7 @@ package io.wutz.apollo.ui.common
 import io.wutz.apollo.R
 import io.wutz.apollo.data.remote.NetworkError
 import io.wutz.apollo.data.remote.httpStatusMessage
+import io.wutz.apollo.util.UiText
 
 /**
  * The user-visible text for a failed request, in the app's language.

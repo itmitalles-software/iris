@@ -34,7 +34,7 @@ import io.wutz.apollo.data.remote.redeemNativeCode
 import io.wutz.apollo.data.remote.requiresLocalNetworkPermission
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

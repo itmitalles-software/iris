@@ -2,7 +2,8 @@ package io.wutz.apollo.ui.chat
 
 import androidx.annotation.StringRes
 import io.wutz.apollo.R
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.data.local.ChatMessagePersistenceRules
+import io.wutz.apollo.util.UiText
 
 /**
  * Fixed texts of local system rows (Iris, issue #8).
@@ -19,8 +20,8 @@ import io.wutz.apollo.ui.common.UiText
  * rewound prompt or a server notice) is never translated.
  */
 internal object SystemNotice {
-    const val SESSION_CREATED = "Session created"
-    const val SESSION_BRANCHED = "Session branched"
+    const val SESSION_CREATED = ChatMessagePersistenceRules.SESSION_CREATED_MARKER
+    const val SESSION_BRANCHED = ChatMessagePersistenceRules.SESSION_BRANCHED_MARKER
     const val SESSION_INTERRUPTED = "Session interrupted"
     const val SESSION_EXPIRED_NEW_CHAT =
         "Previous session is no longer available on the server — starting a new chat"
@@ -57,7 +58,7 @@ internal object SystemNotice {
     ): String = "$notice (Rewound to: \"$message\")"
 
     /** Rows that mark the start of a session transcript. */
-    val SESSION_START_MARKERS: Set<String> = setOf(SESSION_CREATED, SESSION_BRANCHED)
+    val SESSION_START_MARKERS: Set<String> = ChatMessagePersistenceRules.SESSION_START_MARKERS
 
     @StringRes
     fun displayResOf(content: String): Int? =

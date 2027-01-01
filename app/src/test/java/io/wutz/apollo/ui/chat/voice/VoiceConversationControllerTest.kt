@@ -2,7 +2,7 @@ package io.wutz.apollo.ui.chat.voice
 
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.VoiceCapabilities
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher

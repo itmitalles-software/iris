@@ -2,6 +2,7 @@ package io.wutz.apollo.data.config
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.Serializer
+import io.wutz.apollo.util.SharedJson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,7 +11,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -53,11 +53,7 @@ class ServerStore private constructor(
 }
 
 object ServerStoreSerializer : Serializer<ServerStoreState> {
-    private val json =
-        Json {
-            ignoreUnknownKeys = true
-            prettyPrint = false
-        }
+    private val json = SharedJson.ignoreUnknownKeys
 
     override val defaultValue: ServerStoreState =
         ServerStoreState(baseUrl = ServerEndpoint.DEFAULT_BASE_URL)

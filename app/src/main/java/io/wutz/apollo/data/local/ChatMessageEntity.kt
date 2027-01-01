@@ -4,11 +4,10 @@ import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
-import io.wutz.apollo.ui.chat.SystemNotice
 
 /**
- * Persisted chat message. Maps to the [io.wutz.apollo.ui.chat.ChatMessage]
- * UI model but is stored independently so it survives process death.
+ * Persisted chat message. Maps to the chat UI model in `ui/chat/ChatMessageMapper.kt`
+ * and is stored independently so it survives process death.
  *
  * Messages are scoped by [sessionId] so switching sessions loads the right
  * thread. [sortOrder] preserves numeric server order or local insertion order;
@@ -62,19 +61,3 @@ data class ChatMessageEntity(
     @ColumnInfo(name = "local_predecessor_id")
     val localPredecessorId: String? = null,
 )
-
-internal fun ChatMessageEntity.isSessionStartMarker(): Boolean =
-    role == "SYSTEM" && content in SystemNotice.SESSION_START_MARKERS
-
-/** Only the exact session prefix and a nonnegative decimal suffix identify a canonical row. */
-internal fun canonicalMessageOrder(
-    id: String,
-    sessionId: String,
-): Long? {
-    val prefix =
-        io.wutz.apollo.ui.chat.RestMessageId
-            .sessionPrefix(sessionId)
-    if (!id.startsWith(prefix)) return null
-    val suffix = id.removePrefix(prefix)
-    return suffix.takeIf { it.isNotEmpty() && it.all { char -> char in '0'..'9' } }?.toLongOrNull()
-}

@@ -126,7 +126,6 @@ import io.wutz.apollo.ui.common.StatusBadge
 import io.wutz.apollo.ui.common.StatusBadgeType
 import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.common.listItemSpacing
 import io.wutz.apollo.ui.sessions.components.BranchRow
@@ -141,6 +140,7 @@ import io.wutz.apollo.ui.sessions.components.automationGroups
 import io.wutz.apollo.ui.sessions.components.localizedSourceLabel
 import io.wutz.apollo.ui.sessions.transfer.SessionTransferActions
 import io.wutz.apollo.ui.sessions.transfer.rememberSessionTransfer
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 

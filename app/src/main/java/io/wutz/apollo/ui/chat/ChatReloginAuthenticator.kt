@@ -10,8 +10,8 @@ import io.wutz.apollo.data.remote.WsTicketResult
 import io.wutz.apollo.ui.authlogin.AuthProviderOption
 import io.wutz.apollo.ui.authlogin.failureText
 import io.wutz.apollo.ui.authlogin.parseAuthProviders
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.currentDataScopeOrNull
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

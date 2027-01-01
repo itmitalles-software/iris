@@ -10,8 +10,8 @@ import io.wutz.apollo.data.model.SubscriptionStateResponse
 import io.wutz.apollo.data.model.UsageBarsResponse
 import io.wutz.apollo.data.ws.BillingRepository
 import io.wutz.apollo.data.ws.HermesWsClient
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.currentDataScopeOrNull
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope

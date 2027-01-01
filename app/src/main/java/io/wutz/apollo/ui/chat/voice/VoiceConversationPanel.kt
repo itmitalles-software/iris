@@ -35,7 +35,7 @@ import io.wutz.apollo.R
 import io.wutz.apollo.theme.flatCardBorder
 import io.wutz.apollo.ui.common.FilledTonalButton
 import io.wutz.apollo.ui.common.OutlinedButton
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 
 /** Localized text for a voice-conversation notice. Server details stay raw arguments. */
 fun VoiceNotice.toUiText(): UiText =

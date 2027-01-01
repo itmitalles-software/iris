@@ -32,9 +32,10 @@ import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.remote.safeApiCall
 import io.wutz.apollo.ui.common.ActionProgressController
 import io.wutz.apollo.ui.common.ToastHost
-import io.wutz.apollo.ui.common.UiText
-import io.wutz.apollo.ui.common.resolve
+import io.wutz.apollo.ui.common.clearToast
 import io.wutz.apollo.ui.common.toUiText
+import io.wutz.apollo.util.UiText
+import io.wutz.apollo.util.resolve
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1143,7 +1144,7 @@ class SystemViewModel(
     // ── Transient state ────────────────────────────────────────────────
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.clearToast { copy(toastMessage = it) }
     }
 
     /** Resolves [message] now, for the shared progress dialog that only takes plain text. */

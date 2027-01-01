@@ -7,8 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
-import io.wutz.apollo.ui.common.UiText
-import io.wutz.apollo.ui.common.resolve
+import io.wutz.apollo.util.UiText
+import io.wutz.apollo.util.resolve
 
 /**
  * Resolves the tool-display engine's own texts (titles, labels, fallbacks) in the current locale

@@ -24,6 +24,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import io.wutz.apollo.R
+import io.wutz.apollo.util.UiText
+import io.wutz.apollo.util.resolve
 import kotlinx.coroutines.launch
 
 /**

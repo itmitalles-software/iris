@@ -70,10 +70,10 @@ import io.wutz.apollo.ui.common.NavIcon
 import io.wutz.apollo.ui.common.SkeletonListState
 import io.wutz.apollo.ui.common.TextButton
 import io.wutz.apollo.ui.common.ToastEffect
-import io.wutz.apollo.ui.common.UiText
 import io.wutz.apollo.ui.common.asString
 import io.wutz.apollo.ui.common.clearOnScopeChange
 import io.wutz.apollo.ui.common.toUiText
+import io.wutz.apollo.util.UiText
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date

@@ -96,12 +96,10 @@ fun KanbanCreateTaskDialog(
     var priority by rememberSaveable { mutableIntStateOf(0) }
     var goalMode by rememberSaveable { mutableStateOf(false) }
 
-    // Estimation state
     var estimate by remember { mutableStateOf<TaskEstimate?>(null) }
     var isEstimating by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
-    // Advanced options
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
     var parentTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var modelOverride by rememberSaveable(stateSaver = KanbanModelOverrideSaver) {
@@ -141,9 +139,7 @@ fun KanbanCreateTaskDialog(
                     singleLine = true,
                     enabled = !isCreating,
                 )
-
                 Spacer(modifier = Modifier.height(8.dp))
-
                 OutlinedTextField(
                     state = descTextFieldState,
                     label = { Text(stringResource(R.string.kanban_task_desc)) },
@@ -151,406 +147,86 @@ fun KanbanCreateTaskDialog(
                     lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 5),
                     enabled = !isCreating,
                 )
-
                 Spacer(modifier = Modifier.height(12.dp))
-
-                // Target Column selector
                 if (writableColumns.isNotEmpty()) {
-                    ExposedDropdownMenuBox(
+                    KanbanColumnDropdown(
+                        writableColumns = writableColumns,
+                        selectedColumn = selectedColumn,
                         expanded = columnExpanded,
-                        onExpandedChange = { if (!isCreating) columnExpanded = it },
-                    ) {
-                        OutlinedTextField(
-                            value = selectedColumn.uppercase(),
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text(stringResource(R.string.kanban_target_column)) },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = columnExpanded) },
-                            modifier =
-                                Modifier
-                                    .menuAnchor(
-                                        ExposedDropdownMenuAnchorType.PrimaryNotEditable,
-                                    ).fillMaxWidth(),
-                            enabled = !isCreating,
-                        )
-                        ExposedDropdownMenu(
-                            expanded = columnExpanded,
-                            onDismissRequest = { columnExpanded = false },
-                        ) {
-                            writableColumns.forEach { col ->
-                                DropdownMenuItem(
-                                    text = { Text(col.name.uppercase()) },
-                                    onClick = {
-                                        selectedColumn = col.name
-                                        columnExpanded = false
-                                    },
-                                )
-                            }
-                        }
-                    }
+                        isCreating = isCreating,
+                        onExpandedChange = { columnExpanded = it },
+                        onSelectColumn = {
+                            selectedColumn = it
+                            columnExpanded = false
+                        },
+                    )
                     Spacer(modifier = Modifier.height(12.dp))
                 }
-
-                // Assignee dropdown
-                ExposedDropdownMenuBox(
+                KanbanAssigneeDropdown(
+                    profiles = profiles,
+                    selectedAssignee = selectedAssignee,
+                    defaultAssignee = defaultAssignee,
                     expanded = assigneeExpanded,
-                    onExpandedChange = { if (!isCreating) assigneeExpanded = it },
-                ) {
-                    val displayAssignee =
-                        when {
-                            selectedAssignee == PARKED_VALUE -> {
-                                stringResource(R.string.kanban_assignee_parked)
-                            }
-
-                            selectedAssignee == defaultAssignee && !defaultAssignee.isNullOrBlank() -> {
-                                "$defaultAssignee (Default)"
-                            }
-
-                            selectedAssignee.isNullOrBlank() -> {
-                                stringResource(R.string.kanban_assignee_unassigned)
-                            }
-
-                            else -> {
-                                selectedAssignee
-                            }
-                        }
-                    OutlinedTextField(
-                        value = displayAssignee,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(stringResource(R.string.kanban_assignee)) },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = assigneeExpanded) },
-                        modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
-                        enabled = !isCreating,
-                    )
-                    ExposedDropdownMenu(
-                        expanded = assigneeExpanded,
-                        onDismissRequest = { assigneeExpanded = false },
-                    ) {
-                        profiles.forEach { profile ->
-                            val isDef = profile.name == defaultAssignee
-                            DropdownMenuItem(
-                                text = {
-                                    Column {
-                                        Text(
-                                            if (isDef) {
-                                                stringResource(R.string.kanban_assignee_default_suffix, profile.name)
-                                            } else {
-                                                profile.name
-                                            },
-                                        )
-                                        if (profile.model != null) {
-                                            Text(
-                                                profile.model,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                },
-                                onClick = {
-                                    selectedAssignee = profile.name
-                                    assigneeExpanded = false
-                                },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.kanban_assignee_parked)) },
-                            onClick = {
-                                selectedAssignee = PARKED_VALUE
-                                assigneeExpanded = false
-                            },
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Priority chips
-                Text(
-                    text = stringResource(R.string.kanban_priority),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    isCreating = isCreating,
+                    onExpandedChange = { assigneeExpanded = it },
+                    onSelectAssignee = {
+                        selectedAssignee = it
+                        assigneeExpanded = false
+                    },
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                ) {
-                    listOf(
-                        0 to stringResource(R.string.kanban_priority_normal),
-                        1 to stringResource(R.string.kanban_priority_med),
-                        2 to stringResource(R.string.kanban_priority_high),
-                        3 to stringResource(R.string.kanban_priority_urgent),
-                    ).forEach { (pVal, label) ->
-                        FilterChip(
-                            selected = priority == pVal,
-                            onClick = { priority = pVal },
-                            label = { Text(label) },
-                            enabled = !isCreating,
-                        )
-                    }
-                }
-
                 Spacer(modifier = Modifier.height(12.dp))
-
-                // Autonomous Goal Mode switch
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .toggleable(value = goalMode, enabled = !isCreating, role = Role.Switch, onValueChange = {
-                                goalMode =
-                                    it
-                            }),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.kanban_goal_mode),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            text = stringResource(R.string.kanban_goal_mode_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = goalMode,
-                        onCheckedChange = null,
-                        enabled = !isCreating,
-                    )
-                }
-
+                KanbanPrioritySelector(
+                    priority = priority,
+                    enabled = !isCreating,
+                    onSelectPriority = { priority = it },
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                KanbanGoalModeSwitch(
+                    goalMode = goalMode,
+                    enabled = !isCreating,
+                    onToggle = { goalMode = it },
+                )
                 Spacer(modifier = Modifier.height(8.dp))
-
-                // Advanced Options Toggle
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .expandToggleSemantics(expandToggleLabels(showAdvanced))
-                            .clickable { showAdvanced = !showAdvanced }
-                            .testTag("kanban_advanced_options")
-                            .padding(vertical = 8.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.kanban_advanced_options),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        imageVector = if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-
-                AnimatedVisibility(visible = showAdvanced) {
-                    Column {
-                        // Parent Task
-                        if (existingTasks.isNotEmpty()) {
-                            ExposedDropdownMenuBox(
-                                expanded = parentExpanded,
-                                onExpandedChange = { if (!isCreating) parentExpanded = it },
-                            ) {
-                                val parentDisplay =
-                                    parentTaskId?.let { pid ->
-                                        existingTasks.find { it.id == pid }?.title ?: pid
-                                    } ?: stringResource(R.string.kanban_parent_none)
-
-                                OutlinedTextField(
-                                    value = parentDisplay,
-                                    onValueChange = {},
-                                    readOnly = true,
-                                    label = { Text(stringResource(R.string.kanban_parent_task)) },
-                                    trailingIcon = {
-                                        ExposedDropdownMenuDefaults.TrailingIcon(
-                                            expanded = parentExpanded,
-                                        )
-                                    },
-                                    modifier =
-                                        Modifier
-                                            .menuAnchor(
-                                                ExposedDropdownMenuAnchorType.PrimaryNotEditable,
-                                            ).fillMaxWidth(),
-                                    enabled = !isCreating,
-                                )
-                                ExposedDropdownMenu(
-                                    expanded = parentExpanded,
-                                    onDismissRequest = { parentExpanded = false },
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.kanban_parent_none)) },
-                                        onClick = {
-                                            parentTaskId = null
-                                            parentExpanded = false
-                                        },
-                                    )
-                                    existingTasks.forEach { task ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    task.title,
-                                                    maxLines = 1,
-                                                )
-                                            },
-                                            onClick = {
-                                                parentTaskId = task.id
-                                                parentExpanded = false
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                        }
-
-                        // Model Override via shared ModelPickerDialog
-                        KanbanModelOverrideEditor(
-                            override = modelOverride,
-                            onOverrideChange = { modelOverride = it },
-                            modelProviders = modelProviders,
-                            pinnedModels = pinnedModels,
-                            enabled = !isCreating,
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // Workspace Kind
-                        Text(
-                            text = stringResource(R.string.kanban_workspace_kind),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .testTag("kanban_workspace_kinds"),
-                        ) {
-                            listOf(
-                                "scratch" to stringResource(R.string.kanban_workspace_scratch),
-                                "worktree" to stringResource(R.string.kanban_workspace_worktree),
-                                "dir" to stringResource(R.string.kanban_workspace_dir),
-                            ).forEach { (kind, label) ->
-                                FilterChip(
-                                    selected = workspaceKind == kind,
-                                    onClick = { workspaceKind = kind },
-                                    label = { Text(label) },
-                                    enabled = !isCreating,
-                                    modifier = Modifier.testTag("kanban_workspace_kind_$kind"),
-                                )
-                            }
-                        }
-
-                        if (workspaceKind == "worktree" || workspaceKind == "dir") {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = workspacePath,
-                                onValueChange = { workspacePath = it },
-                                label = { Text(stringResource(R.string.kanban_workspace_path)) },
-                                placeholder = {
-                                    if (!boardDefaultWorkdir.isNullOrBlank()) {
-                                        Text(boardDefaultWorkdir)
-                                    } else {
-                                        Text(stringResource(R.string.kanban_workspace_path_hint))
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth().testTag("kanban_workspace_path"),
-                                singleLine = true,
-                                enabled = !isCreating,
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // Skills
-                        OutlinedTextField(
-                            value = skillsText,
-                            onValueChange = { skillsText = it },
-                            label = { Text(stringResource(R.string.kanban_skills)) },
-                            placeholder = { Text(stringResource(R.string.kanban_skills_placeholder)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            enabled = !isCreating,
-                        )
-                    }
-                }
-
-                // Estimation Section
+                KanbanAdvancedOptionsSection(
+                    showAdvanced = showAdvanced,
+                    onToggleAdvanced = { showAdvanced = !showAdvanced },
+                    existingTasks = existingTasks,
+                    parentTaskId = parentTaskId,
+                    parentExpanded = parentExpanded,
+                    onParentExpandedChange = { parentExpanded = it },
+                    onSelectParent = {
+                        parentTaskId = it
+                        parentExpanded = false
+                    },
+                    modelOverride = modelOverride,
+                    onModelOverrideChange = { modelOverride = it },
+                    modelProviders = modelProviders,
+                    pinnedModels = pinnedModels,
+                    workspaceKind = workspaceKind,
+                    onWorkspaceKindChange = { workspaceKind = it },
+                    workspacePath = workspacePath,
+                    onWorkspacePathChange = { workspacePath = it },
+                    boardDefaultWorkdir = boardDefaultWorkdir,
+                    skillsText = skillsText,
+                    onSkillsTextChange = { skillsText = it },
+                    isCreating = isCreating,
+                )
                 if (onEstimate != null) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    if (estimate != null) {
-                        estimate?.let { est ->
-                            Column(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp),
-                            ) {
-                                Text(
-                                    text =
-                                        stringResource(
-                                            R.string.kanban_estimated_tokens_label,
-                                            est.tokens?.toString() ?: stringResource(R.string.common_not_available),
-                                        ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                if (!est.complexity.isNullOrBlank()) {
-                                    Text(
-                                        text = stringResource(R.string.kanban_complexity, est.complexity.orEmpty()),
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                if (!est.rationale.isNullOrBlank()) {
-                                    Text(
-                                        text = est.rationale,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = {
+                    KanbanEstimateSection(
+                        estimate = estimate,
+                        isEstimating = isEstimating,
+                        enabled = title.isNotBlank() && !isEstimating && !isCreating,
+                        onEstimateClick = {
                             if (title.isNotBlank() && !isEstimating) {
                                 isEstimating = true
                                 coroutineScope.launch {
-                                    val res = onEstimate(title.trim(), desc.trim().ifBlank { null })
-                                    estimate = res
+                                    estimate = onEstimate(title.trim(), desc.trim().ifBlank { null })
                                     isEstimating = false
                                 }
                             }
                         },
-                        enabled = title.isNotBlank() && !isEstimating && !isCreating,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        if (isEstimating) {
-                            CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.5.dp)
-                            Spacer(modifier = Modifier.width(4.dp))
-                        }
-                        Text(
-                            stringResource(
-                                if (estimate !=
-                                    null
-                                ) {
-                                    R.string.kanban_reestimate_action
-                                } else {
-                                    R.string.kanban_estimate_tokens
-                                },
-                            ),
-                        )
-                    }
+                    )
                 }
             }
         },
@@ -558,47 +234,22 @@ fun KanbanCreateTaskDialog(
             Button(
                 onClick = {
                     if (title.isNotBlank()) {
-                        val skillsList =
-                            skillsText
-                                .split(",")
-                                .map { it.trim() }
-                                .filter { it.isNotEmpty() }
-                                .takeIf { it.isNotEmpty() }
-
-                        val finalWorkspaceKind = if (workspaceKind == "scratch") null else workspaceKind
-                        val finalWorkspacePath =
-                            if (finalWorkspaceKind != null && workspacePath.isNotBlank()) {
-                                workspacePath.trim()
-                            } else {
-                                null
-                            }
-
-                        val finalModel = modelOverride.model.trim().ifBlank { null }
-                        val finalProvider =
-                            if (finalModel != null && modelOverride.provider.isNotBlank()) {
-                                modelOverride.provider.trim()
-                            } else {
-                                null
-                            }
-                        val finalEffort = modelOverride.effort.trim().ifBlank { null }
-
-                        val body =
-                            CreateTaskBody(
-                                title = title.trim(),
-                                body = desc.trim().ifBlank { null },
-                                assignee = if (selectedAssignee == PARKED_VALUE) null else selectedAssignee,
+                        onConfirm(
+                            buildCreateTaskBody(
+                                title = title,
+                                desc = desc,
+                                selectedAssignee = selectedAssignee,
+                                selectedColumn = selectedColumn,
                                 priority = priority,
                                 goalMode = goalMode,
-                                parents = parentTaskId?.let { listOf(it) } ?: emptyList(),
-                                modelOverride = finalModel,
-                                providerOverride = finalProvider,
-                                reasoningEffort = finalEffort,
-                                workspaceKind = finalWorkspaceKind,
-                                workspacePath = finalWorkspacePath,
-                                skills = skillsList,
-                                triage = selectedColumn.equals("triage", ignoreCase = true),
-                            )
-                        onConfirm(body, selectedColumn)
+                                parentTaskId = parentTaskId,
+                                modelOverride = modelOverride,
+                                workspaceKind = workspaceKind,
+                                workspacePath = workspacePath,
+                                skillsText = skillsText,
+                            ),
+                            selectedColumn,
+                        )
                     }
                 },
                 enabled = title.isNotBlank() && !isCreating,
@@ -611,12 +262,443 @@ fun KanbanCreateTaskDialog(
             }
         },
         dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled = !isCreating,
-            ) {
+            TextButton(onClick = onDismiss, enabled = !isCreating) {
                 Text(stringResource(R.string.action_cancel))
             }
         },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun KanbanColumnDropdown(
+    writableColumns: List<KanbanColumn>,
+    selectedColumn: String,
+    expanded: Boolean,
+    isCreating: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onSelectColumn: (String) -> Unit,
+) {
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { if (!isCreating) onExpandedChange(it) },
+    ) {
+        OutlinedTextField(
+            value = selectedColumn.uppercase(),
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(stringResource(R.string.kanban_target_column)) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+            enabled = !isCreating,
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) },
+        ) {
+            writableColumns.forEach { col ->
+                DropdownMenuItem(
+                    text = { Text(col.name.uppercase()) },
+                    onClick = { onSelectColumn(col.name) },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun KanbanAssigneeDropdown(
+    profiles: List<KanbanProfile>,
+    selectedAssignee: String,
+    defaultAssignee: String?,
+    expanded: Boolean,
+    isCreating: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onSelectAssignee: (String) -> Unit,
+) {
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { if (!isCreating) onExpandedChange(it) },
+    ) {
+        val displayAssignee =
+            when {
+                selectedAssignee == PARKED_VALUE -> {
+                    stringResource(R.string.kanban_assignee_parked)
+                }
+
+                selectedAssignee == defaultAssignee && !defaultAssignee.isNullOrBlank() -> {
+                    "$defaultAssignee (Default)"
+                }
+
+                selectedAssignee.isNullOrBlank() -> {
+                    stringResource(R.string.kanban_assignee_unassigned)
+                }
+
+                else -> {
+                    selectedAssignee
+                }
+            }
+        OutlinedTextField(
+            value = displayAssignee,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(stringResource(R.string.kanban_assignee)) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+            enabled = !isCreating,
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) },
+        ) {
+            profiles.forEach { profile ->
+                val isDef = profile.name == defaultAssignee
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(
+                                if (isDef) {
+                                    stringResource(R.string.kanban_assignee_default_suffix, profile.name)
+                                } else {
+                                    profile.name
+                                },
+                            )
+                            if (profile.model != null) {
+                                Text(
+                                    profile.model,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    onClick = { onSelectAssignee(profile.name) },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.kanban_assignee_parked)) },
+                onClick = { onSelectAssignee(PARKED_VALUE) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun KanbanPrioritySelector(
+    priority: Int,
+    enabled: Boolean,
+    onSelectPriority: (Int) -> Unit,
+) {
+    Text(
+        text = stringResource(R.string.kanban_priority),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    ) {
+        listOf(
+            0 to stringResource(R.string.kanban_priority_normal),
+            1 to stringResource(R.string.kanban_priority_med),
+            2 to stringResource(R.string.kanban_priority_high),
+            3 to stringResource(R.string.kanban_priority_urgent),
+        ).forEach { (pVal, label) ->
+            FilterChip(
+                selected = priority == pVal,
+                onClick = { onSelectPriority(pVal) },
+                label = { Text(label) },
+                enabled = enabled,
+            )
+        }
+    }
+}
+
+@Composable
+private fun KanbanGoalModeSwitch(
+    goalMode: Boolean,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .toggleable(value = goalMode, enabled = enabled, role = Role.Switch, onValueChange = onToggle),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.kanban_goal_mode),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = stringResource(R.string.kanban_goal_mode_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = goalMode,
+            onCheckedChange = null,
+            enabled = enabled,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun KanbanAdvancedOptionsSection(
+    showAdvanced: Boolean,
+    onToggleAdvanced: () -> Unit,
+    existingTasks: List<KanbanTask>,
+    parentTaskId: String?,
+    parentExpanded: Boolean,
+    onParentExpandedChange: (Boolean) -> Unit,
+    onSelectParent: (String?) -> Unit,
+    modelOverride: KanbanModelOverride,
+    onModelOverrideChange: (KanbanModelOverride) -> Unit,
+    modelProviders: List<ModelProvider>,
+    pinnedModels: List<PinnedModel>,
+    workspaceKind: String,
+    onWorkspaceKindChange: (String) -> Unit,
+    workspacePath: String,
+    onWorkspacePathChange: (String) -> Unit,
+    boardDefaultWorkdir: String?,
+    skillsText: String,
+    onSkillsTextChange: (String) -> Unit,
+    isCreating: Boolean,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .expandToggleSemantics(expandToggleLabels(showAdvanced))
+                .clickable { onToggleAdvanced() }
+                .testTag("kanban_advanced_options")
+                .padding(vertical = 8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.kanban_advanced_options),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+        )
+    }
+
+    AnimatedVisibility(visible = showAdvanced) {
+        Column {
+            if (existingTasks.isNotEmpty()) {
+                ExposedDropdownMenuBox(
+                    expanded = parentExpanded,
+                    onExpandedChange = { if (!isCreating) onParentExpandedChange(it) },
+                ) {
+                    val parentDisplay =
+                        parentTaskId?.let { pid ->
+                            existingTasks.find { it.id == pid }?.title ?: pid
+                        } ?: stringResource(R.string.kanban_parent_none)
+                    OutlinedTextField(
+                        value = parentDisplay,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(stringResource(R.string.kanban_parent_task)) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = parentExpanded) },
+                        modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+                        enabled = !isCreating,
+                    )
+                    ExposedDropdownMenu(
+                        expanded = parentExpanded,
+                        onDismissRequest = { onParentExpandedChange(false) },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.kanban_parent_none)) },
+                            onClick = { onSelectParent(null) },
+                        )
+                        existingTasks.forEach { task ->
+                            DropdownMenuItem(
+                                text = { Text(task.title, maxLines = 1) },
+                                onClick = { onSelectParent(task.id) },
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            KanbanModelOverrideEditor(
+                override = modelOverride,
+                onOverrideChange = onModelOverrideChange,
+                modelProviders = modelProviders,
+                pinnedModels = pinnedModels,
+                enabled = !isCreating,
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.kanban_workspace_kind),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .testTag("kanban_workspace_kinds"),
+            ) {
+                listOf(
+                    "scratch" to stringResource(R.string.kanban_workspace_scratch),
+                    "worktree" to stringResource(R.string.kanban_workspace_worktree),
+                    "dir" to stringResource(R.string.kanban_workspace_dir),
+                ).forEach { (kind, label) ->
+                    FilterChip(
+                        selected = workspaceKind == kind,
+                        onClick = { onWorkspaceKindChange(kind) },
+                        label = { Text(label) },
+                        enabled = !isCreating,
+                        modifier = Modifier.testTag("kanban_workspace_kind_$kind"),
+                    )
+                }
+            }
+
+            if (workspaceKind == "worktree" || workspaceKind == "dir") {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = workspacePath,
+                    onValueChange = onWorkspacePathChange,
+                    label = { Text(stringResource(R.string.kanban_workspace_path)) },
+                    placeholder = {
+                        if (!boardDefaultWorkdir.isNullOrBlank()) {
+                            Text(boardDefaultWorkdir)
+                        } else {
+                            Text(stringResource(R.string.kanban_workspace_path_hint))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("kanban_workspace_path"),
+                    singleLine = true,
+                    enabled = !isCreating,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = skillsText,
+                onValueChange = onSkillsTextChange,
+                label = { Text(stringResource(R.string.kanban_skills)) },
+                placeholder = { Text(stringResource(R.string.kanban_skills_placeholder)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                enabled = !isCreating,
+            )
+        }
+    }
+}
+
+@Composable
+private fun KanbanEstimateSection(
+    estimate: TaskEstimate?,
+    isEstimating: Boolean,
+    enabled: Boolean,
+    onEstimateClick: () -> Unit,
+) {
+    estimate?.let { est ->
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+        ) {
+            Text(
+                text =
+                    stringResource(
+                        R.string.kanban_estimated_tokens_label,
+                        est.tokens?.toString() ?: stringResource(R.string.common_not_available),
+                    ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            if (!est.complexity.isNullOrBlank()) {
+                Text(
+                    text = stringResource(R.string.kanban_complexity, est.complexity.orEmpty()),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (!est.rationale.isNullOrBlank()) {
+                Text(
+                    text = est.rationale,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    OutlinedButton(
+        onClick = onEstimateClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        if (isEstimating) {
+            CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.5.dp)
+            Spacer(modifier = Modifier.width(4.dp))
+        }
+        Text(
+            stringResource(
+                if (estimate != null) R.string.kanban_reestimate_action else R.string.kanban_estimate_tokens,
+            ),
+        )
+    }
+}
+
+private fun buildCreateTaskBody(
+    title: String,
+    desc: String,
+    selectedAssignee: String,
+    selectedColumn: String,
+    priority: Int,
+    goalMode: Boolean,
+    parentTaskId: String?,
+    modelOverride: KanbanModelOverride,
+    workspaceKind: String,
+    workspacePath: String,
+    skillsText: String,
+): CreateTaskBody {
+    val skillsList =
+        skillsText
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .takeIf { it.isNotEmpty() }
+    val finalWorkspaceKind = if (workspaceKind == "scratch") null else workspaceKind
+    val finalWorkspacePath =
+        if (finalWorkspaceKind != null && workspacePath.isNotBlank()) workspacePath.trim() else null
+    val finalModel = modelOverride.model.trim().ifBlank { null }
+    val finalProvider =
+        if (finalModel != null && modelOverride.provider.isNotBlank()) modelOverride.provider.trim() else null
+    val finalEffort = modelOverride.effort.trim().ifBlank { null }
+    return CreateTaskBody(
+        title = title.trim(),
+        body = desc.trim().ifBlank { null },
+        assignee = if (selectedAssignee == PARKED_VALUE) null else selectedAssignee,
+        priority = priority,
+        goalMode = goalMode,
+        parents = parentTaskId?.let { listOf(it) } ?: emptyList(),
+        modelOverride = finalModel,
+        providerOverride = finalProvider,
+        reasoningEffort = finalEffort,
+        workspaceKind = finalWorkspaceKind,
+        workspacePath = finalWorkspacePath,
+        skills = skillsList,
+        triage = selectedColumn.equals("triage", ignoreCase = true),
     )
 }

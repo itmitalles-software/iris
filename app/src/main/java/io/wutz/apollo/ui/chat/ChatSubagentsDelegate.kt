@@ -4,7 +4,7 @@ import android.util.Log
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.SubagentListItem
 import io.wutz.apollo.data.ws.SubagentRepository
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

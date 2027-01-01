@@ -3,7 +3,7 @@ package io.wutz.apollo.ui.mcp
 import io.wutz.apollo.R
 import io.wutz.apollo.data.model.McpServerTestResponse
 import io.wutz.apollo.data.model.McpServerToolInfo
-import io.wutz.apollo.ui.common.UiText
+import io.wutz.apollo.util.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

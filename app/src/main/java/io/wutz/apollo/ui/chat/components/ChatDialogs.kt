@@ -28,8 +28,8 @@ import androidx.compose.ui.unit.dp
 import io.wutz.apollo.R
 import io.wutz.apollo.theme.LocalHermesStatusColors
 import io.wutz.apollo.ui.common.TextButton
-import io.wutz.apollo.ui.common.UiText
-import io.wutz.apollo.ui.common.resolve
+import io.wutz.apollo.util.UiText
+import io.wutz.apollo.util.resolve
 
 /**
  * Secure password dialog for a pending `sudo.request` (issue #524).

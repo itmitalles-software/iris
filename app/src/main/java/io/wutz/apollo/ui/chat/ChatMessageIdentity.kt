@@ -1,5 +1,7 @@
 package io.wutz.apollo.ui.chat
 
+import io.wutz.apollo.data.local.ChatMessagePersistenceRules
+
 /**
  * Known `display_kind` wire values (#1336). [ChatMessage.displayKind] stays a raw
  * string because the backend can add kinds; these names keep the ones the app
@@ -7,8 +9,8 @@ package io.wutz.apollo.ui.chat
  */
 internal object DisplayKind {
     const val STEER = "steer"
-    const val CLARIFY_RESPONSE = "clarify_response"
-    const val LOCAL_FEEDBACK = "local_feedback"
+    const val CLARIFY_RESPONSE = ChatMessagePersistenceRules.DISPLAY_KIND_CLARIFY_RESPONSE
+    const val LOCAL_FEEDBACK = ChatMessagePersistenceRules.DISPLAY_KIND_LOCAL_FEEDBACK
     const val MODEL_SWITCH = "model_switch"
     const val PERSONALITY_SWITCH = "personality_switch"
     const val AUTO_CONTINUE = "auto_continue"
@@ -31,7 +33,7 @@ internal object DisplayKind {
  * paging or an absolute position under legacy paging.
  */
 internal object RestMessageId {
-    private const val PREFIX = "rest-"
+    private const val PREFIX = ChatMessagePersistenceRules.REST_MESSAGE_ID_PREFIX
 
     fun of(
         sessionId: String,
