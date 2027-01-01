@@ -427,9 +427,8 @@ load-dependent flakes, so:
 - **Virtual time, no sleeps.** Use `runTest` with a `StandardTestDispatcher`
   installed as Main (`test:testutil/MainDispatcherRule.kt`; new tests use the rule,
   about 55 older files still call `Dispatchers.setMain`/`resetMain` by hand), and advance with `advanceUntilIdle()`/`advanceTimeBy()`.
-  Replace `Thread.sleep` with virtual time or a latch (known debt: 7 calls remain, in
-  `VoiceSocketSessionTest`, `MicCaptureTeardownTest` and two bounded condition polls in
-  `HermesWsClientTest`).
+  Replace `Thread.sleep` with virtual time or a latch (only `MicCaptureTeardownTest` keeps an
+  intentional blocking sleep to simulate a stalled `AudioRecord.read()` driver call).
 - **ChatViewModel tests use `ChatViewModelHarness`** (`test:ui/chat/`), a JUnit rule
   that stubs the singletons and creates view models on the test scheduler. The
   per-feature classes (`ChatViewModelSendTest`, `...HistoryTest`, `...SlashTest`, ...)
