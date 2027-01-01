@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,8 +60,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -341,11 +344,15 @@ private fun ComposerModelReasoningPill(
 ) {
     val modelScrollState = rememberScrollState()
     val reasoningLevelLabels = rememberReasoningLevelLabels()
+    val pillDirection = LocalLayoutDirection.current
+    val modelDirection = if (currentSessionModel != null) LayoutDirection.Ltr else pillDirection
+    val physicalLeftPadding = if (pillDirection == LayoutDirection.Rtl) 6.dp else 16.dp
+    val physicalRightPadding = if (pillDirection == LayoutDirection.Rtl) 16.dp else 6.dp
     val modelLabel =
         currentSessionModel?.let { model ->
             composerModelLabel(model, showProvider = showModelProvider)
         } ?: stringResource(R.string.chat_composer_model)
-    LaunchedEffect(modelLabel) {
+    LaunchedEffect(modelLabel, modelDirection) {
         modelScrollState.scrollTo(0)
     }
     ModelPillLayout(
@@ -355,31 +362,48 @@ private fun ComposerModelReasoningPill(
                 .clip(MaterialTheme.shapes.small)
                 .background(palette.control),
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxHeight()
-                    .clipToBounds()
-                    .horizontalScroll(modelScrollState)
-                    .clickable(
-                        onClickLabel = stringResource(R.string.a11y_change_model),
-                        role = Role.Button,
-                        onClick = onModelTap,
-                    ).testTag("model_chip"),
-        ) {
-            Text(
-                text = modelLabel,
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.onControl,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip,
+        CompositionLocalProvider(LocalLayoutDirection provides modelDirection) {
+            Box(
                 modifier =
                     Modifier
                         .fillMaxHeight()
-                        .wrapContentHeight()
-                        .padding(start = 16.dp, end = 6.dp),
-            )
+                        .clipToBounds()
+                        .horizontalScroll(modelScrollState)
+                        .clickable(
+                            onClickLabel = stringResource(R.string.a11y_change_model),
+                            role = Role.Button,
+                            onClick = onModelTap,
+                        ).testTag("model_chip"),
+            ) {
+                Text(
+                    text = modelLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.onControl,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    modifier =
+                        Modifier
+                            .fillMaxHeight()
+                            .wrapContentHeight()
+                            .drawWithContent {
+                                val maxScroll = modelScrollState.maxValue
+                                if (maxScroll in 1 until Int.MAX_VALUE) {
+                                    val viewportLeft = modelScrollState.value.toFloat()
+                                    val viewportWidth = size.width - maxScroll
+                                    val clipLeft = viewportLeft + physicalLeftPadding.toPx()
+                                    val clipRight =
+                                        (viewportLeft + viewportWidth - physicalRightPadding.toPx())
+                                            .coerceAtLeast(clipLeft)
+                                    clipRect(left = clipLeft, right = clipRight) {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                } else {
+                                    drawContent()
+                                }
+                            }.absolutePadding(left = physicalLeftPadding, right = physicalRightPadding),
+                )
+            }
         }
 
         Box {

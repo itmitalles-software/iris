@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -16,12 +17,14 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
 import androidx.core.content.IntentCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.wutz.apollo.R
 import io.wutz.apollo.theme.HermesControlTheme
+import io.wutz.apollo.theme.ThemePreference
 import io.wutz.apollo.ui.chat.components.MediaViewerDialog
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -278,5 +281,92 @@ class MediaViewerDeviceTest {
             compose.onAllNodesWithTag("media_retry_button").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("media_close_button").assertIsDisplayed()
+    }
+
+    private fun createTempPng(name: String): File {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File(context.cacheDir, name)
+        val bitmap = android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888)
+        file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+        return file
+    }
+
+    @Test
+    fun pinchZoomInThenOutDoesNotDismissViewer() {
+        val file = createTempPng("viewer-pinch-${System.nanoTime()}.png")
+        try {
+            compose.setContent {
+                var visible by remember { mutableStateOf(true) }
+                HermesControlTheme {
+                    if (visible) {
+                        MediaViewerDialog(file.toURI().toString(), { visible = false }, file.name, "image/png")
+                    }
+                }
+            }
+            awaitTag("media_image")
+            compose.onNodeWithTag("media_image").performTouchInput {
+                pinch(
+                    start0 = center + Offset(-40f, 0f),
+                    end0 = center + Offset(-160f, 0f),
+                    start1 = center + Offset(40f, 0f),
+                    end1 = center + Offset(160f, 0f),
+                )
+            }
+            compose.waitForIdle()
+            compose.onNodeWithTag("media_image").performTouchInput {
+                pinch(
+                    start0 = center + Offset(-160f, 0f),
+                    end0 = center + Offset(-30f, 0f),
+                    start1 = center + Offset(160f, 0f),
+                    end1 = center + Offset(30f, 0f),
+                )
+            }
+            compose.waitForIdle()
+            compose.onNodeWithTag("media_viewer_dialog").assertIsDisplayed()
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun shortDownwardSwipeDoesNotDismissViewer() {
+        val file = createTempPng("viewer-short-swipe-${System.nanoTime()}.png")
+        try {
+            compose.setContent {
+                var visible by remember { mutableStateOf(true) }
+                HermesControlTheme {
+                    if (visible) {
+                        MediaViewerDialog(file.toURI().toString(), { visible = false }, file.name, "image/png")
+                    }
+                }
+            }
+            awaitTag("media_image")
+            compose.onNodeWithTag("media_image").performTouchInput {
+                swipe(start = center, end = center.copy(y = center.y + 60f))
+            }
+            compose.waitForIdle()
+            compose.onNodeWithTag("media_viewer_dialog").assertIsDisplayed()
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun lightThemeImageViewerDisplaysControls() {
+        val file = createTempPng("viewer-light-${System.nanoTime()}.png")
+        try {
+            compose.setContent {
+                HermesControlTheme(themePreference = ThemePreference.LIGHT) {
+                    MediaViewerDialog(file.toURI().toString(), {}, file.name, "image/png")
+                }
+            }
+            awaitTag("media_image")
+            compose.onNodeWithTag("media_close_button").assertIsDisplayed()
+            compose.onNodeWithTag("media_save_button").assertIsDisplayed()
+            compose.onNodeWithTag("media_share_button").assertIsDisplayed()
+        } finally {
+            file.delete()
+        }
     }
 }
