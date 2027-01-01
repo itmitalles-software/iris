@@ -40,7 +40,6 @@ import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.ConnectionOperationParser
 import io.wutz.apollo.data.ws.ConnectionStatus
-import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.JsonRpcError
 import io.wutz.apollo.data.ws.ModelCatalogStore
 import io.wutz.apollo.data.ws.WsEvent
@@ -137,7 +136,7 @@ class ChatViewModelPromptsTest : ChatViewModelTestBase() {
             viewModel.respondToApproval("approve")
             advanceUntilIdle()
 
-            verify { HermesWsClient.send(WsMethods.APPROVAL_RESPOND, any(), any()) }
+            verify { wsClient.send(WsMethods.APPROVAL_RESPOND, any(), any()) }
         }
 
     @Test
@@ -223,7 +222,7 @@ class ChatViewModelPromptsTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.APPROVAL_RESPOND,
                     withArg { params ->
                         assertEquals(JsonPrimitive(sessionId), params["session_id"])
@@ -257,7 +256,7 @@ class ChatViewModelPromptsTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.APPROVAL_RESPOND,
                     withArg { params ->
                         assertEquals(JsonPrimitive("session"), params["choice"])
@@ -288,7 +287,7 @@ class ChatViewModelPromptsTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.APPROVAL_RESPOND,
                     withArg { params ->
                         assertEquals(JsonPrimitive("deny"), params["choice"])
@@ -321,7 +320,7 @@ class ChatViewModelPromptsTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.APPROVAL_PENDING,
                     withArg { params ->
                         assertEquals(JsonPrimitive(sessionId), params["session_id"])
@@ -367,7 +366,7 @@ class ChatViewModelPromptsTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.APPROVAL_RECEIVED,
                     withArg { params ->
                         assertEquals(JsonPrimitive("runtime-sid-999"), params["session_id"])
@@ -381,7 +380,7 @@ class ChatViewModelPromptsTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.APPROVAL_RESPOND,
                     withArg { params ->
                         assertEquals(JsonPrimitive("runtime-sid-999"), params["session_id"])
@@ -390,7 +389,7 @@ class ChatViewModelPromptsTest : ChatViewModelTestBase() {
                     },
                     any(),
                 )
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.APPROVAL_PENDING,
                     withArg { params ->
                         assertEquals(JsonPrimitive("runtime-sid-999"), params["session_id"])
@@ -433,7 +432,7 @@ class ChatViewModelPromptsTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.SUDO_RESPOND,
                     withArg { params ->
                         assertEquals(sessionId, params["session_id"])
@@ -494,7 +493,7 @@ class ChatViewModelPromptsTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.SECRET_RESPOND,
                     withArg { params ->
                         assertEquals(sessionId, params["session_id"])
@@ -609,7 +608,7 @@ class ChatViewModelPromptsTest : ChatViewModelTestBase() {
 
             assertNull(viewModel.uiState.value.sudoPrompt)
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.SUDO_RESPOND,
                     withArg { params ->
                         assertEquals(sessionId, params["session_id"])
@@ -636,7 +635,7 @@ class ChatViewModelPromptsTest : ChatViewModelTestBase() {
 
             assertNull(viewModel.uiState.value.secretPrompt)
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.SECRET_RESPOND,
                     withArg { params ->
                         assertEquals(sessionId, params["session_id"])

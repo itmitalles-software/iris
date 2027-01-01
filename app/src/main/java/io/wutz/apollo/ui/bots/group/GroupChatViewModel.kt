@@ -16,7 +16,9 @@ import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.ws.GroupChatSyncDocument
 import io.wutz.apollo.data.ws.GroupChatSyncRepository
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.data.ws.WsEvent
+import io.wutz.apollo.data.ws.contract.ConnectionRpcCaller
 import io.wutz.apollo.data.ws.contract.DESKTOP_SESSION_SOURCE
 import io.wutz.apollo.data.ws.contract.ProfilesListParams
 import io.wutz.apollo.data.ws.contract.PromptSubmitParams
@@ -85,7 +87,8 @@ class GroupChatViewModel(
     private val json: Json = SharedJson.ignoreUnknownKeys,
     /** Localizes structured tool-result summaries; null keeps the English nouns (tests). */
     private val toolText: ToolText? = null,
-    private val groupSync: GroupChatSyncRepository = GroupChatSyncRepository(),
+    private val wsClient: HermesWsConnection = HermesWsClient,
+    private val groupSync: GroupChatSyncRepository = GroupChatSyncRepository(ConnectionRpcCaller(wsClient)),
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(GroupChatUiState(groupName = groupName))
     val uiState: StateFlow<GroupChatUiState> = _uiState.asStateFlow()
@@ -191,7 +194,7 @@ class GroupChatViewModel(
 
     private fun observeWsEvents() {
         viewModelScope.launch(ioDispatcher) {
-            HermesWsClient.events.collect { event ->
+            wsClient.events.collect { event ->
                 when (event) {
                     is WsEvent.MessageToken -> {
                         val sid = event.sessionId?.trim('\"', ' ')
@@ -352,7 +355,7 @@ class GroupChatViewModel(
 
     private suspend fun fetchProfiles(): List<ProfileInfo> {
         try {
-            val jsonElement = HermesWsClient.call(RpcMethods.PROFILES_LIST, ProfilesListParams)
+            val jsonElement = wsClient.call(RpcMethods.PROFILES_LIST, ProfilesListParams)
             if (jsonElement !is JsonNull) {
                 val resp = json.decodeFromJsonElement<ProfilesResponse>(jsonElement)
                 if (!resp.profiles.isNullOrEmpty()) {
@@ -538,7 +541,7 @@ class GroupChatViewModel(
         val title = "Group: $groupName"
         try {
             val res =
-                HermesWsClient.call(
+                wsClient.call(
                     method = RpcMethods.SESSION_CREATE,
                     params =
                         SessionCreateParams(
@@ -694,7 +697,7 @@ class GroupChatViewModel(
                 // turn boundary can be proven for them. They stay uncorrelated
                 // (reply notifications from group turns are never auto-dismissed
                 // from REST hydration) instead of borrowing another turn's bound.
-                HermesWsClient.call(
+                wsClient.call(
                     method = RpcMethods.PROMPT_SUBMIT,
                     params = PromptSubmitParams(sessionId = runtimeId, text = prompt),
                 )
@@ -727,7 +730,7 @@ class GroupChatViewModel(
                 storedId?.let { inFlightTurns[it] = turnDeferred }
 
                 try {
-                    HermesWsClient.call(
+                    wsClient.call(
                         method = RpcMethods.PROMPT_SUBMIT,
                         params = PromptSubmitParams(sessionId = runtimeId, text = prompt),
                     )
@@ -891,7 +894,7 @@ class GroupChatViewModel(
         val activeSessions = activeStreamMsgId.keys.toList() + inFlightTurns.keys.toList()
         for (sid in activeSessions.distinct()) {
             try {
-                HermesWsClient.send(
+                wsClient.send(
                     RpcMethods.SESSION_INTERRUPT,
                     SessionInterruptParams(sid),
                 )

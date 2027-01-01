@@ -16,7 +16,6 @@ import io.wutz.apollo.data.remote.ApiClient
 import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.ConnectionStatus
-import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.WsMethods
 import io.wutz.apollo.ui.chat.fakes.FakeChatPersistenceRepository
@@ -86,6 +85,7 @@ class ChatUpdateCommandTest {
                 ioDispatcher = testDispatcher,
                 sendStore = ChatSendStore(),
                 timing = ChatTimingConfig.TEST,
+                wsClient = harness.wsClient,
             )
         advanceUntilIdle()
         mockConnectionStatus.value = ConnectionStatus.CONNECTED
@@ -115,9 +115,9 @@ class ChatUpdateCommandTest {
 
             // The whole point of the fix: NOTHING goes over the wire.
             verify(exactly = 0) {
-                HermesWsClient.request(WsMethods.COMMAND_DISPATCH, any(), any())
+                harness.wsClient.request(WsMethods.COMMAND_DISPATCH, any(), any())
             }
-            verify(exactly = 0) { HermesWsClient.request(WsMethods.SLASH_EXEC, any(), any()) }
+            verify(exactly = 0) { harness.wsClient.request(WsMethods.SLASH_EXEC, any(), any()) }
         }
 
     @Test
@@ -132,6 +132,7 @@ class ChatUpdateCommandTest {
                     ioDispatcher = testDispatcher,
                     sendStore = ChatSendStore(),
                     timing = ChatTimingConfig.TEST,
+                    wsClient = harness.wsClient,
                 )
             coEvery { mockApi.updateHermes() } returns
                 Response.success(ActionResponse(ok = true, name = "hermes-update"))
@@ -180,6 +181,7 @@ class ChatUpdateCommandTest {
                     ioDispatcher = testDispatcher,
                     sendStore = ChatSendStore(),
                     timing = ChatTimingConfig.TEST,
+                    wsClient = harness.wsClient,
                 )
             coEvery { mockApi.updateHermes() } returns
                 Response.success(ActionResponse(ok = true, name = "hermes-update"))
@@ -217,6 +219,7 @@ class ChatUpdateCommandTest {
                     ioDispatcher = testDispatcher,
                     sendStore = ChatSendStore(),
                     timing = ChatTimingConfig.TEST,
+                    wsClient = harness.wsClient,
                 )
             coEvery { mockApi.updateHermes() } returns
                 Response.error(404, "no update endpoint".toResponseBody())

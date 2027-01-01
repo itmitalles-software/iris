@@ -75,7 +75,7 @@ class SlashCommandDispatchRpcTest {
     @Before
     fun setUp() {
         // session.create may not be the third request here; remember its id for createViewModelWithSession.
-        every { HermesWsClient.send(any(), any(), any()) } answers {
+        every { harness.wsClient.send(any(), any(), any()) } answers {
             harness.reqCount++
             val id = "req-id-${harness.reqCount}"
             if (arg<String>(0) == WsMethods.SESSION_CREATE) {
@@ -87,7 +87,7 @@ class SlashCommandDispatchRpcTest {
         // Fix #1437 CI: GatewayReady preloads the catalog; keep background model discovery empty.
         coEvery { harness.mockApi.getModelOptions(any(), any()) } returns
             Response.success(ModelOptionsResponse(emptyList()))
-        coEvery { HermesWsClient.call(RpcMethods.MODEL_OPTIONS, any(), any(), any()) } returns
+        coEvery { harness.wsClient.call(RpcMethods.MODEL_OPTIONS, any(), any(), any()) } returns
             buildJsonObject { putJsonArray("providers") {} }
     }
 
@@ -101,6 +101,7 @@ class SlashCommandDispatchRpcTest {
                 ioDispatcher = testDispatcher,
                 sendStore = ChatSendStore(),
                 timing = ChatTimingConfig.TEST,
+                wsClient = harness.wsClient,
             )
         advanceUntilIdle()
         mockConnectionStatus.value = ConnectionStatus.CONNECTED
@@ -121,7 +122,7 @@ class SlashCommandDispatchRpcTest {
             val paramsCalls = mutableListOf<Map<String, Any>>()
             var captured = false
             every {
-                HermesWsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
+                harness.wsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
             } answers {
                 captured = true
                 CompletableDeferred<Any?>(Unit)
@@ -147,14 +148,14 @@ class SlashCommandDispatchRpcTest {
     fun `usage renders warning and suppresses intermediate error events`() =
         runTest {
             val (vm, _) = createViewModelWithSession()
-            every { HermesWsClient.request(WsMethods.SLASH_EXEC, any(), any(), true) } returns
+            every { harness.wsClient.request(WsMethods.SLASH_EXEC, any(), any(), true) } returns
                 CompletableDeferred<Any?>(mapOf("output" to "Session Token Usage", "warning" to "estimated"))
 
             vm.sendMessage("/usage")
             advanceUntilIdle()
 
-            verify(exactly = 1) { HermesWsClient.request(WsMethods.SLASH_EXEC, any(), any(), true) }
-            verify(exactly = 0) { HermesWsClient.request(WsMethods.COMMAND_DISPATCH, any(), any(), any()) }
+            verify(exactly = 1) { harness.wsClient.request(WsMethods.SLASH_EXEC, any(), any(), true) }
+            verify(exactly = 0) { harness.wsClient.request(WsMethods.COMMAND_DISPATCH, any(), any(), any()) }
             assertEquals(
                 "warning: estimated\nSession Token Usage",
                 vm.uiState.value.messages
@@ -170,7 +171,7 @@ class SlashCommandDispatchRpcTest {
             val (vm, sessionId) = createViewModelWithSession()
             val calls = mutableListOf<String>()
             val params = mutableListOf<Map<String, Any>>()
-            every { HermesWsClient.request(capture(calls), capture(params), any(), true) } answers {
+            every { harness.wsClient.request(capture(calls), capture(params), any(), true) } answers {
                 if (arg<String>(0) == WsMethods.SLASH_EXEC) {
                     CompletableDeferred<Any?>().apply {
                         completeExceptionally(HermesWsClient.HermesRpcException("worker unavailable"))
@@ -207,7 +208,7 @@ class SlashCommandDispatchRpcTest {
             val sentText = slot<String>()
             val sentQueued = slot<Boolean>()
             every {
-                HermesWsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
+                harness.wsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
             } answers {
                 if (arg<String>(0) == WsMethods.SLASH_EXEC) {
                     CompletableDeferred<Any?>().apply {
@@ -218,7 +219,7 @@ class SlashCommandDispatchRpcTest {
                 }
             }
             every {
-                HermesWsClient.sendMessage(
+                harness.wsClient.sendMessage(
                     capture(sentSession),
                     capture(sentText),
                     any(),
@@ -257,7 +258,7 @@ class SlashCommandDispatchRpcTest {
 
             val setCalls = mutableListOf<ConfigSetParams>()
             coEvery {
-                HermesWsClient.call(RpcMethods.CONFIG_SET, capture(setCalls), any(), any())
+                harness.wsClient.call(RpcMethods.CONFIG_SET, capture(setCalls), any(), any())
             } answers {
                 kotlinx.serialization.json.buildJsonObject {
                     put("key", kotlinx.serialization.json.JsonPrimitive("reasoning"))
@@ -275,7 +276,7 @@ class SlashCommandDispatchRpcTest {
             assertEquals(sessionId, params.sessionId)
             assertEquals("global", params.scope)
             assertEquals("high", vm.uiState.value.reasoningLevel)
-            verify(exactly = 0) { HermesWsClient.send(WsMethods.COMMAND_DISPATCH, any(), any()) }
+            verify(exactly = 0) { harness.wsClient.send(WsMethods.COMMAND_DISPATCH, any(), any()) }
         }
 
     @Test
@@ -285,7 +286,7 @@ class SlashCommandDispatchRpcTest {
 
             val setCalls = mutableListOf<ConfigSetParams>()
             coEvery {
-                HermesWsClient.call(RpcMethods.CONFIG_SET, capture(setCalls), any(), any())
+                harness.wsClient.call(RpcMethods.CONFIG_SET, capture(setCalls), any(), any())
             } answers {
                 kotlinx.serialization.json.buildJsonObject {
                     put("key", kotlinx.serialization.json.JsonPrimitive("reasoning"))
@@ -302,7 +303,7 @@ class SlashCommandDispatchRpcTest {
             assertEquals("show", params.value)
             assertEquals(sessionId, params.sessionId)
             assertNull(params.scope)
-            verify(exactly = 0) { HermesWsClient.send(WsMethods.COMMAND_DISPATCH, any(), any()) }
+            verify(exactly = 0) { harness.wsClient.send(WsMethods.COMMAND_DISPATCH, any(), any()) }
             assertEquals(
                 "reasoning: show",
                 vm.uiState.value.messages
@@ -318,7 +319,7 @@ class SlashCommandDispatchRpcTest {
 
             val getCalls = mutableListOf<ConfigGetParams>()
             coEvery {
-                HermesWsClient.call(RpcMethods.CONFIG_GET, capture(getCalls), any(), any())
+                harness.wsClient.call(RpcMethods.CONFIG_GET, capture(getCalls), any(), any())
             } answers {
                 kotlinx.serialization.json.buildJsonObject {
                     put("value", kotlinx.serialization.json.JsonPrimitive("ultra"))
@@ -333,7 +334,7 @@ class SlashCommandDispatchRpcTest {
             val params = getCalls.single()
             assertEquals("reasoning", params.key)
             assertEquals(sessionId, params.sessionId)
-            verify(exactly = 0) { HermesWsClient.send(WsMethods.COMMAND_DISPATCH, any(), any()) }
+            verify(exactly = 0) { harness.wsClient.send(WsMethods.COMMAND_DISPATCH, any(), any()) }
             assertEquals(
                 "reasoning: ultra · display hide",
                 vm.uiState.value.messages
@@ -350,7 +351,7 @@ class SlashCommandDispatchRpcTest {
             val rpcMethods = mutableListOf<String>()
             var sendCalls = 0
             every {
-                HermesWsClient.request(capture(rpcMethods), any(), any(), any())
+                harness.wsClient.request(capture(rpcMethods), any(), any(), any())
             } answers {
                 if (arg<String>(0) == WsMethods.SLASH_EXEC) {
                     CompletableDeferred<Any?>().apply {
@@ -360,7 +361,7 @@ class SlashCommandDispatchRpcTest {
                     CompletableDeferred<Any?>(Unit)
                 }
             }
-            every { HermesWsClient.sendMessage(any(), any(), any(), any()) } answers {
+            every { harness.wsClient.sendMessage(any(), any(), any(), any()) } answers {
                 sendCalls++
                 "queued-msg-1"
             }
@@ -387,7 +388,7 @@ class SlashCommandDispatchRpcTest {
             val sentText = slot<String>()
             val sentQueued = slot<Boolean>()
             every {
-                HermesWsClient.sendMessage(any(), capture(sentText), any(), capture(sentQueued))
+                harness.wsClient.sendMessage(any(), capture(sentText), any(), capture(sentQueued))
             } answers {
                 "queued-msg-1"
             }
@@ -405,7 +406,7 @@ class SlashCommandDispatchRpcTest {
             val (vm, _) = createViewModelWithSession()
 
             every {
-                HermesWsClient.request(any(), any(), any(), any())
+                harness.wsClient.request(any(), any(), any(), any())
             } answers {
                 val d = CompletableDeferred<Any?>()
                 d.completeExceptionally(
@@ -433,7 +434,7 @@ class SlashCommandDispatchRpcTest {
             val methodCalls = mutableListOf<String>()
             val paramsCalls = mutableListOf<Map<String, Any>>()
             every {
-                HermesWsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
+                harness.wsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
             } answers {
                 // Read the method from THIS invocation, not from the shared
                 // capture list: a concurrent request() landing between capture
@@ -482,7 +483,7 @@ class SlashCommandDispatchRpcTest {
 
             val rpcMethods = mutableListOf<String>()
             every {
-                HermesWsClient.request(capture(rpcMethods), any(), any(), any())
+                harness.wsClient.request(capture(rpcMethods), any(), any(), any())
             } answers {
                 if (arg<String>(0) == WsMethods.SLASH_EXEC) {
                     CompletableDeferred<Any?>().apply {
@@ -526,7 +527,7 @@ class SlashCommandDispatchRpcTest {
             val (vm, _) = createViewModelWithSession()
 
             every {
-                HermesWsClient.request(any(), any(), any(), any())
+                harness.wsClient.request(any(), any(), any(), any())
             } answers {
                 val m = arg<String>(0)
                 val d = CompletableDeferred<Any?>()
@@ -562,7 +563,7 @@ class SlashCommandDispatchRpcTest {
             val (vm, _) = createViewModelWithSession()
 
             every {
-                HermesWsClient.request(any(), any(), any(), any())
+                harness.wsClient.request(any(), any(), any(), any())
             } answers {
                 val m = arg<String>(0)
                 val d = CompletableDeferred<Any?>()
@@ -601,7 +602,7 @@ class SlashCommandDispatchRpcTest {
             val methodCalls = mutableListOf<String>()
             val paramsCalls = mutableListOf<Map<String, Any>>()
             every {
-                HermesWsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
+                harness.wsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
             } answers {
                 if (arg<String>(0) == WsMethods.SLASH_EXEC) {
                     CompletableDeferred<Any?>().apply {
@@ -635,7 +636,7 @@ class SlashCommandDispatchRpcTest {
             val methodCalls = mutableListOf<String>()
             val paramsCalls = mutableListOf<Map<String, Any>>()
             every {
-                HermesWsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
+                harness.wsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
             } answers {
                 if (arg<String>(0) == WsMethods.SLASH_EXEC) {
                     CompletableDeferred<Any?>().apply {
@@ -666,7 +667,7 @@ class SlashCommandDispatchRpcTest {
             val methodCalls = mutableListOf<String>()
             val paramsCalls = mutableListOf<Map<String, Any>>()
             every {
-                HermesWsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
+                harness.wsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
             } answers {
                 if (arg<String>(0) == WsMethods.SLASH_EXEC) {
                     CompletableDeferred<Any?>().apply {
@@ -700,7 +701,7 @@ class SlashCommandDispatchRpcTest {
             val methodCalls = mutableListOf<String>()
             val paramsCalls = mutableListOf<Map<String, Any>>()
             every {
-                HermesWsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
+                harness.wsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
             } answers {
                 if (arg<String>(0) == WsMethods.SLASH_EXEC) {
                     CompletableDeferred<Any?>().apply {
@@ -732,7 +733,7 @@ class SlashCommandDispatchRpcTest {
             val paramsCalls = mutableListOf<Map<String, Any>>()
             val sentText = slot<String>()
             every {
-                HermesWsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
+                harness.wsClient.request(capture(methodCalls), capture(paramsCalls), any(), any())
             } answers {
                 val d = CompletableDeferred<Any?>()
                 // Read the method from THIS invocation, not from the shared
@@ -747,7 +748,7 @@ class SlashCommandDispatchRpcTest {
             }
             // submitPrompt() forwards the returned prompt via wsClient.sendMessage.
             every {
-                HermesWsClient.sendMessage(any(), capture(sentText), any(), any())
+                harness.wsClient.sendMessage(any(), capture(sentText), any(), any())
             } answers {
                 val id = "send-msg-1"
                 arg<((String) -> Unit)?>(2)?.invoke(id)
@@ -776,7 +777,7 @@ class SlashCommandDispatchRpcTest {
             val (vm, _) = createViewModelWithSession()
 
             every {
-                HermesWsClient.request(any(), any(), any(), any())
+                harness.wsClient.request(any(), any(), any(), any())
             } answers {
                 val m = arg<String>(0)
                 val d = CompletableDeferred<Any?>()

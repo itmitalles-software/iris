@@ -27,7 +27,6 @@ import io.wutz.apollo.data.remote.HermesApiService
 import io.wutz.apollo.data.remote.NetworkError
 import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
-import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.testutil.MainDispatcherRule
 import io.wutz.apollo.util.UiText
 import kotlinx.coroutines.CompletableDeferred
@@ -105,10 +104,6 @@ class ProfilesViewModelTest {
             val name = firstArg<String>()
             storedHiddenProfiles.remove(name)
         }
-
-        mockkObject(HermesWsClient)
-        every { HermesWsClient.disconnect() } returns Unit
-        every { HermesWsClient.connect() } returns Unit
 
         mockkObject(ProfileSwitchCoordinator)
         coEvery { ProfileSwitchCoordinator.switchProfile(any()) } returns NetworkResult.Success(Unit)

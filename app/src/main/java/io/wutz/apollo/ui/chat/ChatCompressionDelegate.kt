@@ -27,7 +27,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
 
 private const val TAG = "ChatViewModel"
-private const val COMPRESS_TIMEOUT_MS = 300_000L
+internal const val COMPRESS_TIMEOUT_MS = 300_000L
 
 private const val STATUS_ABORTED = "aborted"
 private const val STATUS_PENDING = "pending"

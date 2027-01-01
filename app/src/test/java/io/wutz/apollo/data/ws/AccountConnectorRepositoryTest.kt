@@ -3,6 +3,7 @@ package io.wutz.apollo.data.ws
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import io.wutz.apollo.data.local.AuthManager
@@ -11,6 +12,7 @@ import io.wutz.apollo.data.model.ConnectorError
 import io.wutz.apollo.data.model.ConnectorTool
 import io.wutz.apollo.data.ws.contract.ConnectionAnswer
 import io.wutz.apollo.data.ws.contract.ConnectionRespondParams
+import io.wutz.apollo.data.ws.contract.ConnectionRpcCaller
 import io.wutz.apollo.data.ws.contract.ConnectorOwner
 import io.wutz.apollo.data.ws.contract.ConnectorsOperationStatusParams
 import io.wutz.apollo.data.ws.contract.RpcMethod
@@ -37,22 +39,22 @@ class AccountConnectorRepositoryTest {
 
     @Test fun `account loading handles entitlement errors without broadcasting raw errors`() =
         runTest {
-            mockkObject(HermesWsClient)
+            val mockWs = mockk<HermesWsConnection>()
             coEvery {
-                HermesWsClient.call(any<RpcMethod<Any?, JsonElement>>(), any(), any(), any())
+                mockWs.call(any<RpcMethod<Any?, JsonElement>>(), any(), any(), any())
             } throws
                 HermesWsClient.HermesRpcException(
                     "Connectors are not available.",
                     4031,
                     JsonObject(mapOf("reason" to JsonPrimitive("CONNECTORS_UNAVAILABLE"))),
                 )
-            val repo = HermesAccountConnectorRepository()
+            val repo = HermesAccountConnectorRepository(ConnectionRpcCaller(mockWs, suppressErrorEvent = true))
             assertTrue(repo.listConnectors().errorOrNull() is ConnectorError.Unavailable)
             assertTrue((repo.catalog() as AccountConnectorResult.Failure).error is ConnectorError.Unavailable)
             assertTrue((repo.accounts() as AccountConnectorResult.Failure).error is ConnectorError.Unavailable)
             assertTrue((repo.policy() as AccountConnectorResult.Failure).error is ConnectorError.Unavailable)
             coVerify(exactly = 4) {
-                HermesWsClient.call(any<RpcMethod<Any?, JsonElement>>(), any(), any(), suppressErrorEvent = true)
+                mockWs.call(any<RpcMethod<Any?, JsonElement>>(), any(), any(), suppressErrorEvent = true)
             }
         }
 

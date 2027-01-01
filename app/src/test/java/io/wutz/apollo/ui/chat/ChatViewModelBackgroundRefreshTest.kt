@@ -3,7 +3,6 @@ package io.wutz.apollo.ui.chat
 import io.mockk.every
 import io.mockk.verify
 import io.wutz.apollo.data.ws.ConnectionStatus
-import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.WsEvent
 import io.wutz.apollo.data.ws.WsMethods
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,11 +22,11 @@ class ChatViewModelBackgroundRefreshTest {
     fun `background completion and session updates defer WS refreshes until foreground resume`() =
         runTest {
             var foreground = true
-            every { HermesWsClient.isAppInForeground } answers { foreground }
+            every { harness.wsClient.isAppInForeground } answers { foreground }
             val (vm, sessionId) = harness.createViewModelWithSession(this)
             harness.sentRequestMethods.clear()
             // ViewModel init calls connect() once before the app moves to the background.
-            verify(exactly = 1) { HermesWsClient.connect() }
+            verify(exactly = 1) { harness.wsClient.connect() }
 
             foreground = false
             harness.mockEventsFlow.emit(WsEvent.SessionUpdated(null))
@@ -43,7 +42,7 @@ class ChatViewModelBackgroundRefreshTest {
             assertFalse(harness.sentRequestMethods.any { it.first == WsMethods.SESSION_LIST })
             assertFalse(harness.sentRequestMethods.any { it.first == WsMethods.SESSION_CONTEXT_BREAKDOWN })
             assertFalse(harness.sentRequestMethods.any { it.first == WsMethods.SESSION_USAGE })
-            verify(exactly = 1) { HermesWsClient.connect() }
+            verify(exactly = 1) { harness.wsClient.connect() }
 
             foreground = true
             vm.onForegroundResume()
@@ -61,8 +60,8 @@ class ChatViewModelBackgroundRefreshTest {
     fun `background gateway ready without pending reply defers resume and reconnects on foreground`() =
         runTest {
             var foreground = true
-            every { HermesWsClient.isAppInForeground } answers { foreground }
-            every { HermesWsClient.pendingReply } returns false
+            every { harness.wsClient.isAppInForeground } answers { foreground }
+            every { harness.wsClient.pendingReply } returns false
             val (vm, _) = harness.createViewModelWithSession(this)
             harness.sentRequestMethods.clear()
 
@@ -80,13 +79,13 @@ class ChatViewModelBackgroundRefreshTest {
             vm.onForegroundResume()
             advanceUntilIdle()
 
-            verify(atLeast = 1) { HermesWsClient.connect() }
+            verify(atLeast = 1) { harness.wsClient.connect() }
         }
 
     @Test
     fun `foreground completion refreshes sessions and context usage immediately`() =
         runTest {
-            every { HermesWsClient.isAppInForeground } returns true
+            every { harness.wsClient.isAppInForeground } returns true
             val (_, sessionId) = harness.createViewModelWithSession(this)
             harness.sentRequestMethods.clear()
 

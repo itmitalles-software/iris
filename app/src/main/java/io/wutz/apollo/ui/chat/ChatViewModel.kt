@@ -42,7 +42,10 @@ import io.wutz.apollo.data.ws.ConnectionStatus
 import io.wutz.apollo.data.ws.EventParser
 import io.wutz.apollo.data.ws.HermesProjectsSource
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.data.ws.JsonRpcError
+import io.wutz.apollo.data.ws.ModelCatalogStore
+import io.wutz.apollo.data.ws.ModelOptionsRepository
 import io.wutz.apollo.data.ws.ProjectsSource
 import io.wutz.apollo.data.ws.RPC_METHOD_NOT_FOUND
 import io.wutz.apollo.data.ws.SessionMutations
@@ -52,13 +55,13 @@ import io.wutz.apollo.data.ws.contract.CommandDispatchParams
 import io.wutz.apollo.data.ws.contract.CommandsCatalogParams
 import io.wutz.apollo.data.ws.contract.ConfigGetParams
 import io.wutz.apollo.data.ws.contract.ConfigSetParams
+import io.wutz.apollo.data.ws.contract.ConnectionRpcCaller
+import io.wutz.apollo.data.ws.contract.ConnectionRpcSender
 import io.wutz.apollo.data.ws.contract.DESKTOP_SESSION_SOURCE
 import io.wutz.apollo.data.ws.contract.FileAttachParams
-import io.wutz.apollo.data.ws.contract.HermesRpcCaller
 import io.wutz.apollo.data.ws.contract.ImageAttachBytesParams
 import io.wutz.apollo.data.ws.contract.ProcessStopParams
 import io.wutz.apollo.data.ws.contract.PromptBtwParams
-import io.wutz.apollo.data.ws.contract.QuietHermesRpcCaller
 import io.wutz.apollo.data.ws.contract.RpcMethod
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SessionBranchParams
@@ -73,6 +76,7 @@ import io.wutz.apollo.data.ws.contract.SessionResumeParams
 import io.wutz.apollo.data.ws.contract.SlashExecParams
 import io.wutz.apollo.data.ws.contract.SubagentSteerParams
 import io.wutz.apollo.data.ws.contract.SubagentTailParams
+import io.wutz.apollo.data.ws.contract.TimeoutHermesRpcCaller
 import io.wutz.apollo.data.ws.contract.TypedRpcSender
 import io.wutz.apollo.data.ws.toAny
 import io.wutz.apollo.data.ws.toJsonElement
@@ -135,9 +139,6 @@ private const val TAG = "ChatViewModel"
 
 /** Title of a chat that has no session title (yet). */
 internal const val DEFAULT_CHAT_TITLE = "Hermes"
-private const val MESSAGE_PAGE_SIZE = 150
-private const val MAX_PENDING_RECEIPT_LOOKUPS = 8
-private const val MAX_BACKGROUND_HISTORY_MERGES = 3
 
 internal fun rpcResultMap(result: Any?): Map<*, *>? =
     when (result) {
@@ -145,25 +146,6 @@ internal fun rpcResultMap(result: Any?): Map<*, *>? =
         is Map<*, *> -> result
         else -> null
     }
-
-private data class PreparedAttachment(
-    val attachment: Attachment,
-    val encodedFile: File,
-)
-
-private class QueuedAttachmentTooLargeException(
-    val attachment: Attachment,
-) : Exception("Attachment too large: ${attachment.name}")
-
-private sealed interface PrepareAttachmentResult {
-    data class Success(
-        val prepared: PreparedAttachment,
-    ) : PrepareAttachmentResult
-
-    data object TooLarge : PrepareAttachmentResult
-
-    data object Unreadable : PrepareAttachmentResult
-}
 
 data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
@@ -503,9 +485,14 @@ class ChatViewModel(
     private val sendStore: ChatSendStore = ChatSendStore(application),
     private val voiceNoteRepository: VoiceNoteRepository = VoiceNoteRepository(),
     internal val onCompressionHistoryReplacedForTest: (() -> Unit)? = null,
-    private val projectsSource: ProjectsSource = HermesProjectsSource(),
     private val timing: ChatTimingConfig = ChatTimingConfig.DEFAULT,
-    private val isAppInForeground: () -> Boolean = { HermesWsClient.isAppInForeground },
+    private val wsClient: HermesWsConnection = HermesWsClient,
+    private val projectsSource: ProjectsSource =
+        HermesProjectsSource(
+            isConnected = { wsClient.connectionStatus.value == ConnectionStatus.CONNECTED },
+            caller = ConnectionRpcCaller(wsClient),
+        ),
+    private val isAppInForeground: () -> Boolean = { wsClient.isAppInForeground },
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(application, startCleanup = true)
 
@@ -513,11 +500,11 @@ class ChatViewModel(
         ChatConnectionOperationDelegate { action ->
             when (action) {
                 is ConnectionOperationRequest.Respond -> {
-                    HermesWsClient.call(RpcMethods.CONNECTION_RESPOND, action.params)
+                    wsClient.call(RpcMethods.CONNECTION_RESPOND, action.params)
                 }
 
                 is ConnectionOperationRequest.Wake -> {
-                    HermesWsClient.call(RpcMethods.CONNECTORS_OPERATION_WAKE, action.params)
+                    wsClient.call(RpcMethods.CONNECTORS_OPERATION_WAKE, action.params)
                 }
             }
         }
@@ -591,32 +578,6 @@ class ChatViewModel(
             activeResumeSequence = { activeResumeRequestSequence },
         )
 
-    private data class HardInterruptRequest(
-        val messageId: String,
-        val mainTurnEpoch: Long,
-        val owner: SendOwner,
-    )
-
-    private data class PendingSendReservation(
-        val pending: PendingSend,
-        val userMessage: ChatMessage,
-        val wasStreaming: Boolean,
-        val storageSessionId: String,
-        val agentSessionId: String,
-        val scope: String,
-        val generation: Long,
-        val mainTurnEpoch: Long,
-        val originalPending: PendingSend? = null,
-    )
-
-    private val outgoingRequestById = ConcurrentHashMap<String, String>()
-    private val acceptedTurnEpochById = ConcurrentHashMap<String, Long>()
-    private val hardInterruptRequestById = ConcurrentHashMap<String, HardInterruptRequest>()
-    private val queuedStagingIds = ConcurrentHashMap.newKeySet<String>()
-    private val pendingSendReservationLock = Any()
-    private val pendingSendReservations = mutableListOf<PendingSendReservation>()
-    private var pendingSendReservationJob: Job? = null
-    private var queueDrainJob: Job? = null
     private var mainTurnBusy = false
         set(busy) {
             field = busy
@@ -626,19 +587,18 @@ class ChatViewModel(
         }
 
     private var lastMainCompletionAt = 0L
-    private var lastSubmissionKey: String? = null
-    private var lastSubmissionAt = 0L
     private val sessionGeneration: Long
         get() = sessionContext.generation
     private var mainTurnEpoch = 0L
-    private var lastPendingSendCreatedAt = 0L
 
     private var resumeRequestSequence = 0L
     private var activeResumeRequestSequence = 0L
-    private var hydrationRequestSequence = 0L
-    private var activeHydrationRequestSequence = 0L
     private var resumedGeneration = -1L
-    private var hydratedGeneration = -1L
+    private var hydratedGeneration: Long
+        get() = historyCoordinator.hydratedGeneration
+        set(value) {
+            historyCoordinator.hydratedGeneration = value
+        }
 
     private var runtimeSessionId: String?
         get() = sessionContext.runtimeSessionId
@@ -646,17 +606,6 @@ class ChatViewModel(
             sessionContext.runtimeSessionId = value
         }
 
-    /** Issue #969: Prompt staged before session.create resolves. */
-    private data class PendingPrompt(
-        val text: String,
-        val attachments: List<Attachment>,
-        val wasStreaming: Boolean,
-        val userMessage: ChatMessage,
-        val createdAt: Long,
-        val mainTurnEpoch: Long,
-    )
-
-    private var pendingInitialPrompt: PendingPrompt? = null
     private var searchOlderJob: Job? = null
 
     /** Distinguishes scroll positions saved with this transcript from those of an earlier process. */
@@ -683,18 +632,36 @@ class ChatViewModel(
 
     /** Show the "session gone" notice once the recovery create lands (create wipes messages). */
     private var pendingGoneSessionNotice = false
-    private var historyPager = ChatHistoryPager(MESSAGE_PAGE_SIZE)
-    private var isSyncingMessages = false
-    private var cacheCursor: ChatPersistenceRepository.Cursor? = null
-    private var cacheHasOlder = false
-    private var cacheLoaded = false
-    private var cacheJob: Job? = null
-    private var hydrationJob: Job? = null
-    private var olderJob: Job? = null
-    private var syncJob: Job? = null
-    private var receiptLookupJob: Job? = null
-    private var receiptLookupCursor = 0L
-    private val historyFetchMutex = Mutex()
+    private val historyCoordinator: ChatHistoryCoordinator =
+        ChatHistoryCoordinator(
+            scope = viewModelScope,
+            ioDispatcher = ioDispatcher,
+            historyDispatcher = historyDispatcher,
+            uiState = _uiState,
+            streamingState = _streamingState,
+            repo = repo,
+            sendStore = sendStore,
+            sessionContext = sessionContext,
+            sendScope = ::sendScope,
+            activeProfile = { AuthManager.activeProfileId.value ?: AuthManager.DEFAULT_PROFILE_ID },
+            api = { ApiClient.hermesApi },
+            activeReplyTarget = { ReplyNotificationTracker.getActiveTarget(getApplication()) },
+            gatewayMediaUrl = ::gatewayMediaUrl,
+            isCurrentSessionRequest = { sid, gen -> sid != null && isCurrentSessionRequest(sid, gen) },
+            sessionHasServerPresence = { sessionHasServerPresence },
+            onServerPresenceConfirmed = { sessionHasServerPresence = true },
+            mainTurnBusy = { mainTurnBusy },
+            mainTurnEpoch = { mainTurnEpoch },
+            lastMainCompletionAt = { lastMainCompletionAt },
+            hasAcceptedTurnAtOrBefore = { id, epoch -> sendPipeline.hasAcceptedTurnAtOrBefore(id, epoch) },
+            removePendingSend = ::removePendingSend,
+            markPendingSend = ::markPendingSend,
+            publishPendingSends = ::publishPendingSends,
+            drainPendingQueue = ::drainPendingQueue,
+            releaseUnreferencedSnapshots = ::releaseUnreferencedSnapshots,
+            finishResumeWhenHydrated = ::finishResumeWhenHydrated,
+            handleResumeFailure = ::handleResumeFailure,
+        )
 
     // ── Session resume recovery (desktop parity) ────────────────────────
     // Bounded auto-retry with exponential backoff, mirroring the desktop's
@@ -731,7 +698,7 @@ class ChatViewModel(
             transcriptWriter = transcriptWriter,
             runtimeSessionId = { runtimeSessionId },
             sessionGeneration = { sessionGeneration },
-            latestPaging = { historyPager.latest },
+            latestPaging = { historyCoordinator.latestPaging },
             isCurrent = { sessionId, generation -> isCurrentSessionRequest(sessionId, generation) },
             activeReplyTarget = { ReplyNotificationTracker.getActiveTarget(getApplication()) },
             mediaUrl = ::gatewayMediaUrl,
@@ -746,6 +713,7 @@ class ChatViewModel(
             loadSessions = ::loadSessions,
             handleSessionInfo = ::handleSessionInfo,
             onServerPresenceConfirmed = { sessionHasServerPresence = true },
+            rpc = TimeoutHermesRpcCaller(COMPRESS_TIMEOUT_MS, quiet = true, wsClient = wsClient),
         )
 
     private val contextUsageDelegate: ChatContextUsageDelegate =
@@ -757,6 +725,7 @@ class ChatViewModel(
             runtimeSessionId = { runtimeSessionId },
             isModelSwitchPending = { modelSwitchDelegate.isSwitchPending() },
             applyModelInfo = { info -> modelSwitchDelegate.applyModelInfo(info, AuthManager.currentDataScope()) },
+            rpc = ConnectionRpcCaller(wsClient, suppressErrorEvent = true),
         )
 
     /** `@` context completion for the composer (`complete.path`), see [ChatAtContextDelegate]. */
@@ -766,13 +735,12 @@ class ChatViewModel(
             ioDispatcher = ioDispatcher,
             sessionGeneration = { sessionGeneration },
             runtimeSessionId = { runtimeSessionId },
+            rpc = ConnectionRpcCaller(wsClient, suppressErrorEvent = true),
         )
     internal val atContextState: StateFlow<AtContextState> = atContextDelegate.state
 
     /** The composer's cursor entered, left or moved inside an `@` token ([word] is the whole token). */
     fun onAtWordChanged(word: String?) = atContextDelegate.onWordChanged(word)
-
-    private val wsClient = HermesWsClient
 
     /** True when UI-only refreshes arrived while the app was backgrounded and should run on resume. */
     private var deferredForegroundRefresh: Boolean = false
@@ -834,6 +802,9 @@ class ChatViewModel(
                 requestTracker.trackBranchWhole(id, PendingBranchRequest(generation, params))
                 trackSessionRequest(id, WsMethods.SESSION_BRANCH_WHOLE, generation)
             },
+            rpc = ConnectionRpcCaller(wsClient),
+            quietRpc = ConnectionRpcCaller(wsClient, suppressErrorEvent = true),
+            rpcSender = ConnectionRpcSender(wsClient),
         )
     private val searchDelegate =
         ChatSearchDelegate(
@@ -848,6 +819,51 @@ class ChatViewModel(
         get() = searchDelegate.searchState
     private val attachmentsDelegate = ChatAttachmentsDelegate(uiState = _uiState)
 
+    private val sendPipeline: ChatSendPipeline =
+        ChatSendPipeline(
+            scope = viewModelScope,
+            ioDispatcher = ioDispatcher,
+            uiState = _uiState,
+            streamingState = _streamingState,
+            repo = repo,
+            sendStore = sendStore,
+            wsClient = wsClient,
+            sessionContext = sessionContext,
+            requestTracker = requestTracker,
+            timing = timing,
+            filesDir = { getApplication<Application>().filesDir },
+            cacheDir = { getApplication<Application>().cacheDir },
+            openInputStream = { uri -> getApplication<Application>().contentResolver.openInputStream(uri) },
+            prepareImage = { attachment -> ImageUploadPreparer.prepare(getApplication(), attachment) },
+            sendScope = ::sendScope,
+            correlationScopeId = ::correlationScopeId,
+            mainTurnBusy = { mainTurnBusy },
+            mainTurnEpoch = { mainTurnEpoch },
+            lastMainCompletionAt = { lastMainCompletionAt },
+            sessionHasServerPresence = { sessionHasServerPresence },
+            unstoredSessionIds = unstoredSessionIds,
+            isCurrentSessionRequest = { sid, gen -> sid != null && isCurrentSessionRequest(sid, gen) },
+            isStaleSessionRequest = ::isStaleSessionRequest,
+            trackSessionRequest = { id, method, generation, sessionId, receiptScope, receiptAttempt ->
+                trackSessionRequest(
+                    id = id,
+                    method = method,
+                    generation = generation,
+                    sessionId = sessionId,
+                    receiptScope = receiptScope,
+                    receiptAttempt = receiptAttempt,
+                )
+            },
+            onLastOpenedSessionId = { sessionId -> AuthManager.setLastOpenedSessionId(sessionId) },
+            syncCurrentSession = ::syncCurrentSession,
+            loadSessionMessages = { sessionId, generation -> loadSessionMessages(sessionId, generation) },
+            isModelPickerCommand = { trimmed -> modelSwitchDelegate.isModelPickerCommand(trimmed) },
+            openModelPicker = ::openModelPicker,
+            handleSlashCommand = { trimmed -> slashCommandsDelegate.handleSlashCommand(trimmed) },
+            clearAttachments = ::clearAttachments,
+            addAssistantMessage = ::addAssistantMessage,
+        )
+
     private val mediaDelegate =
         ChatMediaDelegate(
             uiState = _uiState,
@@ -857,6 +873,16 @@ class ChatViewModel(
         )
 
     private val reloginAuthenticator = ChatReloginAuthenticator(ioDispatcher = ioDispatcher)
+
+    private val modelCatalogStore: ModelCatalogStore =
+        if (wsClient === HermesWsClient) {
+            ModelCatalogStore.shared
+        } else {
+            ModelCatalogStore(
+                repository = ModelOptionsRepository(wsClient = wsClient),
+                scope = viewModelScope,
+            )
+        }
 
     private val modelSwitchDelegate =
         ChatModelSwitchDelegate(
@@ -870,6 +896,7 @@ class ChatViewModel(
             handleSlashCommand = { cmd -> slashCommandsDelegate.handleSlashCommand(cmd) },
             fetchContextUsage = { fetchContextUsage() },
             onModelSwitchInitiated = { onModelSwitchInitiated() },
+            getModelOptionsCall = { refresh -> modelCatalogStore.ensureLoaded(forceRefresh = refresh) },
             wsRequest = { params -> wsClient.call(RpcMethods.CONFIG_SET, params) },
         ).apply {
             attachScopeObserver(viewModelScope)
@@ -891,14 +918,7 @@ class ChatViewModel(
             ioDispatcher = ioDispatcher,
             uiState = _uiState,
             runtimeSessionId = { runtimeSessionId },
-            rpc =
-                object : TypedRpcSender {
-                    override fun <P> send(
-                        method: RpcMethod<P, *>,
-                        params: P,
-                        onSent: ((String) -> Unit)?,
-                    ): String = wsClient.send(method, params, onSent)
-                },
+            rpc = ConnectionRpcSender(wsClient),
             trackRequest = { id, method -> trackRequest(id, method) },
             addSystemMessage = { text -> addSystemMessage(text) },
             respondToServerRequest = { id, result -> wsClient.respondToServerRequest(id, result) },
@@ -911,7 +931,7 @@ class ChatViewModel(
             ioDispatcher = ioDispatcher,
             uiState = _uiState,
             runtimeSessionId = { runtimeSessionId },
-            rpc = HermesRpcCaller,
+            rpc = ConnectionRpcCaller(wsClient),
         )
 
     private val noticesDelegate = ChatGatewayNoticesDelegate(viewModelScope, { isCurrentSession(it) })
@@ -937,6 +957,7 @@ class ChatViewModel(
             scope = viewModelScope,
             ioDispatcher = ioDispatcher,
             runtimeSessionId = { sessionContext.effectiveSessionId },
+            wsClient = wsClient,
         )
 
     private val processesDelegate =
@@ -945,6 +966,7 @@ class ChatViewModel(
             scope = viewModelScope,
             ioDispatcher = ioDispatcher,
             runtimeSessionId = { sessionContext.effectiveSessionId },
+            rpc = ConnectionRpcCaller(wsClient, suppressErrorEvent = true),
         )
 
     private val streamingController =
@@ -1041,23 +1063,7 @@ class ChatViewModel(
                     status == ConnectionStatus.AUTH_EXPIRED
                 ) {
                     mainTurnBusy = false
-                    // A gateway acceptance is not a durable REST acknowledgement. Recover even
-                    // receipts whose RPC correlation was already removed, without resending them.
-                    sendStore
-                        .all()
-                        .filter { it.scope == sendScope() && it.state == PendingSendState.ACCEPTED }
-                        .forEach { accepted ->
-                            sendStore.update(accepted.id) { it.copy(requiresExactReconciliation = true) }
-                        }
-                    publishPendingSends()
-                    (outgoingRequestById.values + hardInterruptRequestById.values.map { it.messageId })
-                        .distinct()
-                        .forEach { messageId ->
-                            if (sendStore.all().any { it.id == messageId && it.state == PendingSendState.SENDING }) {
-                                markPendingSend(messageId, PendingSendState.UNKNOWN)
-                                removeUnconfirmedBubble(messageId)
-                            }
-                        }
+                    sendPipeline.onDisconnect()
                     _uiState.update { it.copy(isLoading = false) }
                     subagentsDelegate.closeSubagentTranscript()
                     voiceConversation.abort(VoiceNotice.ConnectionLost)
@@ -1069,26 +1075,19 @@ class ChatViewModel(
                     // handleGatewayReady rebinds it on the re-resume.
                     runtimeSessionId = null
                     resumedGeneration = -1L
-                    hydratedGeneration = -1L
                     activeResumeRequestSequence = ++resumeRequestSequence
-                    activeHydrationRequestSequence = ++hydrationRequestSequence
                     // Preserve metadata so late results and errors are rejected as stale.
                     sessionContext.invalidate()
-                    queueDrainJob?.cancel()
-                    queueDrainJob = null
+                    sendPipeline.cancelQueueDrain()
                     // #129: invalidate and cancel paged work together, including its busy flags.
-                    hydrationJob?.cancel()
-                    olderJob?.cancel()
-                    syncJob?.cancel()
-                    cacheJob?.cancel()
-                    isSyncingMessages = false
+                    historyCoordinator.cancelForDisconnect()
                     resetTimelineState()
                     cancelResumeRetry()
                     _uiState.update {
                         it.copy(isSessionReady = false, isLoadingOlder = false, isResumeRetrying = false)
                     }
                     _uiState.value.currentSessionId?.let { sessionId ->
-                        if (!cacheLoaded) loadCachedMessages(sessionId, sessionGeneration)
+                        historyCoordinator.loadCachedIfNeeded(sessionId)
                     }
                     // Fail any in-flight awaited RPCs so callers don't hang
                     // across the disconnect (delegated to HermesWsClient, issue #526).
@@ -1200,7 +1199,7 @@ class ChatViewModel(
             deferredForegroundRefresh = true
             val currentId = _uiState.value.currentSessionId
             if (wsClient.pendingReply && currentId != null &&
-                (sessionHasServerPresence || mayHaveReachedGateway(currentId))
+                (sessionHasServerPresence || sendPipeline.mayHaveReachedGateway(currentId))
             ) {
                 resumeSession(currentId, sessionGeneration)
             }
@@ -1211,7 +1210,7 @@ class ChatViewModel(
         modelSwitchDelegate.preloadModelOptions()
         val currentId = _uiState.value.currentSessionId
         if (currentId != null) {
-            if (sessionHasServerPresence || mayHaveReachedGateway(currentId)) {
+            if (sessionHasServerPresence || sendPipeline.mayHaveReachedGateway(currentId)) {
                 // Also when the first prompt went out right before the drop: only the gateway knows
                 // whether it arrived. If it did not, [recoverGoneSession] offers it again.
                 resumeSession(currentId, sessionGeneration)
@@ -1222,7 +1221,7 @@ class ChatViewModel(
                 // refreshed and ready for prompts.
                 remintUnpromptedSession(_uiState.value.stagedProject)
             }
-        } else if (pendingInitialPrompt != null) {
+        } else if (sendPipeline.hasPendingInitialPrompt) {
             // The socket dropped while the chat for this first prompt was being created.
             remintUnpromptedSession(_uiState.value.stagedProject)
         } else {
@@ -1272,8 +1271,7 @@ class ChatViewModel(
         if (responseId != null &&
             (!ownsTrackedResponseReceipt(responseId) || hasAcceptedTrackedResponseReceipt(responseId))
         ) {
-            outgoingRequestById.remove(responseId)
-            hardInterruptRequestById.remove(responseId)
+            sendPipeline.forgetTrackedRequest(responseId)
             forgetRequest(responseId)
             return
         }
@@ -1989,139 +1987,30 @@ class ChatViewModel(
 
     // ── RPC response handling ────────────────────────────────────────────
 
-    private fun isAcceptedOutgoingStatus(
-        method: String,
-        status: String?,
-    ): Boolean =
-        when (method) {
-            WsMethods.SESSION_REDIRECT -> status == "redirected" || status == "queued"
-            WsMethods.SESSION_STEER -> status == "queued" || status == "steered"
-            WsMethods.PROMPT_SUBMIT -> status in setOf("streaming", "queued", "redirected", "steered")
-            else -> false
-        }
+    private fun ownsTrackedResponseReceipt(id: String): Boolean = sendPipeline.ownsTrackedResponseReceipt(id)
 
-    /** A stale UI generation does not invalidate an exact ACK for its original receipt. */
-    private fun ownsOutgoingReceipt(
-        request: SessionRequest,
-        messageId: String,
-    ): Boolean =
-        sendStore.all().any {
-            it.id == messageId && it.scope == request.receiptScope &&
-                it.sessionId == request.sessionId && it.attempts == request.receiptAttempt
-        }
-
-    private fun ownsTrackedResponseReceipt(id: String): Boolean {
-        val messageId = outgoingRequestById[id] ?: hardInterruptRequestById[id]?.messageId ?: return true
-        val request = requestTracker.sessionRequest(id) ?: return false
-        return ownsOutgoingReceipt(request, messageId)
-    }
-
-    private fun hasAcceptedTrackedResponseReceipt(id: String): Boolean {
-        val messageId = outgoingRequestById[id] ?: hardInterruptRequestById[id]?.messageId ?: return false
-        return sendStore.all().any { it.id == messageId && it.state == PendingSendState.ACCEPTED }
-    }
+    private fun hasAcceptedTrackedResponseReceipt(id: String): Boolean =
+        sendPipeline.hasAcceptedTrackedResponseReceipt(id)
 
     private fun settleStaleOutgoingResult(
         requestId: String,
         method: String,
         result: Any?,
         request: SessionRequest,
-    ) {
-        val messageId = outgoingRequestById.remove(requestId) ?: return
-        val receipt = sendStore.all().firstOrNull { it.id == messageId } ?: return
-        if (receipt.scope != request.receiptScope || receipt.sessionId != request.sessionId ||
-            receipt.attempts != request.receiptAttempt
-        ) {
-            return
-        }
-        val resultMap = rpcResultMap(result)
-        if (!isAcceptedOutgoingStatus(method, resultMap?.get("status") as? String)) {
-            if (receipt.state == PendingSendState.SENDING) markPendingSend(messageId, PendingSendState.UNKNOWN)
-            return
-        }
-        sendStore.update(messageId) {
-            it.copy(
-                state = PendingSendState.ACCEPTED,
-                userRowId = positiveRowId(resultMap?.get("user_row_id")) ?: it.userRowId,
-                requiresExactReconciliation = true,
-            )
-        }
-        publishPendingSends()
-        if (receipt.sessionId == _uiState.value.currentSessionId) drainPendingQueue()
-    }
+    ) = sendPipeline.settleStaleOutgoingResult(requestId, method, result, request)
 
     private fun settleOutgoingResult(
         requestId: String,
         method: String,
         result: Any?,
-    ) {
-        val messageId = outgoingRequestById.remove(requestId) ?: return
-        val resultMap = rpcResultMap(result)
-        val status = resultMap?.get("status") as? String
-        val accepted = isAcceptedOutgoingStatus(method, status)
-        when {
-            accepted -> {
-                // #1427: a gateway-queued prompt belongs to a future turn, not the
-                // completion currently on screen. Keep it live until that turn is verified.
-                val receipt = sendStore.all().firstOrNull { it.id == messageId }
-                acceptedTurnEpochById[messageId] =
-                    if (status == "queued" ||
-                        (!mainTurnBusy && (receipt == null || lastMainCompletionAt < receipt.createdAt))
-                    ) {
-                        mainTurnEpoch + 1
-                    } else {
-                        mainTurnEpoch
-                    }
-                // #1285: the submit ack names the row written for THIS input. Absent = unproven.
-                positiveRowId(resultMap?.get("user_row_id"))?.let { rowId ->
-                    sendStore.update(messageId) { it.copy(userRowId = rowId) }
-                    _uiState.update { state ->
-                        state.copy(
-                            messages =
-                                state.messages.map {
-                                    if (it.id == messageId &&
-                                        it.serverRowId == null
-                                    ) {
-                                        it.copy(serverRowId = rowId)
-                                    } else {
-                                        it
-                                    }
-                                },
-                        )
-                    }
-                }
-                markPendingSend(messageId, PendingSendState.ACCEPTED)
-                if (sendStore.all().any { it.id == messageId && lastMainCompletionAt >= it.createdAt }) {
-                    refreshSendReceipts()
-                }
-            }
-
-            status == "rejected" && method != WsMethods.PROMPT_SUBMIT -> {
-                removeUnconfirmedBubble(messageId)
-                sendStore.update(messageId) { it.copy(mode = BusySendMode.QUEUE, state = PendingSendState.QUEUED) }
-                publishPendingSends()
-                drainPendingQueue()
-            }
-
-            status == "rejected" -> {
-                markPendingSend(messageId, PendingSendState.REJECTED)
-                removeUnconfirmedBubble(messageId)
-            }
-
-            else -> {
-                markPendingSend(messageId, PendingSendState.UNKNOWN)
-                removeUnconfirmedBubble(messageId)
-            }
-        }
-    }
+    ) = sendPipeline.settleOutgoingResult(requestId, method, result)
 
     private fun handleRpcResult(
         id: String,
         result: Any?,
     ) {
         if (!ownsTrackedResponseReceipt(id)) {
-            outgoingRequestById.remove(id)
-            hardInterruptRequestById.remove(id)
+            sendPipeline.forgetTrackedRequest(id)
             forgetRequest(id)
             return
         }
@@ -2130,12 +2019,7 @@ class ChatViewModel(
         val request = completed.request
         if (request != null && isStaleSessionRequest(request)) {
             settleStaleOutgoingResult(id, method, result, request)
-            hardInterruptRequestById.remove(id)?.let { tracked ->
-                val receipt = sendStore.all().firstOrNull { it.id == tracked.messageId }
-                if (receipt?.state == PendingSendState.SENDING) {
-                    markPendingSend(tracked.messageId, PendingSendState.UNKNOWN)
-                }
-            }
+            sendPipeline.handleStaleHardInterruptResult(id)
             return
         }
         if (method == WsMethods.PROMPT_SUBMIT ||
@@ -2184,7 +2068,7 @@ class ChatViewModel(
                 currentSessionId = storageId,
                 isSessionReady = true,
                 isLoading = false,
-                messages = if (pendingInitialPrompt != null) it.messages else emptyList(),
+                messages = if (sendPipeline.hasPendingInitialPrompt) it.messages else emptyList(),
                 chatTitle = DEFAULT_CHAT_TITLE,
                 usedContextTokens = null,
                 fullContextTokens = null,
@@ -2195,11 +2079,7 @@ class ChatViewModel(
                 compressionStatus = null,
             )
         }
-        sendStore
-            .all()
-            .filter { it.scope == sendScope() && it.sessionId == UNSENT_NEW_CHAT_ID }
-            .forEach { unsent -> sendStore.update(unsent.id) { it.copy(sessionId = storageId) } }
-        publishPendingSends()
+
         // A gone-session recovery just landed — announce it now that
         // the message list has been reset by the create.
         if (pendingGoneSessionNotice) {
@@ -2216,32 +2096,7 @@ class ChatViewModel(
         fetchContextUsage()
 
         // Issue #969: Drain prompt queued while session creation was in-flight.
-        val pending = pendingInitialPrompt
-        pendingInitialPrompt = null
-        if (pending != null) {
-            enqueuePendingSendReservation(
-                PendingSendReservation(
-                    pending =
-                        PendingSend(
-                            id = pending.userMessage.id,
-                            scope = sendScope(),
-                            sessionId = storageId,
-                            text = pending.text,
-                            attachments = pending.attachments,
-                            mode = BusySendMode.CORRECT,
-                            state = PendingSendState.SENDING,
-                            createdAt = pending.createdAt,
-                        ),
-                    userMessage = pending.userMessage,
-                    wasStreaming = pending.wasStreaming,
-                    storageSessionId = storageId,
-                    agentSessionId = runtimeId,
-                    scope = sendScope(),
-                    generation = sessionGeneration,
-                    mainTurnEpoch = pending.mainTurnEpoch,
-                ),
-            )
-        }
+        sendPipeline.onSessionCreated(storageId, runtimeId)
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -2448,7 +2303,7 @@ class ChatViewModel(
         id: String,
         result: Any?,
     ) {
-        val hardInterrupt = hardInterruptRequestById.remove(id)
+        val hardInterrupt = sendPipeline.consumeHardInterrupt(id)
         val status = rpcResultMap(result)?.get("status")
         val targetsCurrentTurn = hardInterrupt == null || hardInterrupt.mainTurnEpoch == mainTurnEpoch
         if (targetsCurrentTurn && status in setOf("interrupted", "not_interrupted")) {
@@ -2476,55 +2331,7 @@ class ChatViewModel(
             mainTurnBusy = false
         }
         hardInterrupt?.let { tracked ->
-            val messageId = tracked.messageId
-            val row = sendStore.all().firstOrNull { it.id == messageId } ?: return@let
-            when {
-                !targetsCurrentTurn && status in setOf("interrupted", "not_interrupted") -> {
-                    // The replacement is known unsent, but this successful interrupt
-                    // result belongs to an older turn. Wait behind the newer turn.
-                    sendStore.update(messageId) {
-                        it.copy(state = PendingSendState.QUEUED, mode = BusySendMode.QUEUE)
-                    }
-                    publishPendingSends()
-                }
-
-                status == "interrupted" -> {
-                    val message =
-                        _uiState.value.messages.firstOrNull { it.id == row.id }
-                            ?: ChatMessage(
-                                id = row.id,
-                                role = MessageRole.USER,
-                                content = row.text,
-                                attachments = row.attachments,
-                            )
-                    dispatchPrompt(
-                        text = row.text,
-                        attachments = row.attachments,
-                        wasStreaming = false,
-                        storageSessionId = row.sessionId,
-                        agentSessionId = tracked.owner.agentSessionId,
-                        userMessage = message,
-                        mode = BusySendMode.INTERRUPT,
-                        queued = true,
-                        owner = tracked.owner,
-                        pendingReceipt = row,
-                        outboundAlreadyStarted = true,
-                    )
-                }
-
-                status == "not_interrupted" -> {
-                    sendStore.update(messageId) {
-                        it.copy(state = PendingSendState.QUEUED, mode = BusySendMode.QUEUE)
-                    }
-                    publishPendingSends()
-                    drainPendingQueue()
-                }
-
-                else -> {
-                    markPendingSend(messageId, PendingSendState.UNKNOWN)
-                    removeUnconfirmedBubble(messageId)
-                }
-            }
+            sendPipeline.dispatchHardInterruptReplacement(tracked, status, targetsCurrentTurn)
         }
     }
 
@@ -2603,8 +2410,7 @@ class ChatViewModel(
         error: Any?,
     ) {
         if (!ownsTrackedResponseReceipt(id) || hasAcceptedTrackedResponseReceipt(id)) {
-            outgoingRequestById.remove(id)
-            hardInterruptRequestById.remove(id)
+            sendPipeline.forgetTrackedRequest(id)
             forgetRequest(id)
             return
         }
@@ -2613,21 +2419,7 @@ class ChatViewModel(
         val request = completed.request
         val pendingBranch = completed.pendingBranch
         if (request != null && isStaleSessionRequest(request)) {
-            outgoingRequestById.remove(id)?.let { messageId ->
-                if (ownsOutgoingReceipt(request, messageId) &&
-                    sendStore.all().any { it.id == messageId && it.state == PendingSendState.SENDING }
-                ) {
-                    markPendingSend(messageId, PendingSendState.UNKNOWN)
-                }
-            }
-            hardInterruptRequestById.remove(id)?.let { tracked ->
-                val receipt = sendStore.all().firstOrNull { it.id == tracked.messageId }
-                if (request != null && ownsOutgoingReceipt(request, tracked.messageId) &&
-                    receipt?.state == PendingSendState.SENDING
-                ) {
-                    markPendingSend(tracked.messageId, PendingSendState.UNKNOWN)
-                }
-            }
+            sendPipeline.handleStaleRpcError(id, request)
             return
         }
         val errorMsg =
@@ -2636,27 +2428,7 @@ class ChatViewModel(
                 else -> error.toString()
             }
 
-        val messageId = outgoingRequestById.remove(id)
-        if (messageId != null) {
-            val code = (error as? JsonRpcError)?.code
-            val correction = method == WsMethods.SESSION_REDIRECT || method == WsMethods.SESSION_STEER
-            if (correction && code in setOf(4001, 4009, 4010)) {
-                removeUnconfirmedBubble(messageId)
-                sendStore.update(messageId) { it.copy(mode = BusySendMode.QUEUE, state = PendingSendState.QUEUED) }
-                publishPendingSends()
-                drainPendingQueue()
-            } else {
-                markPendingSend(
-                    messageId,
-                    if (code != null && code in 4000..4999) PendingSendState.REJECTED else PendingSendState.UNKNOWN,
-                )
-                removeUnconfirmedBubble(messageId)
-            }
-        }
-        hardInterruptRequestById.remove(id)?.let { tracked ->
-            markPendingSend(tracked.messageId, PendingSendState.UNKNOWN)
-            removeUnconfirmedBubble(tracked.messageId)
-        }
+        sendPipeline.handleRpcError(id, method, error)
 
         if (method == WsMethods.PROMPT_SUBMIT && !mainTurnBusy) {
             // A prompt rejection can arrive before message.start, leaving the
@@ -2688,20 +2460,7 @@ class ChatViewModel(
         }
 
         if (method == WsMethods.SESSION_CREATE) {
-            val pending = pendingInitialPrompt
-            pendingInitialPrompt = null
-            publishPendingSends()
-            if (pending != null) {
-                _uiState.update {
-                    it.copy(
-                        messages = it.messages.filterNot { message -> message.id == pending.userMessage.id },
-                        pendingAttachments = pending.attachments + it.pendingAttachments,
-                        composerTextToRestore = pending.text,
-                        isAgentTyping = false,
-                        errorMessage = UiText.res(R.string.chat_msg_create_session_failed, errorMsg),
-                    )
-                }
-            }
+            sendPipeline.onSessionCreateError(errorMsg)
         }
 
         if (method == WsMethods.SESSION_BRANCH_WHOLE) {
@@ -2737,7 +2496,8 @@ class ChatViewModel(
         viewModelScope.launch {
             val branchedId =
                 try {
-                    SessionMutations(QuietHermesRpcCaller).branch(params.sessionId, params.name)
+                    SessionMutations(ConnectionRpcCaller(wsClient, suppressErrorEvent = true))
+                        .branch(params.sessionId, params.name)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -2774,1053 +2534,43 @@ class ChatViewModel(
             AuthManager.activeProfileId.value ?: AuthManager.DEFAULT_PROFILE_ID,
         ).joinToString("\u001f")
 
-    private fun isCurrentSendContext(
-        scope: String,
-        storageSessionId: String,
-        agentSessionId: String,
-        generation: Long,
-    ): Boolean = sessionContext.isCurrentSend(scope, storageSessionId, agentSessionId, generation)
+    private fun keepPromptsOfUnstoredChat(provenGone: Boolean = false) =
+        sendPipeline.keepPromptsOfUnstoredChat(provenGone)
 
-    private fun isCurrentSendContext(owner: SendOwner): Boolean = sessionContext.isCurrentSend(owner)
+    private fun publishPendingSends() = sendPipeline.publishPendingSends()
 
-    private fun captureSendOwner(
-        storageSessionId: String,
-        agentSessionId: String,
-        scope: String = sendScope(),
-        generation: Long = sessionGeneration,
-    ): SendOwner = sessionContext.captureSendOwner(storageSessionId, agentSessionId, scope, generation)
-
-    /** Context invalidation and synchronous WS enqueue are serialized on Main. */
-    private suspend fun <T> withCurrentSendOwner(
-        owner: SendOwner,
-        action: () -> T,
-    ): T? =
-        withContext(Dispatchers.Main.immediate) {
-            if (isCurrentSendContext(owner)) action() else null
-        }
-
-    private fun restoreKnownUnsentReceipt(
-        attempted: PendingSend,
-        rollback: PendingSend?,
-        deleteSnapshot: Boolean,
-    ) {
-        if (rollback != null) sendStore.put(rollback) else sendStore.remove(attempted.id)
-        publishPendingSends()
-        if (deleteSnapshot && rollback?.attachments.orEmpty().none { it.uri.startsWith("file:", ignoreCase = true) }) {
-            viewModelScope.launch(ioDispatcher) { deleteQueuedAttachmentSnapshot(attempted.id) }
-        }
-    }
-
-    /**
-     * The chat, server or connection changed before anything was submitted. The composer is already
-     * empty, so a brand-new prompt stays in its own chat as "not sent" (retry, edit or remove)
-     * instead of vanishing. A row that existed before returns to its previous state.
-     */
-    private fun retainPromptAfterOwnerLoss(
-        attempted: PendingSend,
-        rollback: PendingSend?,
-        deleteSnapshot: Boolean,
-    ) {
-        if (rollback != null) {
-            restoreKnownUnsentReceipt(attempted, rollback, deleteSnapshot)
-            return
-        }
-        val moved = sendStore.all().firstOrNull { it.id == attempted.id && it.sessionId != attempted.sessionId }
-        when {
-            moved == null -> {
-                val isUnstored = attempted.sessionId in unstoredSessionIds
-                sendStore.put(
-                    attempted.copy(
-                        state = PendingSendState.REJECTED,
-                        sessionId = if (isUnstored) unsentPromptChatId() else attempted.sessionId,
-                    ),
-                )
-            }
-
-            // Already offered again in a newer chat; only the attachment copies made meanwhile are news.
-            moved.state == PendingSendState.REJECTED -> {
-                sendStore.put(
-                    moved.copy(
-                        attachments = attempted.attachments,
-                        requiresAttachmentRecovery = attempted.requiresAttachmentRecovery,
-                    ),
-                )
-            }
-        }
-        publishPendingSends()
-        _uiState.update { state -> state.copy(messages = state.messages.filterNot { it.id == attempted.id }) }
-        viewModelScope.launch(ioDispatcher) { repo.deleteMessage(attempted.id) }
-    }
-
-    /** Where a prompt of a chat that was never stored is offered again: the open new chat, else the next one. */
-    private fun unsentPromptChatId(): String =
-        _uiState.value.currentSessionId?.takeUnless { sessionHasServerPresence } ?: UNSENT_NEW_CHAT_ID
-
-    private fun unsentRows(sessionId: String): List<PendingSend> =
-        sendStore.all().filter { it.scope == sendScope() && it.sessionId == sessionId }
-
-    private fun mayHaveReachedGateway(sessionId: String): Boolean =
-        unsentRows(sessionId).any {
-            it.state == PendingSendState.ACCEPTED ||
-                it.state == PendingSendState.UNKNOWN ||
-                (it.state == PendingSendState.SENDING && it.id in outgoingRequestById.values)
-        }
-
-    /**
-     * Call before leaving the open chat. The gateway stores a chat only with its first prompt; until then
-     * the chat is not in the history, so prompts kept under its id could never be reached again. They
-     * wait for the next new chat as "not sent" instead.
-     */
-    private fun keepPromptsOfUnstoredChat(provenGone: Boolean = false) {
-        pendingInitialPrompt?.let { pending ->
-            pendingInitialPrompt = null
-            sendStore.put(
-                PendingSend(
-                    id = pending.userMessage.id,
-                    scope = sendScope(),
-                    sessionId = UNSENT_NEW_CHAT_ID,
-                    text = pending.text,
-                    attachments = pending.attachments,
-                    mode = BusySendMode.CORRECT,
-                    state = PendingSendState.REJECTED,
-                    createdAt = pending.createdAt,
-                ),
-            )
-        }
-        val leaving = _uiState.value.currentSessionId ?: return
-        if (sessionHasServerPresence || (!provenGone && mayHaveReachedGateway(leaving))) return
-        unstoredSessionIds += leaving
-        unsentRows(leaving).forEach { row ->
-            sendStore.put(row.copy(sessionId = UNSENT_NEW_CHAT_ID, state = PendingSendState.REJECTED))
-        }
-    }
-
-    /** Commit/claim and enqueue the first RPC without releasing Main ownership. */
-    private suspend fun <T> commitReceiptAndEnqueue(
-        owner: SendOwner,
-        attempted: PendingSend,
-        rollback: PendingSend?,
-        deleteSnapshotOnRollback: Boolean,
-        enqueue: () -> T,
-    ): T? =
-        withContext(Dispatchers.Main.immediate) {
-            if (!isCurrentSendContext(owner)) {
-                retainPromptAfterOwnerLoss(attempted, rollback, deleteSnapshotOnRollback)
-                return@withContext null
-            }
-            sendStore.put(attempted)
-            publishPendingSends()
-            // Store callbacks can re-enter profile selection.
-            if (!isCurrentSendContext(owner)) {
-                retainPromptAfterOwnerLoss(attempted, rollback, deleteSnapshotOnRollback)
-                return@withContext null
-            }
-            enqueue()
-        }
-
-    private fun deleteQueuedAttachmentSnapshot(messageId: String) {
-        File(getApplication<Application>().filesDir, "chat-send/$messageId").deleteRecursively()
-    }
-
-    @Synchronized
-    private fun nextPendingSendCreatedAt(): Long {
-        lastPendingSendCreatedAt = maxOf(System.currentTimeMillis(), lastPendingSendCreatedAt + 1L)
-        return lastPendingSendCreatedAt
-    }
-
-    private fun hasPendingSendReservation(
-        scope: String,
-        sessionId: String?,
-    ): Boolean =
-        synchronized(pendingSendReservationLock) {
-            pendingSendReservations.any { it.scope == scope && it.storageSessionId == sessionId }
-        }
-
-    private fun enqueuePendingSendReservation(reservation: PendingSendReservation) {
-        synchronized(pendingSendReservationLock) { pendingSendReservations += reservation }
-        startPendingSendReservationDrain()
-    }
-
-    @Synchronized
-    private fun startPendingSendReservationDrain() {
-        if (pendingSendReservationJob?.isActive == true) return
-        pendingSendReservationJob =
-            viewModelScope.launch(ioDispatcher) {
-                try {
-                    while (true) {
-                        val reservation =
-                            synchronized(pendingSendReservationLock) { pendingSendReservations.firstOrNull() }
-                                ?: break
-                        try {
-                            processPendingSendReservation(reservation)
-                        } finally {
-                            synchronized(pendingSendReservationLock) {
-                                pendingSendReservations.removeAll { it.pending.id == reservation.pending.id }
-                            }
-                        }
-                    }
-                } finally {
-                    pendingSendReservationJob = null
-                    if (synchronized(pendingSendReservationLock) { pendingSendReservations.isNotEmpty() }) {
-                        startPendingSendReservationDrain()
-                    } else {
-                        drainPendingQueue()
-                    }
-                }
-            }
-    }
-
-    private suspend fun processPendingSendReservation(reservation: PendingSendReservation) {
-        val owner =
-            captureSendOwner(
-                reservation.storageSessionId,
-                reservation.agentSessionId,
-                reservation.scope,
-                reservation.generation,
-            )
-        try {
-            var staged = stageQueuedAttachments(reservation.pending).copy(requiresAttachmentRecovery = false)
-            kotlinx.coroutines.yield()
-            if (withCurrentSendOwner(owner) { true } != true) {
-                if (reservation.originalPending == null) retainPromptAfterOwnerLoss(staged, null, false)
-                return
-            }
-            if (reservation.wasStreaming &&
-                staged.mode == BusySendMode.INTERRUPT &&
-                reservation.mainTurnEpoch != mainTurnEpoch
-            ) {
-                staged = staged.copy(mode = BusySendMode.QUEUE, state = PendingSendState.QUEUED)
-            }
-            val stagedMessage =
-                reservation.userMessage.copy(
-                    attachments = staged.attachments.takeIf { it.isNotEmpty() },
-                )
-            if (withCurrentSendOwner(owner) {
-                    _uiState.update { state ->
-                        val messages =
-                            if (state.messages.any { it.id == stagedMessage.id }) {
-                                state.messages.map { if (it.id == stagedMessage.id) stagedMessage else it }
-                            } else {
-                                state.messages + stagedMessage
-                            }
-                        state.copy(messages = messages, isSending = true)
-                    }
-                    true
-                } != true
-            ) {
-                if (reservation.originalPending == null) retainPromptAfterOwnerLoss(staged, null, false)
-                return
-            }
-
-            when {
-                staged.state == PendingSendState.QUEUED -> {
-                    val committed =
-                        withContext(Dispatchers.Main.immediate) {
-                            if (!isCurrentSendContext(owner)) {
-                                if (reservation.originalPending == null) {
-                                    retainPromptAfterOwnerLoss(staged, null, false)
-                                }
-                                return@withContext false
-                            }
-                            sendStore.put(staged)
-                            publishPendingSends()
-                            if (!isCurrentSendContext(owner)) {
-                                retainPromptAfterOwnerLoss(
-                                    staged,
-                                    reservation.originalPending,
-                                    deleteSnapshot = reservation.originalPending != null,
-                                )
-                                false
-                            } else {
-                                true
-                            }
-                        }
-                    if (committed) repo.persistMessage(stagedMessage, owner.storageSessionId)
-                }
-
-                reservation.wasStreaming && staged.mode == BusySendMode.INTERRUPT -> {
-                    commitReceiptAndEnqueue(
-                        owner,
-                        staged,
-                        reservation.originalPending,
-                        deleteSnapshotOnRollback = true,
-                    ) {
-                        wsClient.send(
-                            RpcMethods.SESSION_INTERRUPT,
-                            SessionInterruptParams(owner.agentSessionId),
-                            onSent = { id -> trackHardInterrupt(id, staged.id, owner, reservation.mainTurnEpoch) },
-                        )
-                    }
-                }
-
-                else -> {
-                    dispatchPrompt(
-                        text = staged.text,
-                        attachments = staged.attachments,
-                        wasStreaming = reservation.wasStreaming,
-                        storageSessionId = owner.storageSessionId,
-                        agentSessionId = owner.agentSessionId,
-                        userMessage = stagedMessage,
-                        mode = if (reservation.wasStreaming) staged.mode else BusySendMode.CORRECT,
-                        owner = owner,
-                        pendingReceipt = staged,
-                        rollbackReceipt = reservation.originalPending,
-                        deleteSnapshotOnRollback = true,
-                    ).join()
-                }
-            }
-        } catch (e: Exception) {
-            if (reservation.originalPending != null) {
-                sendStore.put(reservation.originalPending)
-            } else {
-                sendStore.remove(reservation.pending.id)
-                deleteQueuedAttachmentSnapshot(reservation.pending.id)
-            }
-            publishPendingSends()
-            if (e is CancellationException) throw e
-            if (withCurrentSendOwner(owner) { true } == true) {
-                if (reservation.originalPending == null) {
-                    _uiState.update { state ->
-                        state.copy(
-                            messages = state.messages.filterNot { it.id == reservation.pending.id },
-                            pendingAttachments = reservation.pending.attachments + state.pendingAttachments,
-                            composerTextToRestore = reservation.pending.text,
-                            errorMessage =
-                                if (e is QueuedAttachmentTooLargeException) {
-                                    attachmentTooLargeMessage(e.attachment)
-                                } else {
-                                    UiText.res(R.string.chat_msg_retain_attachment_failed)
-                                },
-                        )
-                    }
-                } else if (e is QueuedAttachmentTooLargeException) {
-                    _uiState.update { it.copy(errorMessage = attachmentTooLargeMessage(e.attachment)) }
-                }
-                publishPendingSends()
-            }
-        }
-    }
-
-    private fun publishPendingSends() {
-        val sessionId = _uiState.value.currentSessionId
-        val scope = sendScope()
-        val current = sendStore.all().filter { it.scope == scope && it.sessionId == sessionId }
-        _uiState.update {
-            it.copy(
-                pendingSends = current,
-                isSending =
-                    pendingInitialPrompt != null || current.any { row -> row.state == PendingSendState.SENDING },
-            )
-        }
-    }
-
-    private fun trackOutgoingRequest(
-        requestId: String,
-        messageId: String,
-        method: String,
-        generation: Long,
-        sessionId: String,
-    ) {
-        outgoingRequestById[requestId] = messageId
-        val receipt = sendStore.all().firstOrNull { it.id == messageId }
-        trackSessionRequest(
-            requestId,
-            method,
-            generation,
-            sessionId = sessionId,
-            receiptScope = receipt?.scope,
-            receiptAttempt = receipt?.attempts,
-        )
-        scheduleOutgoingRequestExpiry(requestId)
-    }
-
-    private fun scheduleOutgoingRequestExpiry(requestId: String) {
-        val expiryMs = timing.outgoingRequestExpiryMs ?: return
-        viewModelScope.launch {
-            delay(expiryMs)
-            expireOutgoingRequest(requestId)
-        }
-    }
-
-    internal fun expireOutgoingRequest(requestId: String) {
-        val messageId =
-            outgoingRequestById[requestId]
-                ?: hardInterruptRequestById[requestId]?.messageId
-                ?: return
-        val request = requestTracker.sessionRequest(requestId) ?: return
-        if (!ownsOutgoingReceipt(request, messageId)) return
-        if (sendStore.all().any { it.id == messageId && it.state == PendingSendState.SENDING }) {
-            markPendingSend(messageId, PendingSendState.UNKNOWN)
-            if (!isStaleSessionRequest(request)) removeUnconfirmedBubble(messageId)
-        }
-    }
-
-    private fun trackHardInterrupt(
-        requestId: String,
-        messageId: String,
-        owner: SendOwner,
-        interruptedTurnEpoch: Long,
-    ) {
-        hardInterruptRequestById[requestId] = HardInterruptRequest(messageId, interruptedTurnEpoch, owner)
-        val receipt = sendStore.all().firstOrNull { it.id == messageId }
-        trackSessionRequest(
-            requestId,
-            WsMethods.SESSION_INTERRUPT,
-            owner.generation,
-            sessionId = owner.storageSessionId,
-            receiptScope = receipt?.scope,
-            receiptAttempt = receipt?.attempts,
-        )
-        scheduleOutgoingRequestExpiry(requestId)
-    }
+    internal fun expireOutgoingRequest(requestId: String) = sendPipeline.expireOutgoingRequest(requestId)
 
     private fun markPendingSend(
         messageId: String,
         state: PendingSendState,
-    ) {
-        sendStore.update(messageId) { it.copy(state = state) }
-        if (state != PendingSendState.ACCEPTED) acceptedTurnEpochById.remove(messageId)
-        publishPendingSends()
-        // #1427: settled/uncertain receipts remain recoverable, but cannot freeze later sends.
-        if (state != PendingSendState.SENDING) drainPendingQueue()
-    }
+    ) = sendPipeline.markPendingSend(messageId, state)
 
-    private fun removePendingSend(messageId: String) {
-        acceptedTurnEpochById.remove(messageId)
-        sendStore.remove(messageId)
-        // #1459: the receipt is settled, but a visible bubble may still load this private file.
-        // Release it only once the transcript no longer references it (see releaseUnreferencedSnapshots).
-        if (!visibleBubbleReferencesSnapshot(messageId)) {
-            viewModelScope.launch(ioDispatcher) { deleteQueuedAttachmentSnapshot(messageId) }
-        }
-        publishPendingSends()
-    }
+    private fun removePendingSend(messageId: String) = sendPipeline.removePendingSend(messageId)
 
-    private fun visibleBubbleReferencesSnapshot(messageId: String): Boolean =
-        _uiState.value.messages.any { message ->
-            message.id == messageId && message.attachments.orEmpty().any { it.uri.startsWith("file:", true) }
-        }
+    private fun releaseUnreferencedSnapshots() = sendPipeline.releaseUnreferencedSnapshots()
 
-    /**
-     * Delete staged snapshots that no receipt, reservation or visible bubble can still read. Called after a
-     * history merge, when a confirmed gateway image may have replaced the local file source.
-     */
-    private fun releaseUnreferencedSnapshots() {
-        viewModelScope.launch(ioDispatcher) {
-            // Best-effort housekeeping: never let it disturb the history merge that triggered it.
-            val root = runCatching { File(getApplication<Application>().filesDir, "chat-send") }.getOrNull()
-            val dirs = root?.listFiles { file -> file.isDirectory } ?: return@launch
-            val receipts = sendStore.all().mapTo(mutableSetOf()) { it.id }
-            dirs.forEach { dir ->
-                val id = dir.name
-                val reserved =
-                    synchronized(pendingSendReservationLock) { pendingSendReservations.any { it.pending.id == id } }
-                if (id in receipts || reserved || queuedStagingIds.contains(id)) return@forEach
-                if (withContext(Dispatchers.Main.immediate) { visibleBubbleReferencesSnapshot(id) }) return@forEach
-                dir.deleteRecursively()
-            }
-        }
-    }
+    private fun retireReceiptForPersistedTurn(turn: PersistedTurn?) = sendPipeline.retireReceiptForPersistedTurn(turn)
 
-    /**
-     * #1285: only a complete receipt proves the whole turn is durable, and only the receipt
-     * already bound to that exact `user_row_id` is retired. Partial or id-less receipts leave
-     * every local row to REST reconciliation; no row is ever inferred from text or position.
-     */
-    private fun retireReceiptForPersistedTurn(turn: PersistedTurn?) {
-        val userRowId = turn?.userRowId?.takeIf { turn.complete } ?: return
-        val sessionId = _uiState.value.currentSessionId ?: return
-        val scope = sendScope()
-        sendStore
-            .all()
-            .filter {
-                it.scope == scope &&
-                    it.sessionId == sessionId &&
-                    it.userRowId == userRowId &&
-                    it.state in setOf(PendingSendState.SENDING, PendingSendState.ACCEPTED, PendingSendState.UNKNOWN)
-            }.forEach { removePendingSend(it.id) }
-    }
+    private fun removeUnconfirmedBubble(messageId: String) = sendPipeline.removeUnconfirmedBubble(messageId)
 
-    private fun removeUnconfirmedBubble(messageId: String) {
-        val row = _uiState.value.messages.firstOrNull { it.id == messageId && it.canonicalRestId == null } ?: return
-        _uiState.update { state -> state.copy(messages = state.messages.filterNot { it.id == row.id }) }
-        viewModelScope.launch(ioDispatcher) { repo.deleteMessage(row.id) }
-    }
+    private fun drainPendingQueue() = sendPipeline.drainPendingQueue()
 
-    private fun failOutgoingBeforeSubmit(
-        messageId: String,
-        reason: UiText,
-        generation: Long = sessionGeneration,
-    ) {
-        markPendingSend(messageId, PendingSendState.REJECTED)
-        if (generation != sessionGeneration) return
-        removeUnconfirmedBubble(messageId)
-        _uiState.update { it.copy(errorMessage = reason, isAgentTyping = mainTurnBusy) }
-    }
+    private fun refreshSendReceipts() = sendPipeline.refreshSendReceipts()
 
-    /** #1427: serialize submissions, not durable-history reconciliation; never replay uncertain rows. */
-    @Synchronized
-    private fun drainPendingQueue() {
-        val sessionId = _uiState.value.currentSessionId ?: return
-        val runtimeId = runtimeSessionId ?: return
-        val scope = sendScope()
-        if (mainTurnBusy ||
-            !_uiState.value.isSessionReady ||
-            wsClient.connectionStatus.value != ConnectionStatus.CONNECTED
-        ) {
-            return
-        }
-        if (queueDrainJob?.isActive == true) return
-        if (hasPendingSendReservation(scope, sessionId)) return
-        val rows = sendStore.all().filter { it.scope == scope && it.sessionId == sessionId }
-        if (rows.any { it.state == PendingSendState.SENDING }) {
-            return
-        }
-        val next = rows.firstOrNull { it.state == PendingSendState.QUEUED } ?: return
-        if (queuedStagingIds.contains(next.id)) return
-        val owner = captureSendOwner(sessionId, runtimeId, scope, sessionGeneration)
-        queueDrainJob =
-            viewModelScope.launch(ioDispatcher) {
-                try {
-                    val staged = stageQueuedAttachments(next)
-                    if (withCurrentSendOwner(owner) { true } != true) return@launch
-                    val message =
-                        _uiState.value.messages.firstOrNull { it.id == next.id }
-                            ?: ChatMessage(
-                                id = next.id,
-                                role = MessageRole.USER,
-                                content = next.text,
-                                attachments = staged.attachments,
-                            )
-                    dispatchPrompt(
-                        text = next.text,
-                        attachments = staged.attachments,
-                        wasStreaming = false,
-                        storageSessionId = owner.storageSessionId,
-                        agentSessionId = owner.agentSessionId,
-                        userMessage = message,
-                        mode = BusySendMode.QUEUE,
-                        queued = true,
-                        owner = owner,
-                        pendingReceipt =
-                            staged.copy(
-                                state = PendingSendState.SENDING,
-                                attempts = next.attempts + 1,
-                            ),
-                        rollbackReceipt = next,
-                    ).join()
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    failOutgoingBeforeSubmit(
-                        next.id,
-                        if (e is QueuedAttachmentTooLargeException) {
-                            attachmentTooLargeMessage(e.attachment)
-                        } else {
-                            UiText.res(R.string.chat_msg_retain_queued_attachment_failed)
-                        },
-                    )
-                } finally {
-                    if (queueDrainJob === currentCoroutineContext()[Job]) {
-                        queueDrainJob = null
-                        // Preparation can restore the same known-unsent row. Leave it for explicit recovery.
-                        val restored = sendStore.all().any { it.id == next.id && it.state == PendingSendState.QUEUED }
-                        if (currentCoroutineContext().isActive && !restored) drainPendingQueue()
-                    }
-                }
-            }
-    }
+    fun discardPendingSend(id: String) = sendPipeline.discardPendingSend(id)
 
-    private fun stageQueuedAttachments(row: PendingSend): PendingSend {
-        if (row.attachments.isEmpty()) return row
-        val context = getApplication<Application>()
-        val dir = File(context.filesDir, "chat-send/${row.id}")
-        if (!dir.exists() && !dir.mkdirs()) error("Could not create attachment snapshot")
-        val staged =
-            row.attachments.mapIndexed { index, attachment ->
-                val uri = Uri.parse(attachment.uri)
-                val target = File(dir, index.toString())
-                if (target.exists()) {
-                    attachment.copy(uri = Uri.fromFile(target).toString(), size = target.length())
-                } else {
-                    val partial = File(dir, "$index.part")
-                    var copied = 0L
-                    try {
-                        val input = context.contentResolver.openInputStream(uri) ?: error("Attachment unavailable")
-                        input.use { source ->
-                            partial.outputStream().use { output ->
-                                val buffer = ByteArray(8192)
-                                while (true) {
-                                    val count = source.read(buffer)
-                                    if (count < 0) break
-                                    copied += count
-                                    if (copied > attachment.maxSourceBytes()) {
-                                        throw QueuedAttachmentTooLargeException(attachment)
-                                    }
-                                    output.write(buffer, 0, count)
-                                }
-                            }
-                        }
-                        if (!partial.renameTo(target)) error("Could not save attachment snapshot")
-                        attachment.copy(uri = Uri.fromFile(target).toString(), size = copied)
-                    } catch (e: Exception) {
-                        partial.delete()
-                        throw e
-                    }
-                }
-            }
-        return row.copy(attachments = staged)
-    }
+    fun acknowledgePendingSend(id: String) = sendPipeline.acknowledgePendingSend(id)
 
-    private fun refreshSendReceipts() {
-        val sessionId = _uiState.value.currentSessionId ?: return
-        if (sendStore.all().any {
-                it.scope == sendScope() &&
-                    it.sessionId == sessionId &&
-                    it.state in setOf(PendingSendState.SENDING, PendingSendState.ACCEPTED, PendingSendState.UNKNOWN)
-            }
-        ) {
-            if (sessionHasServerPresence) syncCurrentSession() else loadSessionMessages(sessionId, sessionGeneration)
-        } else {
-            drainPendingQueue()
-        }
-    }
+    fun removeAcknowledgedPendingSend(snapshot: PendingSend) = sendPipeline.removeAcknowledgedPendingSend(snapshot)
 
-    /** Discard is destructive; uncertain sends retain their conversation and receipt. */
-    @Synchronized
-    fun discardPendingSend(id: String) {
-        val row = sendStore.all().firstOrNull { it.id == id } ?: return
-        if (row.scope != sendScope() ||
-            row.sessionId != _uiState.value.currentSessionId ||
-            row.state == PendingSendState.SENDING ||
-            row.state == PendingSendState.UNKNOWN ||
-            synchronized(pendingSendReservationLock) { pendingSendReservations.any { it.pending.id == id } }
-        ) {
-            return
-        }
-        removeUnconfirmedBubble(id)
-        removePendingSend(id)
-        drainPendingQueue()
-    }
+    fun sendQueuedNow(id: String) = sendPipeline.sendQueuedNow(id)
 
-    /** Acknowledgment is local metadata, not a delivery receipt or a queue release barrier. */
-    @Synchronized
-    fun acknowledgePendingSend(id: String) {
-        val snapshot = sendStore.all().firstOrNull { it.id == id } ?: return
-        val state = _uiState.value
-        val generation = sessionGeneration
-        if (snapshot.state != PendingSendState.UNKNOWN ||
-            snapshot.userOrderingReleased ||
-            snapshot.scope != sendScope() ||
-            snapshot.sessionId != state.currentSessionId ||
-            !isCurrentSessionRequest(snapshot.sessionId, generation) ||
-            runtimeSessionId == null ||
-            !state.isSessionReady ||
-            wsClient.connectionStatus.value != ConnectionStatus.CONNECTED ||
-            mainTurnBusy ||
-            queueDrainJob?.isActive == true ||
-            queuedStagingIds.contains(id) ||
-            sendStore.all().any {
-                it.scope == snapshot.scope &&
-                    it.sessionId == snapshot.sessionId &&
-                    it.state == PendingSendState.SENDING
-            } ||
-            synchronized(pendingSendReservationLock) {
-                pendingSendReservations.any { it.scope == snapshot.scope && it.storageSessionId == snapshot.sessionId }
-            }
-        ) {
-            return
-        }
-        // Recheck the captured identity just before persisting; no REST/WS call or queue drain.
-        if (generation != sessionGeneration || sendStore.all().firstOrNull { it.id == id } != snapshot) return
-        try {
-            sendStore.update(id) { it.copy(userOrderingReleased = true) }
-        } catch (_: IllegalStateException) {
-            _uiState.update {
-                it.copy(
-                    errorMessage = UiText.res(R.string.chat_pending_acknowledge_failed),
-                )
-            }
-            return
-        }
-        publishPendingSends()
-    }
-
-    /** Forget only the captured local receipt; leave conversation and attachment files untouched. */
-    @Synchronized
-    fun removeAcknowledgedPendingSend(snapshot: PendingSend) {
-        val generation = sessionGeneration
-        if (snapshot.scope != sendScope() ||
-            snapshot.sessionId != _uiState.value.currentSessionId ||
-            !isCurrentSessionRequest(snapshot.sessionId, generation) ||
-            synchronized(pendingSendReservationLock) { pendingSendReservations.any { it.pending.id == snapshot.id } }
-        ) {
-            return
-        }
-        val removed =
-            try {
-                sendStore.dismissReleasedUnknown(snapshot)
-            } catch (_: IllegalStateException) {
-                _uiState.update {
-                    it.copy(errorMessage = UiText.res(R.string.chat_pending_remove_failed))
-                }
-                return
-            }
-        if (!removed) return
-        publishPendingSends()
-    }
-
-    /** A manual promotion is the only path that may retry an uncertain send. */
-    @Synchronized
-    fun sendQueuedNow(id: String) {
-        val row = sendStore.all().firstOrNull { it.id == id } ?: return
-        if (row.scope != sendScope() ||
-            row.sessionId != _uiState.value.currentSessionId ||
-            runtimeSessionId == null ||
-            !_uiState.value.isSessionReady ||
-            wsClient.connectionStatus.value != ConnectionStatus.CONNECTED
-        ) {
-            return
-        }
-        if (row.state !in
-            setOf(
-                PendingSendState.QUEUED,
-                PendingSendState.PARKED,
-                PendingSendState.REJECTED,
-                PendingSendState.UNKNOWN,
-                PendingSendState.ACCEPTED,
-            )
-        ) {
-            return
-        }
-        if (queueDrainJob?.isActive == true ||
-            synchronized(pendingSendReservationLock) { pendingSendReservations.any { it.pending.id == id } }
-        ) {
-            return
-        }
-        val others =
-            sendStore.all().any {
-                it.id != id &&
-                    it.scope == row.scope &&
-                    it.sessionId == row.sessionId &&
-                    it.state == PendingSendState.SENDING
-            }
-        if (others) {
-            _uiState.update { it.copy(errorMessage = UiText.res(R.string.chat_msg_wait_for_send)) }
-            return
-        }
-        if (row.attachments.isNotEmpty()) {
-            val runtimeId = runtimeSessionId ?: return
-            val generation = sessionGeneration
-            val wasStreaming = mainTurnBusy
-            val message =
-                _uiState.value.messages.firstOrNull { it.id == row.id }
-                    ?: ChatMessage(
-                        id = row.id,
-                        role = MessageRole.USER,
-                        content = row.text,
-                        attachments = row.attachments,
-                    )
-            enqueuePendingSendReservation(
-                PendingSendReservation(
-                    pending =
-                        row.copy(
-                            mode = if (wasStreaming) BusySendMode.INTERRUPT else BusySendMode.QUEUE,
-                            state = PendingSendState.SENDING,
-                            attempts = row.attempts + 1,
-                            // A retry is a new attempt; the earlier local acknowledgment is not transferable.
-                            userOrderingReleased = false,
-                        ),
-                    userMessage = message,
-                    wasStreaming = wasStreaming,
-                    storageSessionId = row.sessionId,
-                    agentSessionId = runtimeId,
-                    scope = row.scope,
-                    generation = generation,
-                    mainTurnEpoch = mainTurnEpoch,
-                    originalPending = row,
-                ),
-            )
-            return
-        }
-        sendStore.promote(id)
-        publishPendingSends()
-        if (mainTurnBusy) {
-            val runtimeId = runtimeSessionId ?: return
-            val owner = captureSendOwner(row.sessionId, runtimeId, row.scope, sessionGeneration)
-            val interruptedTurnEpoch = mainTurnEpoch
-            viewModelScope.launch {
-                commitReceiptAndEnqueue(
-                    owner,
-                    row.copy(
-                        state = PendingSendState.SENDING,
-                        attempts = row.attempts + 1,
-                        userOrderingReleased = false,
-                    ),
-                    row,
-                    deleteSnapshotOnRollback = false,
-                ) {
-                    wsClient.send(
-                        RpcMethods.SESSION_INTERRUPT,
-                        SessionInterruptParams(owner.agentSessionId),
-                        onSent = { requestId -> trackHardInterrupt(requestId, id, owner, interruptedTurnEpoch) },
-                    )
-                }
-            }
-        } else {
-            drainPendingQueue()
-        }
-    }
-
-    /**
-     * Send a user prompt, uploading any pending attachments to the backend
-     * first via their dedicated RPC methods.
-     *
-     * Flow:
-     * 1. Snapshot pending attachments (then clear them from UI)
-     * 2. Add user message to UI immediately (optimistic UX)
-     * 3. If session creation is still in flight (currentSessionId/runtimeSessionId null),
-     *    queue the prompt into [pendingInitialPrompt] to be dispatched as soon as
-     *    SESSION_CREATE resolves (issue #969).
-     * 4. Persist user message to DB
-     * 5. For each image → await `image.attach_bytes` (requires session_id)
-     * 6. For each file → await `file.attach` (requires session_id), collect @file: refs
-     * 7. Send `prompt.submit` with text + @file: refs — images auto-picked up by backend
-     *
-     * [plainText] (voice transcripts) sends only [text]: staged attachments stay in the composer
-     * and a leading `/` is not run as a slash command.
-     */
     fun sendMessage(
         text: String,
         modeOverride: BusySendMode? = null,
         plainText: Boolean = false,
-    ): Boolean {
-        if (!canSubmitMessage()) return false
-        val stagedAttachments = if (plainText) emptyList() else _uiState.value.pendingAttachments
-        if (text.isBlank() && stagedAttachments.isEmpty()) return false
-
-        val trimmed = text.trim()
-        if (!plainText && trimmed.startsWith("/", ignoreCase = true)) {
-            // Issue #589: a bare "/model" (no argument) opens the picker instead
-            // of requiring the user to hand-type the provider/model.
-            if (modelSwitchDelegate.isModelPickerCommand(trimmed)) {
-                openModelPicker()
-                return true
-            }
-            slashCommandsDelegate.handleSlashCommand(trimmed)
-            return true
-        }
-
-        val oversizedAttachment =
-            stagedAttachments.firstOrNull {
-                it.size > it.maxSourceBytes()
-            }
-        if (oversizedAttachment != null) {
-            _uiState.update {
-                it.copy(
-                    errorMessage = attachmentTooLargeMessage(oversizedAttachment),
-                )
-            }
-            return false
-        }
-
-        val attachments = stagedAttachments.toList()
-        val submissionKey =
-            listOf(_uiState.value.currentSessionId, text, attachments.joinToString { it.uri }).joinToString("\u001f")
-        val now = System.nanoTime()
-        if (submissionKey == lastSubmissionKey && now - lastSubmissionAt < 500_000_000L) return false
-        val wasStreaming = mainTurnBusy
-        val clickedMainTurnEpoch = mainTurnEpoch
-        val hasOutstandingDelivery =
-            sendStore.all().any {
-                it.scope == sendScope() &&
-                    it.sessionId == _uiState.value.currentSessionId &&
-                    it.state == PendingSendState.SENDING
-            } ||
-                hasPendingSendReservation(sendScope(), _uiState.value.currentSessionId)
-        val busy = wasStreaming || hasOutstandingDelivery
-        val selectedMode = modeOverride ?: _uiState.value.busySendMode
-        val mode =
-            when {
-                selectedMode == BusySendMode.INTERRUPT && !wasStreaming && hasOutstandingDelivery -> {
-                    BusySendMode.QUEUE
-                }
-
-                busy &&
-                    selectedMode != BusySendMode.INTERRUPT &&
-                    (attachments.isNotEmpty() || !wasStreaming) -> {
-                    BusySendMode.QUEUE
-                }
-
-                else -> {
-                    selectedMode
-                }
-            }
-
-        val userMessage =
-            ChatMessage(
-                role = MessageRole.USER,
-                content = text,
-                attachments = if (attachments.isNotEmpty()) attachments else null,
-                tokenCount = TokenEstimator.estimate(text).takeIf { it > 0 },
-                messageProvenance = MessageProvenance.LOCAL_PENDING,
-            )
-
-        val storageSessionId = _uiState.value.currentSessionId
-        val agentSessionId = runtimeSessionId
-        val scope = sendScope()
-        val createdAt = nextPendingSendCreatedAt()
-        if (storageSessionId != null &&
-            agentSessionId != null &&
-            (attachments.isNotEmpty() || hasPendingSendReservation(scope, storageSessionId))
-        ) {
-            val generation = sessionGeneration
-            val pending =
-                PendingSend(
-                    id = userMessage.id,
-                    scope = scope,
-                    sessionId = storageSessionId,
-                    text = text,
-                    attachments = attachments,
-                    mode = mode,
-                    state =
-                        if (busy && mode == BusySendMode.QUEUE) {
-                            PendingSendState.QUEUED
-                        } else {
-                            PendingSendState.SENDING
-                        },
-                    createdAt = createdAt,
-                )
-            lastSubmissionKey = submissionKey
-            lastSubmissionAt = now
-            if (!plainText) clearAttachments()
-            enqueuePendingSendReservation(
-                PendingSendReservation(
-                    pending = pending,
-                    userMessage = userMessage,
-                    wasStreaming = wasStreaming,
-                    storageSessionId = storageSessionId,
-                    agentSessionId = agentSessionId,
-                    scope = scope,
-                    generation = generation,
-                    mainTurnEpoch = clickedMainTurnEpoch,
-                ),
-            )
-            return true
-        }
-        if (storageSessionId != null && agentSessionId != null && busy && mode == BusySendMode.QUEUE) {
-            try {
-                sendStore.put(
-                    PendingSend(
-                        id = userMessage.id,
-                        scope = scope,
-                        sessionId = storageSessionId,
-                        text = text,
-                        attachments = attachments,
-                        mode = mode,
-                        createdAt = createdAt,
-                        state =
-                            if (busy && mode == BusySendMode.QUEUE) {
-                                PendingSendState.QUEUED
-                            } else {
-                                PendingSendState.SENDING
-                            },
-                    ),
-                )
-            } catch (e: Exception) {
-                _uiState.update { it.copy(errorMessage = UiText.res(R.string.chat_msg_save_for_delivery_failed)) }
-                return false
-            }
-        }
-        lastSubmissionKey = submissionKey
-        lastSubmissionAt = now
-        if (!plainText) clearAttachments()
-
-        _uiState.update { state ->
-            state.copy(
-                messages = state.messages + userMessage,
-                isSending = true,
-            )
-        }
-        publishPendingSends()
-
-        if (storageSessionId == null || agentSessionId == null) {
-            // Issue #969: Session creation is still in-flight. Hold the prompt
-            // so it is dispatched automatically the moment SESSION_CREATE lands.
-            pendingInitialPrompt =
-                PendingPrompt(text, attachments, wasStreaming, userMessage, createdAt, clickedMainTurnEpoch)
-            publishPendingSends()
-            return true
-        }
-
-        if (busy && mode == BusySendMode.QUEUE) {
-            queuedStagingIds.add(userMessage.id)
-            viewModelScope.launch(ioDispatcher) {
-                try {
-                    stageQueuedAttachments(sendStore.all().first { it.id == userMessage.id })
-                    repo.persistMessage(userMessage, storageSessionId)
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    failOutgoingBeforeSubmit(
-                        userMessage.id,
-                        UiText.res(R.string.chat_msg_retain_queued_attachment_failed),
-                    )
-                } finally {
-                    queuedStagingIds.remove(userMessage.id)
-                    drainPendingQueue()
-                }
-            }
-            return true
-        }
-
-        if (wasStreaming && mode == BusySendMode.INTERRUPT) {
-            val owner = captureSendOwner(storageSessionId, agentSessionId, scope, sessionGeneration)
-            val interruptedTurnEpoch = mainTurnEpoch
-            val receipt =
-                PendingSend(
-                    id = userMessage.id,
-                    scope = scope,
-                    sessionId = storageSessionId,
-                    text = text,
-                    attachments = attachments,
-                    mode = mode,
-                    state = PendingSendState.SENDING,
-                    createdAt = createdAt,
-                )
-            viewModelScope.launch {
-                commitReceiptAndEnqueue(owner, receipt, null, deleteSnapshotOnRollback = false) {
-                    wsClient.send(
-                        RpcMethods.SESSION_INTERRUPT,
-                        SessionInterruptParams(owner.agentSessionId),
-                        onSent = { id -> trackHardInterrupt(id, userMessage.id, owner, interruptedTurnEpoch) },
-                    )
-                }
-            }
-            return true
-        }
-
-        dispatchPrompt(
-            text = text,
-            attachments = attachments,
-            wasStreaming = wasStreaming,
-            storageSessionId = storageSessionId,
-            agentSessionId = agentSessionId,
-            userMessage = userMessage,
-            mode = if (wasStreaming) mode else BusySendMode.CORRECT,
-            owner = captureSendOwner(storageSessionId, agentSessionId, scope),
-            pendingReceipt =
-                PendingSend(
-                    id = userMessage.id,
-                    scope = scope,
-                    sessionId = storageSessionId,
-                    text = text,
-                    attachments = attachments,
-                    mode = if (wasStreaming) mode else BusySendMode.CORRECT,
-                    state = PendingSendState.SENDING,
-                    createdAt = createdAt,
-                ),
-        )
-        return true
-    }
+    ): Boolean = sendPipeline.sendMessage(text, modeOverride, plainText)
 
     /**
      * Starts the hands-free voice conversation (issue #9). The caller has already obtained the
@@ -4026,410 +2776,11 @@ class ChatViewModel(
         }
     }
 
-    private fun canSubmitMessage(): Boolean =
-        _uiState.value.pendingReasoningLevel == null &&
-            wsClient.connectionStatus.value == ConnectionStatus.CONNECTED &&
-            (
-                (_uiState.value.isSessionReady && runtimeSessionId != null) ||
-                    (
-                        _uiState.value.currentSessionId == null &&
-                            pendingInitialPrompt == null &&
-                            requestTracker.hasLiveSessionCreate()
-                    )
-            )
+    private fun canSubmitMessage(): Boolean = sendPipeline.canSubmitMessage()
 
-    private fun dispatchPrompt(
-        text: String,
-        attachments: List<Attachment>,
-        wasStreaming: Boolean,
-        storageSessionId: String,
-        agentSessionId: String,
-        userMessage: ChatMessage? = null,
-        mode: BusySendMode = BusySendMode.CORRECT,
-        queued: Boolean = false,
-        owner: SendOwner = captureSendOwner(storageSessionId, agentSessionId),
-        pendingReceipt: PendingSend? = null,
-        rollbackReceipt: PendingSend? = null,
-        deleteSnapshotOnRollback: Boolean = false,
-        outboundAlreadyStarted: Boolean = false,
-    ): Job {
-        val dispatchGeneration = owner.generation
-        AuthManager.setLastOpenedSessionId(storageSessionId)
-        val msgToPersist =
-            userMessage ?: ChatMessage(
-                role = MessageRole.USER,
-                content = text,
-                attachments = if (attachments.isNotEmpty()) attachments else null,
-                tokenCount = TokenEstimator.estimate(text).takeIf { it > 0 },
-                messageProvenance = MessageProvenance.LOCAL_PENDING,
-            )
-        val attemptedReceipt =
-            pendingReceipt
-                ?: sendStore.all().firstOrNull { it.id == msgToPersist.id }?.copy(state = PendingSendState.SENDING)
-                ?: PendingSend(
-                    id = msgToPersist.id,
-                    scope = owner.scope,
-                    sessionId = owner.storageSessionId,
-                    text = text,
-                    attachments = attachments,
-                    mode = mode,
-                    state = PendingSendState.SENDING,
-                )
+    private suspend fun prepareTurnCorrelation(storageSessionId: String?) =
+        sendPipeline.prepareTurnCorrelation(storageSessionId)
 
-        // PR #1254: callers draining FIFO work retain ownership until preparation/enqueue ends.
-        return viewModelScope.launch(ioDispatcher) {
-            val fileRefs = mutableListOf<String>()
-            val preparedAttachments = mutableListOf<PreparedAttachment>()
-            var receiptCommitted = outboundAlreadyStarted
-            var outboundStarted = outboundAlreadyStarted
-
-            suspend fun <T> enqueueOwned(action: () -> T): T? {
-                val value =
-                    if (!receiptCommitted) {
-                        commitReceiptAndEnqueue(
-                            owner,
-                            attemptedReceipt,
-                            rollbackReceipt,
-                            deleteSnapshotOnRollback,
-                            action,
-                        )
-                    } else {
-                        withCurrentSendOwner(owner, action)
-                    }
-                if (value == null) {
-                    if (outboundStarted) {
-                        sendStore.update(msgToPersist.id) { it.copy(state = PendingSendState.UNKNOWN) }
-                        publishPendingSends()
-                    }
-                    return null
-                }
-                receiptCommitted = true
-                outboundStarted = true
-                return value
-            }
-
-            try {
-                for (attachment in attachments) {
-                    when (val result = prepareAttachment(attachment)) {
-                        is PrepareAttachmentResult.Success -> {
-                            preparedAttachments += result.prepared
-                        }
-
-                        PrepareAttachmentResult.TooLarge -> {
-                            if (!outboundStarted) {
-                                restoreKnownUnsentReceipt(
-                                    attemptedReceipt,
-                                    rollbackReceipt,
-                                    deleteSnapshotOnRollback,
-                                )
-                            }
-                            if (!outboundStarted && rollbackReceipt != null) {
-                                withCurrentSendOwner(owner) {
-                                    removeUnconfirmedBubble(msgToPersist.id)
-                                    _uiState.update { it.copy(errorMessage = attachmentTooLargeMessage(attachment)) }
-                                }
-                            } else {
-                                rejectOversizedAttachment(
-                                    attachment,
-                                    attachments,
-                                    msgToPersist,
-                                    wasStreaming,
-                                    dispatchGeneration,
-                                )
-                            }
-                            return@launch
-                        }
-
-                        PrepareAttachmentResult.Unreadable -> {
-                            if (!outboundStarted) {
-                                restoreKnownUnsentReceipt(
-                                    attemptedReceipt,
-                                    rollbackReceipt,
-                                    deleteSnapshotOnRollback,
-                                )
-                            }
-                            if (!outboundStarted && rollbackReceipt != null) {
-                                withCurrentSendOwner(owner) {
-                                    removeUnconfirmedBubble(msgToPersist.id)
-                                    _uiState.update {
-                                        it.copy(
-                                            errorMessage =
-                                                UiText.res(R.string.chat_msg_attachment_unavailable, attachment.name),
-                                            isAgentTyping = mainTurnBusy,
-                                        )
-                                    }
-                                }
-                            } else {
-                                failOutgoingBeforeSubmit(
-                                    msgToPersist.id,
-                                    UiText.res(R.string.chat_msg_attachment_unavailable, attachment.name),
-                                    dispatchGeneration,
-                                )
-                            }
-                            return@launch
-                        }
-                    }
-                }
-
-                if (withCurrentSendOwner(owner) { true } != true) {
-                    if (!outboundStarted) {
-                        retainPromptAfterOwnerLoss(
-                            attemptedReceipt,
-                            rollbackReceipt,
-                            deleteSnapshotOnRollback,
-                        )
-                    }
-                    return@launch
-                }
-                try {
-                    repo.persistMessage(msgToPersist, owner.storageSessionId)
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    Log.e(TAG, "Failed to persist outgoing message", e)
-                    if (outboundStarted) {
-                        sendStore.update(msgToPersist.id) { it.copy(state = PendingSendState.UNKNOWN) }
-                    } else {
-                        restoreKnownUnsentReceipt(attemptedReceipt, rollbackReceipt, deleteSnapshotOnRollback)
-                    }
-                    if (isCurrentSendContext(owner)) {
-                        _uiState.update { state ->
-                            state.copy(
-                                messages = state.messages.filterNot { it.id == msgToPersist.id },
-                                pendingAttachments = attachments + state.pendingAttachments,
-                                composerTextToRestore = msgToPersist.content,
-                                errorMessage = UiText.res(R.string.chat_msg_save_message_failed),
-                                isAgentTyping = wasStreaming,
-                            )
-                        }
-                    }
-                    return@launch
-                }
-
-                for ((attachment, encodedFile) in preparedAttachments) {
-                    try {
-                        val b64 = encodedFile.readText(Charsets.US_ASCII)
-                        if (attachment.isImage) {
-                            val deferred =
-                                enqueueOwned {
-                                    wsClient.requestTyped(
-                                        RpcMethods.IMAGE_ATTACH_BYTES,
-                                        ImageAttachBytesParams(
-                                            sessionId = owner.agentSessionId,
-                                            contentBase64 = "data:${attachment.mimeType};base64,$b64",
-                                            filename = attachment.name,
-                                            ext = attachment.fileExtension,
-                                        ),
-                                    )
-                                } ?: return@launch
-                            val response = deferred.await()
-                            val result = if (response is JsonElement) response.toAny() else response
-
-                            @Suppress("UNCHECKED_CAST")
-                            val ok = (result as? Map<String, Any?>)?.get("attached") as? Boolean
-                            if (ok != true) error("Image attachment was not accepted")
-                        } else {
-                            val deferred =
-                                enqueueOwned {
-                                    wsClient.requestTyped(
-                                        RpcMethods.FILE_ATTACH,
-                                        FileAttachParams(
-                                            sessionId = owner.agentSessionId,
-                                            dataUrl = "data:${attachment.mimeType};base64,$b64",
-                                            name = attachment.name,
-                                        ),
-                                    )
-                                } ?: return@launch
-                            val response = deferred.await()
-                            val result = if (response is JsonElement) response.toAny() else response
-
-                            @Suppress("UNCHECKED_CAST")
-                            val refText = (result as? Map<String, Any?>)?.get("ref_text") as? String
-                            if (refText.isNullOrBlank()) error("File attachment was not accepted")
-                            fileRefs.add(refText)
-                        }
-                    } catch (e: Exception) {
-                        if (e is CancellationException) throw e
-                        Log.e(TAG, "Failed to upload attachment ${attachment.name}", e)
-                        failOutgoingBeforeSubmit(
-                            msgToPersist.id,
-                            UiText.res(R.string.chat_msg_upload_failed, attachment.name),
-                            dispatchGeneration,
-                        )
-                        return@launch
-                    }
-                }
-
-                val fullText =
-                    if (fileRefs.isEmpty()) {
-                        text
-                    } else {
-                        fileRefs.joinToString("\n") +
-                            if (text.isNotBlank()) "\n\n$text" else ""
-                    }
-                if (isCurrentSendContext(owner)) {
-                    ActiveSessionHolder.set(
-                        owner.agentSessionId,
-                        owner.storageSessionId,
-                    )
-                }
-                captureTurnUsageBaselineIfNeeded()
-                if (wasStreaming && attachments.isEmpty() && !queued) {
-                    val sent =
-                        if (mode == BusySendMode.GUIDE) {
-                            enqueueOwned {
-                                wsClient.send(
-                                    RpcMethods.SESSION_STEER,
-                                    SessionCorrectionParams(owner.agentSessionId, fullText),
-                                    onSent = { id ->
-                                        trackOutgoingRequest(
-                                            id,
-                                            msgToPersist.id,
-                                            WsMethods.SESSION_STEER,
-                                            dispatchGeneration,
-                                            owner.storageSessionId,
-                                        )
-                                    },
-                                )
-                            }
-                        } else {
-                            enqueueOwned {
-                                wsClient.sendRedirect(
-                                    owner.agentSessionId,
-                                    fullText,
-                                    onSent = { id ->
-                                        trackOutgoingRequest(
-                                            id,
-                                            msgToPersist.id,
-                                            WsMethods.SESSION_REDIRECT,
-                                            dispatchGeneration,
-                                            owner.storageSessionId,
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    if (sent == null) return@launch
-                } else {
-                    if (!queued) prepareTurnCorrelation(owner.storageSessionId)
-                    val sent =
-                        enqueueOwned {
-                            wsClient.sendMessage(
-                                owner.agentSessionId,
-                                fullText,
-                                onSent = { id ->
-                                    trackOutgoingRequest(
-                                        id,
-                                        msgToPersist.id,
-                                        WsMethods.PROMPT_SUBMIT,
-                                        dispatchGeneration,
-                                        owner.storageSessionId,
-                                    )
-                                },
-                                queued = queued,
-                            )
-                        }
-                    if (sent == null) return@launch
-                }
-            } finally {
-                preparedAttachments.forEach { it.encodedFile.delete() }
-            }
-        }
-    }
-
-    /**
-     * Arms the reply-notification turn boundary for a prompt about to be
-     * submitted. Best-effort by design: sending chat never depends on REST
-     * health, so a failed read only makes this turn's reply notification
-     * uncorrelatable — it stays active instead of being dismissed by a guess.
-     */
-    private suspend fun prepareTurnCorrelation(storageSessionId: String?) {
-        if (storageSessionId.isNullOrBlank()) return
-        captureTurnBoundary(scopeId = correlationScopeId(), sessionId = storageSessionId)
-    }
-
-    private fun captureTurnUsageBaselineIfNeeded() {
-        if (_streamingState.value.turnUsageBaselineCaptured) return
-        _streamingState.update {
-            if (it.turnUsageBaselineCaptured) {
-                it
-            } else {
-                it.copy(
-                    turnUsageBaseline = _uiState.value.sessionUsage,
-                    turnUsageBaselineCaptured = true,
-                )
-            }
-        }
-    }
-
-    /** Snapshot one URI to private cache while enforcing the outbound frame limit. */
-    private suspend fun prepareAttachment(attachment: Attachment): PrepareAttachmentResult {
-        var encodedFile: File? = null
-        var downscaled: PreparedUploadImage? = null
-        return try {
-            val context = getApplication<Application>()
-            val uri = Uri.parse(attachment.uri)
-            // Photos go out downscaled unless the user picked "Send original".
-            downscaled = ImageUploadPreparer.prepare(context, attachment)
-            encodedFile = File.createTempFile("chat-attachment-", ".b64", context.cacheDir)
-            val result =
-                (downscaled?.file?.inputStream() ?: context.contentResolver.openInputStream(uri))?.use { input ->
-                    encodedFile.outputStream().buffered().use { output ->
-                        encodeAttachmentBase64(input, output)
-                    }
-                } ?: return PrepareAttachmentResult.Unreadable.also { encodedFile.delete() }
-
-            when (result) {
-                AttachmentSizeResult.WITHIN_LIMIT -> {
-                    PrepareAttachmentResult.Success(
-                        PreparedAttachment(downscaled?.attachment ?: attachment, encodedFile),
-                    )
-                }
-
-                AttachmentSizeResult.TOO_LARGE -> {
-                    PrepareAttachmentResult.TooLarge.also { encodedFile.delete() }
-                }
-            }
-        } catch (e: Exception) {
-            encodedFile?.delete()
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            Log.e(TAG, "Failed to prepare attachment: ${e.message}", e)
-            PrepareAttachmentResult.Unreadable
-        } finally {
-            downscaled?.file?.delete()
-        }
-    }
-
-    private fun rejectOversizedAttachment(
-        attachment: Attachment,
-        attachments: List<Attachment>,
-        message: ChatMessage,
-        wasStreaming: Boolean,
-        generation: Long,
-    ) {
-        Log.w(TAG, "Rejecting oversized attachment: ${attachment.name}")
-        if (generation != sessionGeneration) return
-        removePendingSend(message.id)
-        _uiState.update { state ->
-            state.copy(
-                messages = state.messages.filterNot { it.id == message.id },
-                pendingAttachments = attachments + state.pendingAttachments,
-                composerTextToRestore = message.content,
-                errorMessage = attachmentTooLargeMessage(attachment),
-                isAgentTyping = wasStreaming,
-            )
-        }
-    }
-
-    private fun attachmentTooLargeMessage(attachment: Attachment): UiText =
-        UiText.res(R.string.chat_msg_attachment_too_large, attachment.name)
-
-    // ── Attachment management ─────────────────────────────────────────────
-
-    /**
-     * Add a picked file as a pending attachment.
-     * [uri] should be a content:// URI string; the ViewModel will read
-     * the content and encode it for sending.
-     */
     fun addAttachment(
         uri: String,
         name: String,
@@ -4522,51 +2873,7 @@ class ChatViewModel(
     private fun handleQueueCommand(
         command: String,
         userMessage: ChatMessage,
-    ) {
-        val arg = command.split(" ", limit = 2).getOrElse(1) { "" }.trim()
-        if (arg.isBlank()) {
-            addAssistantMessage("usage: /queue <prompt>")
-            return
-        }
-        val storageId = _uiState.value.currentSessionId ?: return
-        val runtimeId = runtimeSessionId ?: return
-        val busy =
-            mainTurnBusy ||
-                sendStore.all().any {
-                    it.scope == sendScope() && it.sessionId == storageId && it.state == PendingSendState.SENDING
-                }
-        try {
-            sendStore.put(
-                PendingSend(
-                    id = userMessage.id,
-                    scope = sendScope(),
-                    sessionId = storageId,
-                    text = arg,
-                    mode = BusySendMode.QUEUE,
-                    state = if (busy) PendingSendState.QUEUED else PendingSendState.SENDING,
-                ),
-            )
-        } catch (e: Exception) {
-            removeUnconfirmedBubble(userMessage.id)
-            _uiState.update { it.copy(errorMessage = UiText.res(R.string.chat_msg_save_for_delivery_failed)) }
-            return
-        }
-        publishPendingSends()
-        if (busy) {
-            viewModelScope.launch(ioDispatcher) { repo.persistMessage(userMessage, storageId) }
-        } else {
-            dispatchPrompt(
-                text = arg,
-                attachments = emptyList(),
-                wasStreaming = false,
-                storageSessionId = storageId,
-                agentSessionId = runtimeId,
-                userMessage = userMessage,
-                mode = BusySendMode.QUEUE,
-                queued = true,
-            )
-        }
-    }
+    ) = sendPipeline.handleQueueCommand(command, userMessage)
 
     // ── Side Questions via /btw (issue #1015) and update from chat (issue #862) ──
 
@@ -4895,8 +3202,7 @@ class ChatViewModel(
      * chat, so staged attachments and a first prompt that was never submitted go back to the composer.
      */
     private fun remintUnpromptedSession(project: ProjectInfo?) {
-        val unsent = pendingInitialPrompt
-        pendingInitialPrompt = null
+        val unsent = sendPipeline.takePendingInitialPrompt()
         val attachments = unsent?.attachments.orEmpty() + _uiState.value.pendingAttachments
         createNewSession(setLoading = false, project = project)
         _uiState.update { state ->
@@ -5115,472 +3421,20 @@ class ChatViewModel(
         }
     }
 
-    /**
-     * CPU work never runs in StateFlow.update: it may retry. If a WS event or another
-     * page changes the transcript during compute, recompute against that newer snapshot.
-     */
-    private suspend fun mergeHistoryPage(
-        isCurrent: () -> Boolean,
-        cached: Boolean = false,
-        prepend: Boolean = false,
-        pageIsNewest: Boolean = false,
-        pageIsComplete: Boolean = false,
-        mapPage: (List<ChatMessage>) -> List<ChatMessage>,
-    ): List<ChatMessage>? {
-        var attempt = 0
-        while (isCurrent()) {
-            attempt++
-            val snapshot = _uiState.value
-            // Receipt bubbles can be absent after rejection/reconnect. Offer their identities
-            // to the canonical matcher without displaying unconfirmed messages again.
-            val visibleIds = snapshot.messages.map { it.id }.toSet()
-            val currentSendScope = sendScope()
-            val receiptRows =
-                sendStore
-                    .all()
-                    .filter { it.scope == currentSendScope && it.sessionId == snapshot.currentSessionId }
-            val receiptsById = receiptRows.associateBy { it.id }
-            val receiptBackedIds =
-                receiptRows
-                    .filter {
-                        it.state in
-                            setOf(PendingSendState.SENDING, PendingSendState.ACCEPTED, PendingSendState.UNKNOWN)
-                    }.mapTo(mutableSetOf()) { it.id }
-            // Fix #1446 follow-up: a restored legacy ACK is not a newly observed live turn.
-            // Placement is independent of delivery proof; retain the exact-only receipt.
-            val restoredAcceptedReceiptIds =
-                receiptRows
-                    .filter { it.state == PendingSendState.ACCEPTED && it.requiresExactReconciliation }
-                    .mapTo(mutableSetOf()) { it.id }
-            val receiptCandidates =
-                if (cached) {
-                    emptyList()
-                } else {
-                    receiptRows
-                        .filter {
-                            it.id !in visibleIds &&
-                                // Do not let an idless uncertain receipt claim a repeated REST row by text.
-                                (
-                                    (it.state != PendingSendState.UNKNOWN && !it.requiresExactReconciliation) ||
-                                        it.userRowId != null
-                                ) &&
-                                it.state in
-                                setOf(PendingSendState.SENDING, PendingSendState.ACCEPTED, PendingSendState.UNKNOWN)
-                        }.map {
-                            ChatMessage(
-                                id = it.id,
-                                role = MessageRole.USER,
-                                content = it.text,
-                                attachments = it.attachments,
-                                timestamp = it.createdAt,
-                                serverRowId = it.userRowId,
-                            )
-                        }
-                }
-            val receiptCandidateIds = receiptCandidates.map { it.id }.toSet()
-            val exactOnlyIds =
-                receiptRows
-                    .filter { it.state == PendingSendState.UNKNOWN || it.requiresExactReconciliation }
-                    .mapTo(mutableSetOf()) { it.id }
-            // A restored, unanchored pending row must not claim an unrelated same-text
-            // canonical occurrence, even when it has no receipt at all.
-            exactOnlyIds.addAll(
-                snapshot.messages
-                    .filter { it.isRestoredUnconfirmed && it.messageProvenance == MessageProvenance.LOCAL_PENDING }
-                    .map { it.id },
-            )
-            val merge = {
-                val mapped = mapPage(snapshot.messages)
-                val currentById = snapshot.messages.associateBy { it.id }
-                // Durable provenance distinguishes new unsent prompts after process death.
-                // Legacy UUID-only USER rows remain unconfirmed, but restored placement is
-                // independent of delivery: UNKNOWN must not pin old prompts after fresh replies.
-                val page =
-                    if (cached) {
-                        mapped.map { message ->
-                            val receipt = receiptsById[message.id]
-                            val coldPendingOrphan =
-                                message.role == MessageRole.USER &&
-                                    message.messageProvenance == MessageProvenance.LOCAL_PENDING &&
-                                    message.canonicalRestId == null &&
-                                    message.localAnchorOrder == null &&
-                                    message.localPredecessorId == null &&
-                                    !message.isPermanentlyLocal() &&
-                                    (
-                                        receipt == null ||
-                                            (
-                                                receipt.state == PendingSendState.ACCEPTED &&
-                                                    receipt.requiresExactReconciliation
-                                            )
-                                    )
-                            message.copy(
-                                isHistoricalCache =
-                                    when {
-                                        currentById[message.id]?.isHistoricalCache == false -> false
-                                        message.isPermanentlyLocal() -> false
-                                        message.messageProvenance == MessageProvenance.LOCAL_PENDING -> false
-                                        message.canonicalRestId != null -> true
-                                        message.role == MessageRole.USER -> false
-                                        else -> true
-                                    },
-                                isRestoredUnconfirmed =
-                                    when {
-                                        message.role != MessageRole.USER ||
-                                            message.canonicalRestId != null ||
-                                            message.isPermanentlyLocal() ||
-                                            (
-                                                message.messageProvenance == MessageProvenance.LOCAL_PENDING &&
-                                                    !coldPendingOrphan
-                                            ) ||
-                                            (
-                                                message.id in receiptBackedIds &&
-                                                    message.id !in restoredAcceptedReceiptIds
-                                            ) -> {
-                                            false
-                                        }
-
-                                        currentById[message.id] != null -> {
-                                            currentById.getValue(message.id).isRestoredUnconfirmed
-                                        }
-
-                                        else -> {
-                                            true
-                                        }
-                                    },
-                            )
-                        }
-                    } else {
-                        mapped
-                    }
-                // Protect both incoming and existing candidates in every matching pass,
-                // including cache-local deduplication when REST arrived first.
-                val contentMatchExcludedIds =
-                    exactOnlyIds +
-                        page
-                            .filter {
-                                it.isRestoredUnconfirmed &&
-                                    it.messageProvenance == MessageProvenance.LOCAL_PENDING
-                            }.map { it.id }
-                val merged =
-                    if (cached) {
-                        mergeCachedTranscriptPage(
-                            page,
-                            snapshot.messages,
-                            contentMatchExcludedIds = contentMatchExcludedIds,
-                        )
-                    } else {
-                        val offered = snapshot.messages + receiptCandidates
-                        mergeTranscriptWithLive(
-                            page,
-                            offered,
-                            chronological = !prepend,
-                            preserveLiveIds = true,
-                            contentMatchExcludedIds = contentMatchExcludedIds,
-                            // #1520: a fresh server page proves which displayed row ids were re-issued;
-                            // receipt-only candidates have no bubble, so they cannot duplicate.
-                            supersededRowIds =
-                                if (prepend) {
-                                    emptySet()
-                                } else {
-                                    supersededUserRowIds(page, snapshot.messages, pageIsNewest, pageIsComplete)
-                                },
-                        ).filterNot { it.id in receiptCandidateIds && it.canonicalRestId == null }
-                    }
-                val stableMessages = if (merged == snapshot.messages) snapshot.messages else merged
-                Triple(page, stableMessages, hydrateTodosFromMessages(merged).ifEmpty { snapshot.todos })
-            }
-            // Live events (e.g. a stream of tool.progress) can invalidate every background merge.
-            // After a few tries compute on the caller's (main) thread, where WS events cannot
-            // interleave, so the page always lands instead of spinning forever.
-            val computed =
-                if (attempt <= MAX_BACKGROUND_HISTORY_MERGES) withContext(historyDispatcher) { merge() } else merge()
-            if (!isCurrent()) return null
-            var applied = false
-            _uiState.update { current ->
-                applied = isCurrent() && current.messages === snapshot.messages && current.todos === snapshot.todos
-                if (applied) current.copy(messages = computed.second, todos = computed.third) else current
-            }
-            if (applied) {
-                ChatImageDiagnostics.history(snapshot.messages, computed.first, computed.second, cached)
-                if (!cached) releaseUnreferencedSnapshots()
-                return computed.first
-            }
-        }
-        return null
-    }
-
-    private fun publishHistoryAvailability() {
-        _uiState.update { it.copy(hasOlderMessages = cacheHasOlder || historyPager.hasOlder) }
-    }
-
     private fun resetTimelineState() {
         timelineDelegate.reset()
-        receiptLookupJob?.cancel()
-        receiptLookupJob = null
-        receiptLookupCursor = 0L
-    }
-
-    private suspend fun readCachedPage(
-        sessionId: String,
-        generation: Long,
-        isCurrent: () -> Boolean = { isCurrentSessionRequest(sessionId, generation) },
-    ): Boolean {
-        val before = cacheCursor
-        // Room suspend queries own their IO executor; entity mapping/dedup runs on Default.
-        val page = withContext(historyDispatcher) { repo.loadPage(sessionId, before, MESSAGE_PAGE_SIZE) }
-        val valid = { isCurrent() && cacheCursor == before }
-        if (!valid()) return false
-        mergeHistoryPage(valid, cached = true) {
-            // #1432: Room retains host references, not connection-bound download URLs.
-            page.messages.map { message ->
-                if (message.role == MessageRole.USER && message.attachments.isNullOrEmpty()) {
-                    message.copy(
-                        attachments =
-                            userImageAttachments(
-                                message.content,
-                                ::gatewayMediaUrl,
-                            ).takeIf { it.isNotEmpty() },
-                    )
-                } else {
-                    message
-                }
-            }
-        } ?: return false
-        if (!valid()) return false
-        cacheCursor = page.cursor
-        cacheHasOlder = page.hasOlder
-        cacheLoaded = true
-        publishHistoryAvailability()
-        return true
+        historyCoordinator.resetReceiptLookup()
     }
 
     private fun loadCachedMessages(
         sessionId: String,
         generation: Long,
-    ): Job {
-        cacheJob?.cancel()
-        return viewModelScope
-            .launch {
-                try {
-                    readCachedPage(sessionId, generation)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (isCurrentSessionRequest(sessionId, generation)) {
-                        // The first read can be retried by the same older-history action.
-                        cacheHasOlder = true
-                        publishHistoryAvailability()
-                        _uiState.update {
-                            it.copy(
-                                errorMessage =
-                                    UiText.res(R.string.chat_msg_load_cached_failed, e.message ?: e.toString()),
-                            )
-                        }
-                    }
-                } finally {
-                    if (isCurrentSessionRequest(sessionId, generation) && _uiState.value.messages.isNotEmpty()) {
-                        _uiState.update { it.copy(isLoading = false) }
-                    }
-                }
-            }.also { cacheJob = it }
-    }
+    ): Job = historyCoordinator.loadCachedMessages(sessionId, generation)
 
     private fun loadSessionMessages(
         sessionId: String,
         generation: Long,
-    ): Job {
-        if (activeHydrationRequestSequence != 0L && cacheJob?.isActive == true) {
-            cacheJob?.cancel()
-            if (!cacheLoaded) loadCachedMessages(sessionId, generation)
-        }
-        val requestSequence = ++hydrationRequestSequence
-        activeHydrationRequestSequence = requestSequence
-        hydrationJob?.cancel()
-        receiptLookupJob?.cancel()
-        receiptLookupJob = null
-        olderJob?.cancel()
-        syncJob?.cancel()
-        isSyncingMessages = false
-        _uiState.update { it.copy(isLoadingOlder = false) }
-        val valid = { isCurrentHydration(sessionId, generation, requestSequence) }
-        return viewModelScope
-            .launch {
-                try {
-                    val latestResult = fetchMessagePage(sessionId, 0, MESSAGE_PAGE_SIZE, order = "latest")
-                    if (!valid()) return@launch
-                    // Backends without stable latest IDs use the legacy absolute-position protocol.
-                    val useLatest =
-                        latestResult is NetworkResult.Success && historyPager.acceptProbe(latestResult.data)
-                    val (result, requestedOffset) =
-                        if (useLatest || latestResult is NetworkResult.Failure) {
-                            latestResult to 0
-                        } else {
-                            val count = fetchServerMessageCount(sessionId, generation, requestSequence)
-                            if (!valid()) return@launch
-                            val offset = (count - MESSAGE_PAGE_SIZE).coerceAtLeast(0)
-                            fetchMessagePage(sessionId, offset, MESSAGE_PAGE_SIZE) to offset
-                        }
-                    if (!valid()) return@launch
-                    when (result) {
-                        is NetworkResult.Success -> {
-                            val serverOffset = result.data.effectiveOffset(requestedOffset)
-                            val raw = result.data.messages
-                            val page =
-                                mergeHistoryPage(
-                                    valid,
-                                    pageIsNewest = useLatest && serverOffset == 0,
-                                    pageIsComplete = raw.size < MESSAGE_PAGE_SIZE,
-                                ) { current ->
-                                    mapServerMessages(
-                                        sessionId,
-                                        raw,
-                                        serverOffset,
-                                        useLatest,
-                                        current,
-                                        activeReplyTarget = ReplyNotificationTracker.getActiveTarget(getApplication()),
-                                        mediaUrl = ::gatewayMediaUrl,
-                                    )
-                                } ?: return@launch
-                            persistHistoryPage(page, sessionId)
-                            if (!valid()) return@launch
-                            historyPager.hydrated(result.data, serverOffset, useLatest)
-                            sessionHasServerPresence = true
-                            publishHistoryAvailability()
-                            hydratedGeneration = generation
-                            finishResumeWhenHydrated(generation)
-                        }
-
-                        is NetworkResult.Failure -> {
-                            val error = result.error.message
-                            if (error.contains("404", ignoreCase = true) ||
-                                error.contains("not found", ignoreCase = true)
-                            ) {
-                                historyPager.unavailable()
-                                publishHistoryAvailability()
-                                hydratedGeneration = generation
-                                finishResumeWhenHydrated(generation)
-                            } else {
-                                if (hydratedGeneration == generation) hydratedGeneration = -1L
-                                handleResumeFailure(
-                                    sessionId,
-                                    generation,
-                                    "Failed to load messages: $error",
-                                    UiText.res(R.string.chat_msg_load_messages_failed, error),
-                                )
-                            }
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (valid()) {
-                        hydratedGeneration = -1L
-                        handleResumeFailure(
-                            sessionId,
-                            generation,
-                            "Failed to load messages: ${e.message}",
-                            UiText.res(R.string.chat_msg_load_messages_failed, e.message ?: e.toString()),
-                        )
-                    }
-                } finally {
-                    if (valid()) _uiState.update { it.copy(isLoading = false) }
-                }
-            }.also { hydrationJob = it }
-    }
-
-    private suspend fun persistHistoryPage(
-        page: List<ChatMessage>,
-        sessionId: String,
-    ) {
-        val scope = sendScope()
-        val generation = sessionGeneration
-        // A mapped page can reuse a live WS message. Never overwrite its newer persisted
-        // version with the snapshot used for mapping; WS owns persistence of those IDs.
-        val pageIds = page.mapNotNull { it.canonicalRestId }.toSet()
-        val aliases = _uiState.value.messages.filter { it.restId in pageIds && !RestMessageId.isRest(it.id) }
-        withContext(historyDispatcher) {
-            repo.persistMessages(
-                page.mapNotNull { message -> message.canonicalRestId?.let { message.copy(id = it, restId = null) } },
-                sessionId,
-            )
-            repo.confirmIdentities(aliases, sessionId)
-        }
-        if (!isCurrentSessionRequest(sessionId, generation) || scope != sendScope()) return
-        val scopedPending =
-            sendStore.all().filter { it.scope == scope && it.sessionId == sessionId }
-        val pageRowIds = page.mapNotNull { it.serverRowId }.toSet()
-        // Canonical rows can prove restored receipts by exact row identity.
-        (
-            pendingSendIdsConfirmedByDurableAliases(aliases + page, scopedPending) +
-                pendingSendIdsConfirmedByRowIds(pageRowIds, scopedPending)
-        ).forEach(::removePendingSend)
-        publishPendingSends()
-        drainPendingQueue()
-        reconcileOlderPendingReceipts(sessionId)
-    }
-
-    /** Confirm acknowledged rows outside the latest page without replacing the visible transcript. */
-    private fun reconcileOlderPendingReceipts(sessionId: String) {
-        if (receiptLookupJob?.isActive == true) return
-        val scope = sendScope()
-        val generation = sessionGeneration
-        val requestSequence = activeHydrationRequestSequence
-        val profile = AuthManager.activeProfileId.value ?: AuthManager.DEFAULT_PROFILE_ID
-        val api = ApiClient.hermesApi
-        val eligibleStates = setOf(PendingSendState.SENDING, PendingSendState.ACCEPTED, PendingSendState.UNKNOWN)
-        val candidates =
-            sendStore.all().filter {
-                it.scope == scope && it.sessionId == sessionId && it.state in eligibleStates &&
-                    it.userRowId != null && it.userRowId in 1L..Int.MAX_VALUE.toLong()
-            }
-        val rowIds = candidates.mapNotNull { it.userRowId }.distinct().sorted()
-        // Rotate a bounded batch so one unavailable old row cannot starve later receipts.
-        val batch =
-            (rowIds.filter { it > receiptLookupCursor } + rowIds.filter { it <= receiptLookupCursor })
-                .take(MAX_PENDING_RECEIPT_LOOKUPS)
-        if (batch.isEmpty()) return
-        val valid = {
-            isCurrentHydration(sessionId, generation, requestSequence) && scope == sendScope()
-        }
-        receiptLookupJob =
-            viewModelScope.launch {
-                for (rowId in batch) {
-                    if (!valid()) return@launch
-                    receiptLookupCursor = rowId
-                    try {
-                        val result =
-                            withContext(ioDispatcher) {
-                                safeApiCall {
-                                    api.getSessionMessagesAround(sessionId, rowId.toInt(), profile, limit = 1)
-                                }
-                            }
-                        if (!valid()) return@launch
-                        if (result !is NetworkResult.Success) continue
-                        val response = result.data
-                        if ((response.session_id != null && response.session_id != sessionId) ||
-                            (response.profile != null && response.profile != profile) ||
-                            (response.pagination.row_id != null && response.pagination.row_id.toLong() != rowId) ||
-                            response.messages.size != 1 ||
-                            response.messages.none { it.id?.toLong() == rowId && it.role == "user" }
-                        ) {
-                            continue
-                        }
-                        // Only retire the captured receipt, not a replacement created during the request.
-                        val proven = candidates.filter { it.userRowId == rowId }
-                        sendStore
-                            .all()
-                            .filter { current ->
-                                current in proven && current.state in eligibleStates
-                            }.forEach { removePendingSend(it.id) }
-                        drainPendingQueue()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Missing/unsupported endpoints and transient failures leave delivery unknown.
-                    }
-                }
-            }
-    }
+    ): Job = historyCoordinator.loadSessionMessages(sessionId, generation)
 
     // ── Session resume recovery (desktop parity) ─────────────────────────
 
@@ -5617,8 +3471,7 @@ class ChatViewModel(
         val generation = sessionContext.invalidate()
         noticesDelegate.reset()
         // A slow drain belongs to the old session and must not block the resumed queue.
-        queueDrainJob?.cancel()
-        queueDrainJob = null
+        sendPipeline.onSessionReset()
         connectionOperationDelegate.reset()
         mainTurnBusy = false
         lastMainCompletionAt = 0L
@@ -5628,21 +3481,10 @@ class ChatViewModel(
         modelSwitchDelegate.reset()
         compressionDelegate.clearPendingCompression()
         resumedGeneration = -1L
-        hydratedGeneration = -1L
         runtimeSessionId = null
-        pendingInitialPrompt = null
         ActiveSessionHolder.clear()
-        cacheJob?.cancel()
-        hydrationJob?.cancel()
-        olderJob?.cancel()
-        syncJob?.cancel()
-        resetTimelineState()
-        activeHydrationRequestSequence = 0L
-        cacheCursor = null
-        cacheHasOlder = false
-        cacheLoaded = false
-        historyPager = ChatHistoryPager(MESSAGE_PAGE_SIZE)
-        isSyncingMessages = false
+        historyCoordinator.resetOnSessionReset()
+        timelineDelegate.reset()
         streamingController.resetStreaming()
         _streamingState.value = StreamingState()
         _uiState.update {
@@ -5858,8 +3700,7 @@ class ChatViewModel(
         activeResumeRequestSequence = ++resumeRequestSequence
         // Late results/errors tied to the reclaimed runtime are rejected as stale.
         sessionContext.invalidate()
-        queueDrainJob?.cancel()
-        queueDrainJob = null
+        sendPipeline.cancelQueueDrain()
         cancelResumeRetry()
         _uiState.update {
             it.copy(
@@ -5973,210 +3814,9 @@ class ChatViewModel(
         resumeSession(sessionId, generation)
     }
 
-    fun loadOlderMessages() {
-        val state = _uiState.value
-        val sessionId = state.currentSessionId ?: return
-        if (!state.hasOlderMessages || state.isLoadingOlder || olderJob?.isActive == true) return
-        if (cacheJob?.isActive == true) return
-        val fromCache = cacheHasOlder || !cacheLoaded
-        if (!fromCache && (hydrationJob?.isActive == true || isSyncingMessages || !historyPager.hasOlder)) return
-        val generation = sessionGeneration
-        val requestSequence = activeHydrationRequestSequence
-        val valid = { isCurrentHydration(sessionId, generation, requestSequence) }
-        _uiState.update { it.copy(isLoadingOlder = true) }
-        olderJob =
-            viewModelScope.launch {
-                try {
-                    while (cacheHasOlder || !cacheLoaded) {
-                        val beforeMessages = _uiState.value.messages
-                        if (!readCachedPage(sessionId, generation, valid)) return@launch
-                        val afterMessages = _uiState.value.messages
-                        val addedRows =
-                            withContext(historyDispatcher) {
-                                val previousIds = beforeMessages.mapTo(HashSet()) { it.id }
-                                afterMessages.any { it.id !in previousIds }
-                            }
-                        if (!valid()) return@launch
-                        if (addedRows) return@launch
-                        // Hydration persists canonical rows behind the local cache cursor. Consume
-                        // those already-visible echoes without spending another older-history action.
-                    }
-                    if (hydrationJob?.isActive == true || isSyncingMessages) return@launch
-                    // Cache reads may suspend through hydration/sync. Read the cursor only now.
-                    val request = historyPager.olderRequest() ?: return@launch
-                    val useLatest = historyPager.latest
-                    val result = fetchMessagePage(sessionId, request.offset, request.limit, request.order)
-                    if (!valid()) return@launch
-                    when (result) {
-                        is NetworkResult.Success -> {
-                            val returnedOffset = result.data.effectiveOffset(request.offset)
-                            val raw = result.data.messages
-                            val page =
-                                mergeHistoryPage(valid, prepend = true) { current ->
-                                    mapServerMessages(
-                                        sessionId,
-                                        raw,
-                                        returnedOffset,
-                                        useLatest,
-                                        current,
-                                        isPagingOlder = true,
-                                        activeReplyTarget = ReplyNotificationTracker.getActiveTarget(getApplication()),
-                                        mediaUrl = ::gatewayMediaUrl,
-                                    )
-                                } ?: return@launch
-                            persistHistoryPage(page, sessionId)
-                            if (!valid()) return@launch
-                            historyPager.loadedOlder(returnedOffset, raw.size)
-                            publishHistoryAvailability()
-                        }
+    fun loadOlderMessages() = historyCoordinator.loadOlderMessages()
 
-                        is NetworkResult.Failure -> {
-                            _uiState.update {
-                                it.copy(
-                                    errorMessage =
-                                        UiText.res(
-                                            R.string.chat_msg_load_older_failed,
-                                            result.error.toUiText(),
-                                        ),
-                                )
-                            }
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (valid()) {
-                        _uiState.update {
-                            it.copy(
-                                errorMessage =
-                                    UiText.res(R.string.chat_msg_load_older_failed, e.message ?: e.toString()),
-                            )
-                        }
-                    }
-                } finally {
-                    if (valid()) _uiState.update { it.copy(isLoadingOlder = false) }
-                }
-            }
-    }
-
-    fun syncCurrentSession() {
-        if (!sessionHasServerPresence) return
-        val state = _uiState.value
-        val sessionId = state.currentSessionId ?: return
-        if (isSyncingMessages ||
-            hydrationJob?.isActive == true ||
-            state.isLoading ||
-            state.isLoadingOlder ||
-            state.isAgentTyping ||
-            _streamingState.value.streamingMessage != null
-        ) {
-            return
-        }
-        val generation = sessionGeneration
-        val requestSequence = activeHydrationRequestSequence
-        val valid = { isCurrentHydration(sessionId, generation, requestSequence) }
-        val useLatest = historyPager.latest
-        // #1427: acceptance alone is normal live UX. Only a completed turn followed by
-        // successful history verification can move its still-unmatched receipts into recovery.
-        // Capture the rows before suspending so a later prompt/retry cannot be quarantined.
-        val completionAt = lastMainCompletionAt
-        val completedTurnEpoch = mainTurnEpoch
-        val unverifiedAccepted =
-            sendStore.all().filter {
-                it.scope == sendScope() &&
-                    it.sessionId == sessionId &&
-                    it.state == PendingSendState.ACCEPTED &&
-                    it.createdAt <= completionAt &&
-                    acceptedTurnEpochById[it.id]?.let { epoch -> epoch <= completedTurnEpoch } == true
-            }
-        val nextOffset =
-            if (useLatest) {
-                0
-            } else {
-                state.messages
-                    .mapNotNull { serverMessageIndex(it.canonicalRestId ?: it.id, sessionId) }
-                    .maxOrNull()
-                    ?.plus(1)
-                    ?: historyPager.offset
-            }
-        // Iris (#5): a session created in this app was never hydrated, so its paging protocol is
-        // still unknown. Probe it once like hydration does: absolute positions would persist
-        // rest-<sid>-<n> ids that never match the stable row ids a later cold start loads.
-        val probeLatest = historyPager.needsProbe
-        isSyncingMessages = true
-        syncJob =
-            viewModelScope.launch {
-                try {
-                    var latestOrder = useLatest
-                    var result =
-                        fetchMessagePage(
-                            sessionId,
-                            if (probeLatest) 0 else nextOffset,
-                            MESSAGE_PAGE_SIZE,
-                            if (latestOrder || probeLatest) "latest" else null,
-                        )
-                    if (!valid()) return@launch
-                    if (probeLatest) {
-                        val probe = result
-                        if (probe is NetworkResult.Success && historyPager.acceptProbe(probe.data)) {
-                            latestOrder = true
-                        } else {
-                            // Legacy backend or a failed probe: sync exactly as before (absolute positions).
-                            result = fetchMessagePage(sessionId, nextOffset, MESSAGE_PAGE_SIZE, null)
-                            if (!valid()) return@launch
-                        }
-                    }
-                    if (result is NetworkResult.Success) {
-                        val offset = result.data.effectiveOffset(if (latestOrder) 0 else nextOffset)
-                        val page =
-                            mergeHistoryPage(
-                                valid,
-                                pageIsNewest = latestOrder && offset == 0,
-                                pageIsComplete = result.data.messages.size < MESSAGE_PAGE_SIZE,
-                            ) { current ->
-                                mapServerMessages(
-                                    sessionId,
-                                    result.data.messages,
-                                    offset,
-                                    latestOrder,
-                                    current,
-                                    // Sync fetches recent replies, so confirm live completion identities.
-                                    isPagingOlder = false,
-                                    activeReplyTarget = ReplyNotificationTracker.getActiveTarget(getApplication()),
-                                    mediaUrl = ::gatewayMediaUrl,
-                                )
-                            } ?: return@launch
-                        persistHistoryPage(page, sessionId)
-                        if (!valid()) return@launch
-                        if (latestOrder) {
-                            historyPager.syncedLatest(result.data, offset)
-                            publishHistoryAvailability()
-                        }
-                        if (!mainTurnBusy && mainTurnEpoch == completedTurnEpoch) {
-                            unverifiedAccepted.forEach { receipt ->
-                                // A gateway-issued user_row_id means the row is stored: never walk back to UNKNOWN.
-                                if (canDemoteAcceptedReceipt(receipt) && sendStore.all().any { it == receipt }) {
-                                    markPendingSend(receipt.id, PendingSendState.UNKNOWN)
-                                }
-                            }
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (valid()) {
-                        _uiState.update {
-                            it.copy(
-                                errorMessage =
-                                    UiText.res(R.string.chat_msg_sync_failed, e.message ?: e.toString()),
-                            )
-                        }
-                    }
-                } finally {
-                    if (valid()) isSyncingMessages = false
-                }
-            }
-    }
+    fun syncCurrentSession() = historyCoordinator.syncCurrentSession()
 
     internal fun onModelSwitchInitiated() {
         contextUsageDelegate.onModelSwitchInitiated()
@@ -6195,73 +3835,6 @@ class ChatViewModel(
     /** Refresh the context meter; see [ChatContextUsageDelegate.fetchContextUsage]. */
     fun fetchContextUsage(skipRestFallback: Boolean = false) {
         contextUsageDelegate.fetchContextUsage(skipRestFallback)
-    }
-
-    private suspend fun fetchServerMessageCount(
-        sessionId: String,
-        generation: Long,
-        requestSequence: Long,
-    ): Int {
-        val known =
-            _uiState.value.sessions
-                .find { it.id == sessionId }
-                ?.messageCount
-        if (known != null) return known
-        val result =
-            withContext(ioDispatcher) {
-                // Backend caps limit at 100 (sessions.py Query le=100) — 500
-                // 422'd (seen in device logcat after a branch). Sessions are
-                // ordered "recent", so the target is always in the top page.
-                safeApiCall { ApiClient.hermesApi.getSessions(limit = 100, offset = 0, order = "recent") }
-            }
-        if (result is NetworkResult.Success) {
-            val sessions = result.data.sessions.orEmpty()
-            val count = sessions.find { it.id == sessionId }?.message_count
-            if (count != null) {
-                _uiState.update { current ->
-                    if (isCurrentHydration(sessionId, generation, requestSequence)) {
-                        current.copy(
-                            sessions =
-                                current.sessions.map {
-                                    if (it.id == sessionId) {
-                                        it.copy(messageCount = count)
-                                    } else {
-                                        it
-                                    }
-                                },
-                        )
-                    } else {
-                        current
-                    }
-                }
-                return count
-            }
-        }
-        return known
-            ?: if (isCurrentHydration(sessionId, generation, requestSequence)) {
-                _uiState.value.messages.size
-            } else {
-                0
-            }
-    }
-
-    private suspend fun fetchMessagePage(
-        sessionId: String,
-        offset: Int,
-        limit: Int,
-        order: String? = null,
-    ) = historyFetchMutex.withLock {
-        withContext(ioDispatcher) {
-            safeApiCall {
-                ApiClient.hermesApi.getSessionMessages(
-                    sessionId = sessionId,
-                    limit = limit,
-                    offset = offset,
-                    includeCompacted = true,
-                    order = order,
-                )
-            }
-        }
     }
 
     // ── UI actions ───────────────────────────────────────────────────────
@@ -6478,12 +4051,6 @@ class ChatViewModel(
         generation: Long,
     ): Boolean = requestTracker.isCurrentSessionRequest(sessionId, generation)
 
-    private fun isCurrentHydration(
-        sessionId: String,
-        generation: Long,
-        requestSequence: Long,
-    ): Boolean = requestSequence == activeHydrationRequestSequence && isCurrentSessionRequest(sessionId, generation)
-
     private fun isStaleSessionRequest(id: String): Boolean = requestTracker.isStale(id)
 
     private fun isStaleSessionRequest(request: SessionRequest): Boolean = requestTracker.isStale(request)
@@ -6505,7 +4072,7 @@ class ChatViewModel(
     fun clearSearch() = searchDelegate.clearSearch()
 
     /** Changes with every page, also with a server page that only repeats rows loaded from the cache. */
-    private fun olderHistoryPosition() = Triple(_uiState.value.messages.size, cacheCursor, historyPager.offset)
+    private fun olderHistoryPosition() = historyCoordinator.olderHistoryPosition()
 
     /** Loads older pages until the open search gains a match, the history ends or the user moves on. */
     fun searchOlderMessages() {
@@ -6523,7 +4090,7 @@ class ChatViewModel(
                     while (stillWanted() && _uiState.value.hasOlderMessages) {
                         val positionBefore = olderHistoryPosition()
                         loadOlderMessages()
-                        olderJob?.join()
+                        historyCoordinator.joinOlderJob()
                         if (!stillWanted()) break
                         searchDelegate.rescan()
                         if (searchState.matchTotal > matchesBefore) break

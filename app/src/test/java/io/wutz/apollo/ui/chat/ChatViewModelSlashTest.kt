@@ -144,7 +144,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             val (viewModel, sessionId) = createViewModelWithSession()
 
             every {
-                HermesWsClient.request(WsMethods.SLASH_EXEC, any(), any(), true)
+                wsClient.request(WsMethods.SLASH_EXEC, any(), any(), true)
             } returns
                 CompletableDeferred(
                     mapOf("type" to "exec", "output" to "**Available Commands:**\n\u2022 `/status`\n\u2022 `/new`"),
@@ -171,7 +171,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             viewModel.sendMessage("/new")
             advanceUntilIdle()
 
-            verify(atLeast = 1) { HermesWsClient.send(WsMethods.SESSION_CREATE, any(), any()) }
+            verify(atLeast = 1) { wsClient.send(WsMethods.SESSION_CREATE, any(), any()) }
         }
 
     @Test
@@ -197,15 +197,15 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             )
             advanceUntilIdle()
 
-            // Reset recording on HermesWsClient to only inspect calls after /new
-            clearMocks(HermesWsClient, answers = false, recordedCalls = true)
+            // Reset recording on wsClient to only inspect calls after /new
+            clearMocks(wsClient, answers = false, recordedCalls = true)
 
             viewModel.sendMessage("/new")
             advanceUntilIdle()
 
             // In Bot Chat, /new should NOT create a fresh session, but instead dispatch /compact
             verify(exactly = 0) {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.SESSION_CREATE,
                     any(),
                     any(),
@@ -270,7 +270,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             assertTrue(viewModel.uiState.value.currentSessionId != oldSessionId)
             // The fresh session create goes through send() → WsProfileParams
             // injects the active profile (the WS profile-scoping seam).
-            verify(atLeast = 1) { HermesWsClient.send(WsMethods.SESSION_CREATE, any(), any()) }
+            verify(atLeast = 1) { wsClient.send(WsMethods.SESSION_CREATE, any(), any()) }
         }
 
     @Test
@@ -279,7 +279,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             val (viewModel, sessionId) = createViewModelWithSession()
 
             val captured = mutableListOf<Pair<String, Map<String, Any>>>()
-            every { HermesWsClient.send(any(), any(), any()) } answers {
+            every { wsClient.send(any(), any(), any()) } answers {
                 val id = "req-${captured.size + 1}"
                 captured.add(arg<String>(0) to (arg<Map<String, Any>>(1)))
                 arg<((String) -> Unit)?>(2)?.invoke(id)
@@ -300,7 +300,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
     fun testSessionBranch_publishesRuntimeSessionId() =
         runTest {
             val (viewModel, _) = createViewModelWithSession()
-            every { HermesWsClient.send(any(), any(), any()) } answers {
+            every { wsClient.send(any(), any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("branch-request")
                 "branch-request"
             }
@@ -326,7 +326,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             val (viewModel, sessionId) = createViewModelWithSession()
 
             val captured = mutableListOf<Pair<String, Map<String, Any>>>()
-            every { HermesWsClient.send(any(), any(), any()) } answers {
+            every { wsClient.send(any(), any(), any()) } answers {
                 val id = "req-${captured.size + 1}"
                 captured.add(arg<String>(0) to (arg<Map<String, Any>>(1)))
                 arg<((String) -> Unit)?>(2)?.invoke(id)
@@ -347,7 +347,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
         runTest {
             val (viewModel, _) = createViewModelWithSession()
             val captured = mutableListOf<Pair<String, Map<String, Any>>>()
-            every { HermesWsClient.send(any(), any(), any()) } answers {
+            every { wsClient.send(any(), any(), any()) } answers {
                 val id = "req-${captured.size + 1}"
                 captured.add(arg<String>(0) to (arg<Map<String, Any>>(1)))
                 arg<((String) -> Unit)?>(2)?.invoke(id)
@@ -392,7 +392,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             val captured = captureSends()
             val mutations = mutableListOf<Map<String, Any>>()
             val answer = CompletableDeferred<Any?>()
-            every { HermesWsClient.request(WsMethods.SESSION_MUTATE, capture(mutations), any(), any()) } returns answer
+            every { wsClient.request(WsMethods.SESSION_MUTATE, capture(mutations), any(), any()) } returns answer
 
             viewModel.sendMessage("/fork my-branch")
             advanceUntilIdle()
@@ -422,12 +422,12 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
     fun testSlashCommand_fork_branchWholeError32601_retriesWithSessionBranch() =
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()
-            every { HermesWsClient.request(WsMethods.SESSION_MUTATE, any(), any(), any()) } returns
+            every { wsClient.request(WsMethods.SESSION_MUTATE, any(), any(), any()) } returns
                 CompletableDeferred<Any?>().apply {
                     completeExceptionally(HermesWsClient.HermesRpcException("unknown method", code = -32601))
                 }
             val captured = mutableListOf<Pair<String, Map<String, Any>>>()
-            every { HermesWsClient.send(any(), any(), any()) } answers {
+            every { wsClient.send(any(), any(), any()) } answers {
                 val id = "req-${captured.size + 1}"
                 captured.add(arg<String>(0) to (arg<Map<String, Any>>(1)))
                 arg<((String) -> Unit)?>(2)?.invoke(id)
@@ -485,7 +485,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
         runTest {
             val (viewModel, _) = createViewModelWithSession()
             val captured = mutableListOf<Pair<String, Map<String, Any>>>()
-            every { HermesWsClient.send(any(), any(), any()) } answers {
+            every { wsClient.send(any(), any(), any()) } answers {
                 val id = "req-${captured.size + 1}"
                 captured.add(arg<String>(0) to (arg<Map<String, Any>>(1)))
                 arg<((String) -> Unit)?>(2)?.invoke(id)
@@ -524,21 +524,21 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             viewModel.sendMessage("/stop")
             advanceUntilIdle()
 
-            verify { HermesWsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
+            verify { wsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
         }
 
     @Test
     fun testSlashCommand_stop_alsoKillsBackgroundProcesses() =
         runTest {
             val (viewModel, _) = createViewModelWithSession()
-            coEvery { HermesWsClient.call(RpcMethods.PROCESS_STOP, any(), any(), any()) } returns
+            coEvery { wsClient.call(RpcMethods.PROCESS_STOP, any(), any(), any()) } returns
                 ProcessStopResult(killed = 2)
 
             viewModel.sendMessage("/stop")
             advanceUntilIdle()
 
-            verify { HermesWsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
-            coVerify(exactly = 1) { HermesWsClient.call(RpcMethods.PROCESS_STOP, ProcessStopParams, any(), any()) }
+            verify { wsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
+            coVerify(exactly = 1) { wsClient.call(RpcMethods.PROCESS_STOP, ProcessStopParams, any(), any()) }
             val contents =
                 viewModel.uiState.value.messages
                     .map { it.content }
@@ -553,15 +553,15 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             viewModel.sendMessage("/interrupt")
             advanceUntilIdle()
 
-            verify { HermesWsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
-            coVerify(exactly = 0) { HermesWsClient.call(RpcMethods.PROCESS_STOP, any(), any(), any()) }
+            verify { wsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
+            coVerify(exactly = 0) { wsClient.call(RpcMethods.PROCESS_STOP, any(), any(), any()) }
         }
 
     @Test
     fun testSlashCommand_stop_reportsProcessStopFailure() =
         runTest {
             val (viewModel, _) = createViewModelWithSession()
-            coEvery { HermesWsClient.call(RpcMethods.PROCESS_STOP, any(), any(), any()) } throws
+            coEvery { wsClient.call(RpcMethods.PROCESS_STOP, any(), any(), any()) } throws
                 IllegalStateException("boom")
 
             viewModel.sendMessage("/stop")
@@ -591,7 +591,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             state.value = viewModel.uiState.value.copy(messages = listOf(m0, m1))
 
             every {
-                HermesWsClient.send(WsMethods.SESSION_INTERRUPT, any(), any())
+                wsClient.send(WsMethods.SESSION_INTERRUPT, any(), any())
             } answers {
                 val onSent = thirdArg<((String) -> Unit)?>()
                 onSent?.invoke("interrupt-req-1")
@@ -669,7 +669,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             viewModel.sendMessage("/interrupt")
             advanceUntilIdle()
 
-            verify { HermesWsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
+            verify { wsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
         }
 
     @Test
@@ -678,7 +678,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             val (viewModel, sessionId) = createViewModelWithSession()
 
             every {
-                HermesWsClient.request(WsMethods.PROMPT_BTW, any(), any())
+                wsClient.request(WsMethods.PROMPT_BTW, any(), any())
             } returns
                 CompletableDeferred(
                     mapOf("task_id" to "btw_123456"),
@@ -693,7 +693,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             assertEquals("btw_123456", btw?.taskId)
             assertTrue(btw?.isLoading == true)
             verify {
-                HermesWsClient.request(
+                wsClient.request(
                     WsMethods.PROMPT_BTW,
                     JsonObject(
                         mapOf(
@@ -719,7 +719,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             val (viewModel, sessionId) = createViewModelWithSession()
 
             every {
-                HermesWsClient.request(WsMethods.COMMAND_DISPATCH, any(), any())
+                wsClient.request(WsMethods.COMMAND_DISPATCH, any(), any())
             } returns
                 CompletableDeferred(
                     mapOf("type" to "exec", "output" to "ok"),
@@ -751,7 +751,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
                     .isEmpty(),
             )
             verify(exactly = 0) {
-                HermesWsClient.request(WsMethods.COMMAND_DISPATCH, any(), any())
+                wsClient.request(WsMethods.COMMAND_DISPATCH, any(), any())
             }
         }
 
@@ -771,10 +771,10 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             )
             // Client-side only: no gateway round-trip for /resume.
             verify(exactly = 0) {
-                HermesWsClient.request(WsMethods.COMMAND_DISPATCH, any(), any())
+                wsClient.request(WsMethods.COMMAND_DISPATCH, any(), any())
             }
             verify(exactly = 0) {
-                HermesWsClient.request(WsMethods.SLASH_EXEC, any(), any())
+                wsClient.request(WsMethods.SLASH_EXEC, any(), any())
             }
         }
 
@@ -788,7 +788,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
 
             assertTrue(viewModel.uiState.value.openHistoryRequested)
             verify(exactly = 0) {
-                HermesWsClient.request(WsMethods.COMMAND_DISPATCH, any(), any())
+                wsClient.request(WsMethods.COMMAND_DISPATCH, any(), any())
             }
         }
 
@@ -813,7 +813,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             val (viewModel, sessionId) = createViewModelWithSession()
             var dispatchReqId = "dispatch-unk"
 
-            every { HermesWsClient.send(WsMethods.COMMAND_DISPATCH, any(), any()) } answers {
+            every { wsClient.send(WsMethods.COMMAND_DISPATCH, any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke(dispatchReqId)
                 dispatchReqId
             }
@@ -844,7 +844,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             viewModel.sendMessage("/status")
             advanceUntilIdle()
 
-            verify { HermesWsClient.request(WsMethods.SLASH_EXEC, any(), any(), true) }
+            verify { wsClient.request(WsMethods.SLASH_EXEC, any(), any(), true) }
         }
 
     @Test
@@ -855,7 +855,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             viewModel.sendMessage("/sessions")
             advanceUntilIdle()
 
-            verify { HermesWsClient.request(WsMethods.SLASH_EXEC, any(), any(), true) }
+            verify { wsClient.request(WsMethods.SLASH_EXEC, any(), any(), true) }
         }
 
     @Test
@@ -866,7 +866,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             viewModel.sendMessage("/stats")
             advanceUntilIdle()
 
-            verify { HermesWsClient.request(WsMethods.SLASH_EXEC, any(), any(), true) }
+            verify { wsClient.request(WsMethods.SLASH_EXEC, any(), any(), true) }
         }
 
     @Test
@@ -894,7 +894,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
                 viewModel.uiState.value.modelPickerProviders
                     .isNotEmpty(),
             )
-            verify(exactly = 0) { HermesWsClient.send(WsMethods.COMMAND_DISPATCH, any(), any()) }
+            verify(exactly = 0) { wsClient.send(WsMethods.COMMAND_DISPATCH, any(), any()) }
         }
 
     @Test
@@ -913,7 +913,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             // commands). NOT command.dispatch (4018s on /model), NOT prompt.submit
             // (LLM would treat it as text). Capture the config.set params.
             val modelCalls = mutableListOf<Triple<String, String, String>>()
-            every { HermesWsClient.send(RpcMethods.CONFIG_SET, any<ConfigSetParams>(), any()) } answers {
+            every { wsClient.send(RpcMethods.CONFIG_SET, any<ConfigSetParams>(), any()) } answers {
                 val params = arg<ConfigSetParams>(1)
                 modelCalls.add(Triple(params.key, params.value, params.sessionId.orEmpty()))
                 "req-cfg-${modelCalls.size}"
@@ -927,7 +927,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
                 "openai/gpt-4o",
                 viewModel.uiState.value.currentSessionModel,
             )
-            verify { HermesWsClient.send(RpcMethods.CONFIG_SET, any<ConfigSetParams>(), any()) }
+            verify { wsClient.send(RpcMethods.CONFIG_SET, any<ConfigSetParams>(), any()) }
             val call = modelCalls.firstOrNull { it.first == "model" }
             assertNotNull("selection must route through config.set key=model", call)
             assertEquals("gpt-4o --provider openai --session", call!!.second)
@@ -952,7 +952,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             // (key="model"), which the gateway routes to _apply_model_switch. NOT
             // command.dispatch (4018s on /model) and NOT prompt.submit (LLM would
             // treat it as text).
-            verify { HermesWsClient.send(RpcMethods.CONFIG_SET, any<ConfigSetParams>(), any()) }
+            verify { wsClient.send(RpcMethods.CONFIG_SET, any<ConfigSetParams>(), any()) }
         }
 
     @Test
@@ -965,7 +965,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             // slash prefix must be stripped, or parse_model_flags on the
             // backend won't recognize it and the hot-swap silently fails.
             val modelCalls = mutableListOf<Triple<String, String, String>>()
-            every { HermesWsClient.send(RpcMethods.CONFIG_SET, any<ConfigSetParams>(), any()) } answers {
+            every { wsClient.send(RpcMethods.CONFIG_SET, any<ConfigSetParams>(), any()) } answers {
                 val params = arg<ConfigSetParams>(1)
                 modelCalls.add(Triple(params.key, params.value, params.sessionId.orEmpty()))
                 "req-cfg-ci-${modelCalls.size}"
@@ -995,7 +995,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
 
             var lastReqId = ""
             val capturedParams = mutableListOf<ConfigSetParams>()
-            every { HermesWsClient.send(RpcMethods.CONFIG_SET, any<ConfigSetParams>(), any()) } answers {
+            every { wsClient.send(RpcMethods.CONFIG_SET, any<ConfigSetParams>(), any()) } answers {
                 val params = arg<ConfigSetParams>(1)
                 capturedParams.add(params)
                 val id = "req-confirm-${capturedParams.size}"
@@ -1049,7 +1049,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             val (viewModel, _) = createViewModelWithSession()
 
             var lastReqId = ""
-            every { HermesWsClient.send(RpcMethods.CONFIG_SET, any<ConfigSetParams>(), any()) } answers {
+            every { wsClient.send(RpcMethods.CONFIG_SET, any<ConfigSetParams>(), any()) } answers {
                 val id = "req-cfg-dismiss"
                 lastReqId = id
                 arg<((String) -> Unit)?>(2)?.invoke(id)
@@ -1113,7 +1113,7 @@ class ChatViewModelSlashTest : ChatViewModelTestBase() {
             val (viewModel, sessionId) = createViewModelWithSession()
 
             every {
-                HermesWsClient.request(
+                wsClient.request(
                     WsMethods.COMMAND_DISPATCH,
                     buildJsonObject {
                         put("name", "undo")

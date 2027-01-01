@@ -40,7 +40,6 @@ import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.ConnectionOperationParser
 import io.wutz.apollo.data.ws.ConnectionStatus
-import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.JsonRpcError
 import io.wutz.apollo.data.ws.ModelCatalogStore
 import io.wutz.apollo.data.ws.WsEvent
@@ -499,7 +498,7 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
             // absolute-position protocol and persisted rest-<sid>-0/1, which never matched the
             // stable rest-<sid>-<row id> a cold start loads, so every turn rendered twice.
             val (vm, session) = createViewModelWithSession()
-            every { HermesWsClient.sendMessage(session, "hello", any(), any()) } answers {
+            every { wsClient.sendMessage(session, "hello", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("hello-submit")
                 "hello-submit"
             }
@@ -562,7 +561,7 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
         runTest {
             // Iris #5: a failing order=latest probe must not break the sync of a new session.
             val (vm, session) = createViewModelWithSession()
-            every { HermesWsClient.sendMessage(session, "hello", any(), any()) } answers {
+            every { wsClient.sendMessage(session, "hello", any(), any()) } answers {
                 arg<((String) -> Unit)?>(2)?.invoke("hello-submit")
                 "hello-submit"
             }
@@ -765,7 +764,7 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
             assertNull(retained.canonicalRestId)
             assertTrue(retained.isRestoredUnconfirmed)
             assertTrue(fakeRepo.dao.idsForSession("session-456").contains(pending.id))
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
         }
 
     @Test
@@ -849,7 +848,7 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
             states.forEach { state ->
                 assertEquals(state, store.all().single { it.id == "protected-${state.name}" }.state)
             }
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
         }
 
     @Test
@@ -887,7 +886,7 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
             assertFalse(retained.isRestoredUnconfirmed)
             assertEquals(MessageProvenance.LOCAL_PENDING, retained.messageProvenance)
             assertNull(retained.canonicalRestId)
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
         }
 
     @Test
@@ -990,7 +989,7 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
             assertEquals(PendingSendState.UNKNOWN, store.all().single { it.id == receiptBacked.id }.state)
             assertEquals(PendingSendState.REJECTED, store.all().single { it.id == rejected.id }.state)
             verify(exactly = 0) {
-                HermesWsClient.sendMessage(any(), receiptBacked.content, any(), any())
+                wsClient.sendMessage(any(), receiptBacked.content, any(), any())
             }
         }
 
@@ -1072,7 +1071,7 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
                 viewModel.refreshCurrentSession()
                 advanceUntilIdle()
             }
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
         }
 
     @Test
@@ -1120,7 +1119,7 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
                 viewModel.refreshCurrentSession()
                 advanceUntilIdle()
             }
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
         }
 
     @Test
@@ -1185,7 +1184,7 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
                     .single { it.id == localCommand.id }
                     .canonicalRestId,
             )
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
         }
 
     @Test
@@ -2091,7 +2090,7 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
             assertTrue(store.all().single().requiresExactReconciliation)
             assertTrue(fakeRepo.dao.idsForSession(session).containsAll(listOf(noReceipt.id, accepted.id)))
             assertEquals(0, fakeRepo.dao.fullSessionReads)
-            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
             // Expected RED on v3: both cold LOCAL_PENDING rows instead follow the latest reply.
             assertEquals(
                 "pass=$pass cold placement must be independent of delivery state",
@@ -2170,7 +2169,7 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
         coVerify(exactly = 1) {
             api.getSessionMessages("session-456", any(), any(), any(), any())
         }
-        verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+        verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
 
         viewModel.syncCurrentSession()
         advanceUntilIdle()
@@ -2179,7 +2178,7 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
             viewModel.uiState.value.messages
                 .map { it.id },
         )
-        verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+        verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
     }
 
     private suspend fun TestScope.verifyQueuedPromptRestoration(command: String) {
@@ -2214,7 +2213,7 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
         assertEquals(MessageProvenance.LOCAL_PENDING, restored.last().messageProvenance)
         assertNull(restored.last().canonicalRestId)
         assertFalse(restored.last().isHistoricalCache)
-        verify(exactly = 1) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+        verify(exactly = 1) { wsClient.sendMessage(any(), any(), any(), any()) }
     }
 
     private suspend fun TestScope.verifyColdRestoredAcceptedLegacyPlacement(cacheFirst: Boolean) {
@@ -2292,7 +2291,7 @@ class ChatViewModelHistoryTest : ChatViewModelTestBase() {
                     it.role == MessageRole.USER && it.content == olderText
                 },
         )
-        verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+        verify(exactly = 0) { wsClient.sendMessage(any(), any(), any(), any()) }
         assertEquals(
             "Cold accepted UUID must precede the bounded canonical window, not follow its newest reply",
             listOf(cached.id, "rest-$session-100", "rest-$session-101", "rest-$session-102"),

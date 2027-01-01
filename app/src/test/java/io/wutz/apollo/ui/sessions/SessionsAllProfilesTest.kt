@@ -22,6 +22,7 @@ import io.wutz.apollo.data.remote.NetworkResult
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.ConnectionStatus
 import io.wutz.apollo.data.ws.HermesWsClient
+import io.wutz.apollo.data.ws.HermesWsConnection
 import io.wutz.apollo.data.ws.ProjectsSource
 import io.wutz.apollo.data.ws.SessionLiveStatusSource
 import io.wutz.apollo.data.ws.WsEvent
@@ -373,9 +374,8 @@ class SessionsAllProfilesTest {
         mockkObject(AuthManager)
         every { AuthManager.activeProfileId } returns active
         every { AuthManager.setActiveProfileId(any()) } answers { active.value = firstArg() }
-        mockkObject(HermesWsClient)
-        every { HermesWsClient.disconnect(any()) } returns Unit
-        every { HermesWsClient.connect() } returns Unit
+        val mockWs = mockk<HermesWsConnection>(relaxed = true)
+        ProfileSwitchCoordinator.wsClient = mockWs
         ProfileSwitchCoordinator.ioDispatcher = testDispatcher
         coEvery { mockApi.setActiveProfile(any()) } returns Response.success(Unit)
         try {
@@ -401,6 +401,7 @@ class SessionsAllProfilesTest {
             assertFalse(state.isOtherProfile(SessionInfo("w1", profile = "work")))
             assertTrue(state.isOtherProfile(SessionInfo("d1", profile = "default")))
         } finally {
+            ProfileSwitchCoordinator.wsClient = HermesWsClient
             ProfileSwitchCoordinator.ioDispatcher = Dispatchers.IO
         }
     }

@@ -247,10 +247,23 @@ hard-wires the singleton (`BotsViewModel`, `GroupChatViewModel`, `SettingsViewMo
 `WsLogger` (`AndroidWsLogger` / `NoOpWsLogger`). Neither `HermesWsClient` nor any caller changed. `HermesWsConnectionZeroGlobalsTest` runs a
 connection without static `Log` mocks or global singletons.
 
-**#32 status (stage 3a, branch `refactor/ws-connection-stage-3a`):** Injected `HermesWsConnection` (defaulting to `HermesWsClient`) into the
+**#32 status (stage 3a merged in #216):** Injected `HermesWsConnection` (defaulting to `HermesWsClient`) into the
 6 non-UI callers (`SubagentRepository`, `KanbanEventsClient`, `ProfileSwitchCoordinator`, `BackgroundConnectionController`,
-`NotificationReplyReceiver`, `ApprovalActionReceiver`) and removed `mockkObject(HermesWsClient)` from their 7 test classes. Stage 3b (UI
-ViewModels and `ChatViewModel` via `ChatViewModelHarness`) remains deferred until after `#178`.
+`NotificationReplyReceiver`, `ApprovalActionReceiver`) and removed `mockkObject(HermesWsClient)` from their 7 test classes.
+
+**#32 status (stage 3b, branch `refactor/ws-stage3b-and-chat-phase2`):** Added `ConnectionRpcCaller` and
+`ConnectionRpcSender`, extended `TimeoutHermesRpcCaller` with an injectable `HermesWsConnection`, injected
+`HermesWsConnection` into `BotsViewModel`, `GroupChatViewModel`, `SettingsViewModel`, `ChatViewModel`
+(wiring `ChatCompressionDelegate`, `ChatContextUsageDelegate`, `ChatProcessesDelegate`, `ChatSlashCommandsDelegate`,
+`ChatAtContextDelegate`, `ChatApprovalsDelegate`, `ChatReactionsDelegate`, `ChatSubagentsDelegate`, and
+`ModelOptionsRepository`), and replaced `mockkObject(HermesWsClient)` across the remaining 8 test files (`0` remaining
+across `app/src/test/`).
+
+**#31 status (phase 2, branch `refactor/ws-stage3b-and-chat-phase2`):** Extracted `ChatSendPipeline` (send
+orchestration, FIFO attachment reservations, durable receipt transitions, retry/ack/discard) and
+`ChatHistoryCoordinator` (Room cache paging, REST hydration, incremental sync, older-page loading, history merging,
+pending-receipt lookup) from `ChatViewModel` (6,596 -> 4,143 lines), with focused unit tests in
+`ChatSendPipelineTest` and `ChatHistoryCoordinatorTest`.
 
 ---
 

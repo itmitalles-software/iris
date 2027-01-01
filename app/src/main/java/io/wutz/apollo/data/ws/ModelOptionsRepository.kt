@@ -15,11 +15,12 @@ import kotlinx.serialization.json.decodeFromJsonElement
 
 /** Issue #1164: profile-configured inventory; never pass a live chat session override. */
 class ModelOptionsRepository(
+    private val wsClient: HermesWsConnection = HermesWsClient,
     private val connected: () -> Boolean = {
-        HermesWsClient.connectionStatus.value == ConnectionStatus.CONNECTED
+        wsClient.connectionStatus.value == ConnectionStatus.CONNECTED
     },
     private val request: suspend (ModelOptionsParams) -> JsonElement = { params ->
-        HermesWsClient.call(RpcMethods.MODEL_OPTIONS, params)
+        wsClient.call(RpcMethods.MODEL_OPTIONS, params)
     },
     private val rest: suspend (Boolean) -> NetworkResult<ModelOptionsResponse> = { refresh ->
         safeApiCall { ApiClient.hermesApi.getModelOptions(refresh = refresh, includeUnconfigured = false) }

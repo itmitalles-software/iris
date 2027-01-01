@@ -40,7 +40,6 @@ import io.wutz.apollo.data.session.ActiveSessionHolder
 import io.wutz.apollo.data.session.ProfileSwitchCoordinator
 import io.wutz.apollo.data.ws.ConnectionOperationParser
 import io.wutz.apollo.data.ws.ConnectionStatus
-import io.wutz.apollo.data.ws.HermesWsClient
 import io.wutz.apollo.data.ws.JsonRpcError
 import io.wutz.apollo.data.ws.ModelCatalogStore
 import io.wutz.apollo.data.ws.WsEvent
@@ -119,7 +118,7 @@ class ChatViewModelSessionTest : ChatViewModelTestBase() {
             )
 
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.SESSION_RESUME,
                     JsonObject(
                         mapOf(
@@ -139,7 +138,7 @@ class ChatViewModelSessionTest : ChatViewModelTestBase() {
             stubEmptySessionRests("session-a", "session-b")
             val (viewModel, _) = createViewModelWithSession()
             val resumeRequests = mutableMapOf<String, String>()
-            every { HermesWsClient.send(WsMethods.SESSION_RESUME, any(), any()) } answers {
+            every { wsClient.send(WsMethods.SESSION_RESUME, any(), any()) } answers {
                 val sessionId = (arg<Map<String, Any?>>(1).getValue("session_id") as JsonPrimitive).content
                 val requestId = "resume-$sessionId"
                 resumeRequests[sessionId] = requestId
@@ -175,7 +174,7 @@ class ChatViewModelSessionTest : ChatViewModelTestBase() {
             stubEmptySessionRests("session-a")
             val (viewModel, _) = createViewModelWithSession()
             val resumeRequests = mutableListOf<String>()
-            every { HermesWsClient.send(WsMethods.SESSION_RESUME, any(), any()) } answers {
+            every { wsClient.send(WsMethods.SESSION_RESUME, any(), any()) } answers {
                 val requestId = "resume-${resumeRequests.size + 1}"
                 resumeRequests += requestId
                 arg<((String) -> Unit)?>(2)?.invoke(requestId)
@@ -233,7 +232,7 @@ class ChatViewModelSessionTest : ChatViewModelTestBase() {
 
             val (viewModel, _) = createViewModelWithSession()
             val resumeRequests = mutableMapOf<String, String>()
-            every { HermesWsClient.send(WsMethods.SESSION_RESUME, any(), any()) } answers {
+            every { wsClient.send(WsMethods.SESSION_RESUME, any(), any()) } answers {
                 val sessionId = (arg<Map<String, Any?>>(1).getValue("session_id") as JsonPrimitive).content
                 val requestId = "resume-$sessionId"
                 resumeRequests[sessionId] = requestId
@@ -418,7 +417,7 @@ class ChatViewModelSessionTest : ChatViewModelTestBase() {
             stubEmptySessionRests("session-a")
             val (viewModel, _) = createViewModelWithSession()
             var resumeRequestId = ""
-            every { HermesWsClient.send(WsMethods.SESSION_RESUME, any(), any()) } answers {
+            every { wsClient.send(WsMethods.SESSION_RESUME, any(), any()) } answers {
                 resumeRequestId = "resume-a"
                 arg<((String) -> Unit)?>(2)?.invoke(resumeRequestId)
                 resumeRequestId
@@ -785,7 +784,7 @@ class ChatViewModelSessionTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             verify(exactly = 0) {
-                HermesWsClient.send(WsMethods.SESSION_RESUME, any(), any())
+                wsClient.send(WsMethods.SESSION_RESUME, any(), any())
             }
             assertNull(
                 "reconnect on an unconfirmed session must not error",
@@ -799,7 +798,7 @@ class ChatViewModelSessionTest : ChatViewModelTestBase() {
             mockEventsFlow.emit(WsEvent.GatewayReady(null))
             advanceUntilIdle()
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.SESSION_RESUME,
                     JsonObject(
                         mapOf(
@@ -865,7 +864,7 @@ class ChatViewModelSessionTest : ChatViewModelTestBase() {
             stubEmptySessionRests("session-b")
             val (viewModel, _) = createViewModelWithSession()
             var resumeReqId = ""
-            every { HermesWsClient.send(WsMethods.SESSION_RESUME, any(), any()) } answers {
+            every { wsClient.send(WsMethods.SESSION_RESUME, any(), any()) } answers {
                 val reqId = "resume-req-1"
                 resumeReqId = reqId
                 arg<((String) -> Unit)?>(2)?.invoke(reqId)
@@ -1187,7 +1186,7 @@ class ChatViewModelSessionTest : ChatViewModelTestBase() {
             advanceUntilIdle()
 
             verify {
-                HermesWsClient.send(
+                wsClient.send(
                     WsMethods.SESSION_INTERRUPT,
                     match { it["session_id"] == JsonPrimitive(sessionId) && it.size == 1 },
                     any(),
@@ -1204,7 +1203,7 @@ class ChatViewModelSessionTest : ChatViewModelTestBase() {
             viewModel.interruptSession()
             advanceUntilIdle()
 
-            verify(exactly = 0) { HermesWsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
+            verify(exactly = 0) { wsClient.send(WsMethods.SESSION_INTERRUPT, any(), any()) }
         }
 
     private suspend fun TestScope.resumeSession456(
