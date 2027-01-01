@@ -234,6 +234,8 @@ class SessionMiscTypesTest {
         assertEquals("session.compress", RpcMethods.SESSION_COMPRESS.name)
         assertEquals("session.context_breakdown", RpcMethods.SESSION_CONTEXT_BREAKDOWN.name)
         assertEquals("session.usage", RpcMethods.SESSION_USAGE.name)
+        assertEquals("session.mutate", RpcMethods.SESSION_MUTATE.name)
+        assertEquals("session.stats", RpcMethods.SESSION_STATS.name)
         assertEquals("prompt.btw", RpcMethods.PROMPT_BTW.name)
 
         assertTrue(RpcMethods.all.contains(RpcMethods.SESSION_LIST))

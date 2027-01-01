@@ -69,6 +69,8 @@ internal class ChatRequestTracker(
         track(id, method)
     }
 
+    fun isBranchWhole(id: String): Boolean = branchWholeRequests.containsKey(id)
+
     fun trackBranchWhole(
         id: String,
         request: PendingBranchRequest,

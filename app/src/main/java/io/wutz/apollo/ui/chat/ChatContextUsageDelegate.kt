@@ -11,6 +11,7 @@ import io.wutz.apollo.data.ws.contract.QuietHermesRpcCaller
 import io.wutz.apollo.data.ws.contract.RpcMethods
 import io.wutz.apollo.data.ws.contract.SessionIdParams
 import io.wutz.apollo.data.ws.contract.TypedRpcCaller
+import io.wutz.apollo.data.ws.withUnknownMethodFallback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -238,14 +239,15 @@ internal class ChatContextUsageDelegate(
                         return@launch
                     }
                     // Compression count: how many times this session has been compacted
-                    // (session.usage → compressions). Feeds the "compressed ×N" badge —
+                    // (session.usage → compressions, session.stats → compression_count).
+                    // Feeds the "compressed ×N" badge —
                     // the same usage snapshot the desktop status bar reads.
                     if (!isSwitchPending) {
                         try {
                             val usage =
-                                rpc.call(
-                                    RpcMethods.SESSION_USAGE,
-                                    SessionIdParams(rpcSessionId),
+                                withUnknownMethodFallback(
+                                    legacy = { rpc.call(RpcMethods.SESSION_USAGE, SessionIdParams(rpcSessionId)) },
+                                    current = { rpc.call(RpcMethods.SESSION_STATS, SessionIdParams(rpcSessionId)) },
                                 )
                             coroutineContext.ensureActive()
                             val snapshot = parseUsageSnapshot(usage)

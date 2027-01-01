@@ -18,6 +18,10 @@ data class SessionCompressResponse(
     val messages: List<SessionMessage>? = null,
     val usage: JsonElement? = null,
     val info: JsonElement? = null,
+    /** `session.mutate` only: set when the compression was written. The new messages are not included. */
+    val revision: Long? = null,
+    /** `session.mutate` only: the report of `/compress --preview`. */
+    val lines: List<String>? = null,
 )
 
 @Serializable

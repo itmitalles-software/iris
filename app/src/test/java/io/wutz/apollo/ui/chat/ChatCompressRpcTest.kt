@@ -117,7 +117,7 @@ class ChatCompressRpcTest {
             val (vm, storageId) = createViewModelWithSession(runtimeId = "runtime-123", storageId = "history-456")
             val paramsCalls = mutableListOf<Map<String, Any>>()
             every {
-                HermesWsClient.request(WsMethods.SESSION_COMPRESS, capture(paramsCalls), any())
+                HermesWsClient.request(WsMethods.SESSION_COMPRESS, capture(paramsCalls), any(), any())
             } answers {
                 CompletableDeferred<Any?>(
                     buildJsonObject {
@@ -143,7 +143,7 @@ class ChatCompressRpcTest {
             val (vm, _) = createViewModelWithSession(runtimeId = "runtime-123", storageId = "history-456")
             val paramsCalls = mutableListOf<Map<String, Any>>()
             every {
-                HermesWsClient.request(WsMethods.SESSION_COMPRESS, capture(paramsCalls), any())
+                HermesWsClient.request(WsMethods.SESSION_COMPRESS, capture(paramsCalls), any(), any())
             } answers {
                 CompletableDeferred<Any?>(buildJsonObject { put("status", "ok") })
             }
@@ -153,6 +153,103 @@ class ChatCompressRpcTest {
 
             assertEquals(JsonPrimitive("runtime-123"), paramsCalls.single()["session_id"])
             assertFalse(paramsCalls.single().containsKey("focus_topic"))
+        }
+
+    private fun stubHermes1Compress(answer: CompletableDeferred<Any?>) {
+        every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any()) } returns
+            CompletableDeferred<Any?>().apply {
+                completeExceptionally(HermesWsClient.HermesRpcException("unknown method", code = -32601))
+            }
+        every { HermesWsClient.request(WsMethods.SESSION_MUTATE, any(), any(), any()) } returns answer
+    }
+
+    @Test
+    fun `compress on Hermes 1 reloads the history and shows the summary`() =
+        runTest {
+            val (vm, _) = createViewModelWithSession()
+            var historyLoads = 0
+            coEvery { harness.mockApi.getSessionMessages(any(), any(), any(), any(), any()) } answers {
+                historyLoads++
+                retrofit2.Response.success(
+                    io.wutz.apollo.data.model
+                        .SessionMessagesResponse(messages = emptyList()),
+                )
+            }
+            stubHermes1Compress(
+                CompletableDeferred(
+                    buildJsonObject {
+                        put("operation", "compress")
+                        put("revision", 7)
+                        put("summary", buildJsonObject { put("headline", "Compressed: 12 to 10 messages") })
+                    },
+                ),
+            )
+
+            vm.sendMessage("/compress")
+            advanceUntilIdle()
+
+            assertTrue(historyLoads > 0)
+            assertTrue(
+                vm.uiState.value.messages
+                    .any { it.content == "Compressed: 12 to 10 messages" },
+            )
+            assertFalse(vm.uiState.value.isCompressing)
+        }
+
+    @Test
+    fun `compress preview on Hermes 1 shows the report and leaves the history alone`() =
+        runTest {
+            val (vm, _) = createViewModelWithSession()
+            stubHermes1Compress(
+                CompletableDeferred(
+                    buildJsonObject {
+                        put("status", "preview")
+                        put(
+                            "lines",
+                            kotlinx.serialization.json.JsonArray(
+                                listOf(JsonPrimitive("Preview"), JsonPrimitive("Would compress 12 messages")),
+                            ),
+                        )
+                    },
+                ),
+            )
+
+            vm.sendMessage("/compress --preview")
+            advanceUntilIdle()
+
+            assertEquals(
+                "Preview\nWould compress 12 messages",
+                vm.uiState.value.messages
+                    .last()
+                    .content,
+            )
+        }
+
+    @Test
+    fun `compress during a reply on Hermes 1 says what to do`() =
+        runTest {
+            val (vm, _) = createViewModelWithSession()
+            stubHermes1Compress(
+                CompletableDeferred<Any?>().apply {
+                    completeExceptionally(
+                        HermesWsClient.HermesRpcException(
+                            "session_busy",
+                            code = 4001,
+                            data = buildJsonObject { put("reason", "session_busy") },
+                        ),
+                    )
+                },
+            )
+
+            vm.sendMessage("/compress")
+            advanceUntilIdle()
+
+            assertEquals(
+                "A reply is running. Wait for it or stop it, then compress again.",
+                vm.uiState.value.messages
+                    .last()
+                    .content,
+            )
         }
 
     @Test
@@ -180,7 +277,7 @@ class ChatCompressRpcTest {
         runTest {
             val (vm, _) = createViewModelWithSession()
             every {
-                HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any())
+                HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any())
             } answers {
                 CompletableDeferred<Any?>(
                     buildJsonObject {
@@ -317,7 +414,7 @@ class ChatCompressRpcTest {
                 }
 
             every {
-                HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any())
+                HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any())
             } answers {
                 CompletableDeferred<Any?>(responseJson)
             }
@@ -382,7 +479,7 @@ class ChatCompressRpcTest {
                 }
 
             every {
-                HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any())
+                HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any())
             } answers {
                 CompletableDeferred<Any?>(responseJson)
             }
@@ -426,7 +523,7 @@ class ChatCompressRpcTest {
                         },
                     )
                 }
-            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any()) } returns
+            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any()) } returns
                 CompletableDeferred(response)
             vm.sendMessage("/compress")
             advanceUntilIdle()
@@ -441,7 +538,7 @@ class ChatCompressRpcTest {
             val pending = ChatMessage(role = MessageRole.USER, content = "Still pending")
             fakeRepo.persistMessage(alias, sessionId)
             fakeRepo.persistMessage(pending, sessionId)
-            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any()) } returns
+            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any()) } returns
                 CompletableDeferred(
                     buildJsonObject {
                         put("status", JsonPrimitive("ok"))
@@ -480,7 +577,7 @@ class ChatCompressRpcTest {
     fun `malformed compression response reports error without claiming success`() =
         runTest {
             val (vm, _) = createViewModelWithSession()
-            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any()) } returns
+            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any()) } returns
                 CompletableDeferred<Any?>(buildJsonArray { add(JsonPrimitive("unexpected")) })
             vm.sendMessage("/compress")
             advanceUntilIdle()
@@ -498,7 +595,7 @@ class ChatCompressRpcTest {
         runTest {
             val (vm, _) = createViewModelWithSession()
             val deferred = CompletableDeferred<Any?>()
-            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any()) } returns deferred
+            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any()) } returns deferred
             vm.sendMessage("/compress")
             testDispatcher.scheduler.runCurrent()
             val other = ChatMessage(role = MessageRole.USER, content = "/other-local")
@@ -570,7 +667,7 @@ class ChatCompressRpcTest {
                         },
                     )
                 }
-            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any()) } returns
+            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any()) } returns
                 CompletableDeferred(response)
 
             vm.sendMessage("/compress")
@@ -629,7 +726,7 @@ class ChatCompressRpcTest {
             val durableBefore = fakeRepo.loadMessages(sessionId)
             assertTrue(local.all { row -> durableBefore.any { it.id == row.id && it.content == row.content } })
 
-            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any()) } returns
+            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any()) } returns
                 CompletableDeferred(
                     buildJsonObject {
                         put("status", JsonPrimitive("ok"))
@@ -722,7 +819,7 @@ class ChatCompressRpcTest {
                         },
                     )
                 }
-            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any()) } returns
+            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any()) } returns
                 CompletableDeferred(replacement)
             vm.sendMessage("/compress")
             advanceUntilIdle()
@@ -773,7 +870,7 @@ class ChatCompressRpcTest {
                 )
             coEvery { api.getSessionMessages(sessionId, any(), any(), any(), any()) } returns
                 retrofit2.Response.success(canonical)
-            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any()) } returns
+            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any()) } returns
                 CompletableDeferred(
                     buildJsonObject {
                         put("status", JsonPrimitive("ok"))
@@ -799,7 +896,7 @@ class ChatCompressRpcTest {
             val before = fakeRepo.loadPage(sessionId, null, 150).messages.map { it.id to it.content }
             coEvery { api.getSessionMessages(sessionId, any(), any(), any(), any()) } returns
                 retrofit2.Response.error(503, "unavailable".toResponseBody())
-            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any()) } returns
+            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any()) } returns
                 CompletableDeferred(
                     buildJsonObject {
                         put("status", JsonPrimitive("ok"))
@@ -877,7 +974,7 @@ class ChatCompressRpcTest {
 
             val deferred = CompletableDeferred<Any?>()
             every {
-                HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any())
+                HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any())
             } returns deferred
 
             vm.sendMessage("/compress")
@@ -904,7 +1001,7 @@ class ChatCompressRpcTest {
 
             val deferred = CompletableDeferred<Any?>()
             every {
-                HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any())
+                HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any())
             } returns deferred
 
             vm.sendMessage("/compress")
@@ -931,7 +1028,7 @@ class ChatCompressRpcTest {
 
             val deferred = CompletableDeferred<Any?>()
             every {
-                HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any())
+                HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any())
             } returns deferred
 
             vm.sendMessage("/compress")
@@ -957,7 +1054,7 @@ class ChatCompressRpcTest {
             var compressCalls = 0
             val deferred = CompletableDeferred<Any?>()
             every {
-                HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any())
+                HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any())
             } answers {
                 compressCalls++
                 deferred
@@ -1023,7 +1120,7 @@ class ChatCompressRpcTest {
         runTest {
             val (vm, sessionId) = createViewModelWithSession()
             historyApi(sessionId)
-            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any()) } returns
+            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any()) } returns
                 CompletableDeferred(gatewayCompressResponse("compressed", "Compressed: 48 → 5 messages"))
 
             // First without negotiated latest paging, then with it.
@@ -1046,7 +1143,7 @@ class ChatCompressRpcTest {
         runTest {
             val (vm, sessionId) = createViewModelWithSession()
             val api = historyApi(sessionId)
-            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any()) } returns
+            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any()) } returns
                 CompletableDeferred(gatewayCompressResponse("aborted", "Compression aborted: 48 messages preserved"))
 
             vm.sendMessage("/compress")
@@ -1067,7 +1164,7 @@ class ChatCompressRpcTest {
         runTest {
             val (vm, _) = createViewModelWithSession()
             val running = "compression still running in the background; the transcript will refresh when it finishes"
-            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any()) } returns
+            every { HermesWsClient.request(WsMethods.SESSION_COMPRESS, any(), any(), any()) } returns
                 CompletableDeferred(
                     buildJsonObject {
                         put("status", "pending")

@@ -31,12 +31,15 @@ object GatewayContract {
 
     val methods: Set<String> by lazy { names("methods") }
 
+    /** Methods of the session authority (Hermes 0.22.7 and newer); some names are also in [methods]. */
+    val canonicalMethods: Set<String> by lazy { names("x-canonical-methods") }
+
     /** Server→client request methods (`x-server-requests`). */
     val serverRequests: Set<String> by lazy { names("x-server-requests") }
 
     private fun paramsSchema(method: String): JsonObject {
         val entry =
-            (root["methods"] as JsonArray)
+            ((root["methods"] as JsonArray) + (root["x-canonical-methods"] as JsonArray))
                 .map { it.jsonObject }
                 .first { it["name"]!!.jsonPrimitive.content == method }
         val ref =
@@ -58,7 +61,7 @@ object GatewayContract {
         method: String,
         keys: Set<String>,
     ): List<String> {
-        if (method !in methods) return listOf("$method is not a contract method")
+        if (method !in methods && method !in canonicalMethods) return listOf("$method is not a contract method")
         val schema = paramsSchema(method)
         val properties = schema["properties"]?.jsonObject?.keys.orEmpty()
         val required = schema["required"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
@@ -81,7 +84,7 @@ object GatewayContract {
         method: String,
         descriptor: SerialDescriptor,
     ): List<String> {
-        if (method !in methods) return listOf("$method is not a contract method")
+        if (method !in methods && method !in canonicalMethods) return listOf("$method is not a contract method")
         val schema = paramsSchema(method)
         val propertiesObj = schema["properties"]?.jsonObject ?: JsonObject(emptyMap())
         val properties = propertiesObj.keys

@@ -16,6 +16,12 @@ object WsMethods {
     const val SESSION_BRANCH_WHOLE = "session.branch_whole"
     const val SESSION_COMPRESS = "session.compress"
 
+    /** Hermes 0.22.7 and newer: every session edit, fenced by revision. Replaces compress and branch. */
+    const val SESSION_MUTATE = "session.mutate"
+
+    /** Hermes 0.22.7 and newer: replaces the [SESSION_USAGE] request (the event of that name stays). */
+    const val SESSION_STATS = "session.stats"
+
     /** Replay recorded events newer than client's last-seen seq for a session. */
     const val SESSION_EVENTS_SINCE = "session.events.since"
 

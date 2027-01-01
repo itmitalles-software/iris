@@ -11,6 +11,8 @@ other change. The entries below keep the names used at the time.
 
 - Text typed into a new, empty chat is back after every app start. After some starts the field
   stayed empty, although the text was still stored (#224).
+- `/compress` and `/branch` work with Hermes 1.0, and the "compressed" badge counts again (#222).
+  `/compress --preview` shows the report, and compressing during a reply says what to do.
 
 ## 0.3.1 — 2026-12-31
 
