@@ -50,6 +50,8 @@ burying them in dated log entries.
   and centred over the info column, and one saturated palette (`iris`) for
   rainbow, wordmark, interface and code highlighting (strings orange, numbers
   yellow, keywords blue, comments green). Files: `integrations/hermes-tui/`.
+- **Go for v0.3.2** (2027-01-01, owner, in the session): the draft fix (#224) and the Hermes 1.0
+  compatibility (#222).
 - **Go for v0.3.1** (2026-12-31, owner, in the session): only the start screen fix (#228).
 - **One Iris per screen** (2026-12-31, owner on the start screen: "nie 2 logos/ iris auf einem
   screen"): never two logos, or the logo next to an illustration of Iris, on one screen. The start

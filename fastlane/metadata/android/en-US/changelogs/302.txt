@@ -1,0 +1,3 @@
+- Text typed into a new chat is back after every app start.
+- /compress, /branch and the "compressed" badge work with Hermes 1.0.
+- Compressing during a reply now says what to do.
