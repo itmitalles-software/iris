@@ -1,13 +1,19 @@
 package io.wutz.apollo.ui.chat.components
 
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import io.wutz.apollo.theme.HermesControlTheme
 import io.wutz.apollo.ui.chat.ContextBreakdown
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -106,5 +112,34 @@ class ContextUsageComponentsTest {
         composeTestRule
             .onNodeWithText("0% of context window used")
             .assertDoesNotExist()
+    }
+
+    @Test
+    fun chip_inRtlLayout_keepsUsedBeforeFullOrder() {
+        val label = "60 / 64k context"
+        composeTestRule.setContent {
+            HermesControlTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    ContextUsageChip(
+                        usedTokens = 60L,
+                        fullTokens = 64_000L,
+                    )
+                }
+            }
+        }
+
+        val node = composeTestRule.onNodeWithText(label).assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        val gotLayout =
+            node
+                .fetchSemanticsNode()
+                .config[SemanticsActions.GetTextLayoutResult]
+                .action
+                ?.invoke(layouts)
+        assertTrue("Expected TextLayoutResult for '$label'", gotLayout == true && layouts.isNotEmpty())
+        val layout = layouts.first()
+        val usedLeft = layout.getBoundingBox(0).left
+        val fullLeft = layout.getBoundingBox(label.indexOf("64k")).left
+        assertTrue("Expected '$label' to render used ($usedLeft) left of full ($fullLeft)", usedLeft < fullLeft)
     }
 }
