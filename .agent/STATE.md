@@ -1,6 +1,6 @@
 # Iris (formerly Apollo) — verified state
 
-_Last updated: 2026-12-31 (v0.3.1 released from 70ffe584, start screen fix #228; refactor branches parked locally; handover #180)_
+_Last updated: 2027-01-01 (v0.3.1 released; #224 and #222 fixed on main, not released yet; refactor branches parked locally; handover #180)_
 
 Owner decisions are in `DECISIONS.md`; open work is in GitHub Issues
 (#4 real-phone check, #28 credential recovery after a device transfer, and
@@ -328,5 +328,11 @@ and `~/reviews/iris-merge-prs-20261226/`):
   context polls no longer raise the error banner on Hermes 1.0. The in-place upgrade from v0.2.0 to
   an R8 build works on the emulator; the open rest is in #30.
 - **Hermes compatibility:** `rollback.restore` overwrites the user's own edits up to Hermes 0.22.0;
-  newer versions keep them but delete files the agent created. Hermes 1.0 rejects the old methods
-  for compress, branch and usage (#222).
+  newer versions keep them but delete files the agent created. Hermes 0.22.7 and newer reject the old
+  methods for compress, branch and usage; Iris asks with the old method first and falls back to
+  `session.mutate` and `session.stats` (#222, PR #232). Checked on an emulator against isolated Hermes
+  1.0.8 and 0.21.6; a sudo prompt, Hermes 1.1 and a phone were not checked. With a branch title that is
+  already in use, 1.0.8 answers "internal error".
+- **A fallback after an "unknown method" answer** must keep that answer away from the shared error
+  banner: `ChatWsEventReducer` shows every `RpcError` before the view model handles it, and the banner
+  outlives a session switch. Use a quiet caller, or stop the event as `isUnknownBranchWhole` does.
