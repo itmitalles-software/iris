@@ -1,6 +1,6 @@
 # Iris (formerly Apollo) — verified state
 
-_Last updated: 2027-01-01 (v0.3.1 released; #224 and #222 fixed on main, not released yet; refactor branches parked locally; handover #180)_
+_Last updated: 2027-01-01 (v0.3.2 released from b80b19b5 with #224 and #222; refactor branches parked locally; handover #180)_
 
 Owner decisions are in `DECISIONS.md`; open work is in GitHub Issues
 (#4 real-phone check, #28 credential recovery after a device transfer, and
@@ -38,7 +38,11 @@ the real `ApiClient`).
 
 ## Releases
 
-- Latest: v0.3.1 (versionCode 301), released 2026-12-31 from `70ffe584`: only the start screen fix
+- Latest: v0.3.2 (versionCode 302), released 2027-01-01 from `b80b19b5`: the draft fix (#224) and the
+  Hermes 1.0 compatibility (#222). Checksum, signer and attestation verified; the upgrade from the
+  published v0.3.1 keeps the sign-in and the sessions, and an unsent draft is back on 3 of 3 starts
+  (emulator, API 37, Hermes 0.21.6). Not tested on a phone.
+- v0.3.1 (versionCode 301), released 2026-12-31 from `70ffe584`: only the start screen fix
   (#228). Checksum, signer and attestation verified; the upgrade from the published v0.3.0 keeps the
   sign-in and the sessions on an emulator (API 37). Not tested on a phone.
 - v0.3.0 (versionCode 300), released 2026-12-31 from `d63cdf3e`. Checksum, signer and
