@@ -1,0 +1,3 @@
+- In einem neuen Chat getippter Text ist nach jedem App-Start wieder da.
+- /compress, /branch und die Anzeige „komprimiert“ funktionieren mit Hermes 1.0.
+- Beim Komprimieren während einer Antwort sagt Iris jetzt, was zu tun ist.
