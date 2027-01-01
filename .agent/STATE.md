@@ -1,6 +1,6 @@
 # Iris (formerly Apollo) — verified state
 
-_Last updated: 2027-01-01 (v0.3.2 released from b80b19b5 with #224 and #222; refactor branches parked locally; handover #180)_
+_Last updated: 2027-01-01 (v0.3.2 released from b80b19b5; refactor PRs #236 and #237 merged onto main; handover #180)_
 
 Owner decisions are in `DECISIONS.md`; open work is in GitHub Issues
 (#4 real-phone check, #28 credential recovery after a device transfer, and
@@ -312,12 +312,27 @@ and `~/reviews/iris-merge-prs-20261226/`):
     in `docs/FDROID.md`. GitHub Actions **5/5 green** (docs-only, 6 code jobs skipped).
 - **GitHub hygiene:** created missing `dependencies` label (referenced by `.github/dependabot.yml`
   and PR `#116`).
-- **Parked locally (NOT pushed; `#178` is done, so they can be rebased onto main now):**
-  - `refactor/ws-stage3b-and-chat-phase2` @ `b83798f0` (`#32` stage 3b, `#31` phase 2, `#60`
-    `ChatViewModelSendTest` split into 4 files / 92 tests): `worker` `./gradlew gate` 450/4,501.
-  - `refactor/full-codebase-pass-65` @ `cde56ba3` (`#65` full pass; commit 1 `8abe8589` compiles
-    standalone; `ChatScreen.kt` untouched): `worker` `./gradlew gate` 446/4,494, `apollo_api37`
-    44/44.
+- **Refactor branches merged into `main` on 2027-01-01 (head `84dd84f4`, both with green CI Summary + CodeQL; local backup tags `backup/refactor-*-20270101` kept):**
+  - **PR #236** (`3e085bb3`, part of `#65`): steps 4a (`UiText` → `util/UiText.kt`), 4c (`data → ui` and
+    `util → ui` cleared to 0 imports, `app/schemas/` untouched), 7 (`MutableStateFlow.clearToast`/`showToast`,
+    26 standard `clearToast()` bodies folded incl. `GitReviewViewModel`), 9 (`BotFormFields`,
+    `ChatStatusOverlay`), 10 partial (`ProfilesScreen`, `KanbanCreateTaskDialog`, `ComposerToolbar`;
+    `ChatScreen.kt` untouched), and 12 (`ServerStoreSerializer` on `SharedJson.ignoreUnknownKeys`).
+    Verified: local `assembleDebug` + `apollo_api37` cold-launch smoke check (screenshot on
+    `pr-assets-236-refactor-65` @ `ca5047b2`), GitHub Actions **13/13 green**.
+  - **PR #237** (`84dd84f4`, part of `#31`, `#32`, `#60`): `#32` stage 3b (`ConnectionRpcCaller`,
+    `ConnectionRpcSender`, injectable `TimeoutHermesRpcCaller`, remaining UI callers wired, `0`
+    `mockkObject(HermesWsClient)` remaining across `app/src/test/`; PR #219/#220/#223/#232 delegate
+    designs preserved, `contextUsageDelegate` and `branchWithoutBranchWhole` wired quiet), `#31` phase 2
+    (`ChatSendPipeline` + `ChatHistoryCoordinator`, `ChatViewModel.kt` 6,596 → 4,143 lines), and `#60`
+    (`ChatViewModelSendTest` split into 4 files / 92 tests). All PR #150/#158/#231/#232 behavior and tests
+    preserved. Verified: GitHub Actions **13/13 green**; live emulator check on `apollo_api37` (API 37,
+    isolated Hermes v0.21.6 with OpenAI-compatible stub model; screenshots on
+    `pr-assets-ws-stage3b-chat-phase2` @ `d5e437fc`): dashboard sign-in, 3 sends + replies (`Accepted by
+    server`), `/compress` (no crash/spinner/banner; 0.21.6 reported no reduction for 6 short messages),
+    `/branch refactor-check` (`Session branched`, 3 turns preserved, no error banner), unsent new-chat
+    draft back on **2/2** force-stop/relaunch cycles, empty crash log. Not tested: physical phone, live
+    Hermes 1.0 server (Hermes 1.0 fallback paths covered by unit tests).
 - **Unchanged holds / unverified gates** (#56, #178 and #197 are done since 2026-12-31): `#116` (Kotlin 2.5.0 / CodeQL `v4.39.7`), `#34` (cross-host `fdroid build` +
   `diffoscope`, signature decision, external `fdroiddata` MR), and physical-phone / live-server
   checks (`#177`, `#193`, `#57`, `#4`, `#29` Doze/battery, `#30` in-place upgrade from a previously
