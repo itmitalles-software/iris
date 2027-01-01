@@ -1,6 +1,6 @@
 # Iris (formerly Apollo) — verified state
 
-_Last updated: 2027-01-01 (v0.3.2 released from b80b19b5; refactor PRs #236 and #237 merged onto main; handover #180)_
+_Last updated: 2027-01-01 (v0.3.2 released from b80b19b5; PRs #236-#240 merged onto main @ 4c685a32; #31, #32, #60 closed; 10 open issues; no new release tag; handover #180)_
 
 Owner decisions are in `DECISIONS.md`; open work is in GitHub Issues
 (#4 real-phone check, #28 credential recovery after a device transfer, and
@@ -333,10 +333,15 @@ and `~/reviews/iris-merge-prs-20261226/`):
     `/branch refactor-check` (`Session branched`, 3 turns preserved, no error banner), unsent new-chat
     draft back on **2/2** force-stop/relaunch cycles, empty crash log. Not tested: physical phone, live
     Hermes 1.0 server (Hermes 1.0 fallback paths covered by unit tests).
-- **Unchanged holds / unverified gates** (#56, #178 and #197 are done since 2026-12-31): `#116` (Kotlin 2.5.0 / CodeQL `v4.39.7`), `#34` (cross-host `fdroid build` +
+- **Follow-up hygiene & `#205` verification merged into `main` on 2027-01-01 (head `4c685a32`, no new version/tag cut):**
+  - **Issue `#31` closed** (`ChatViewModel.handleRpcResult` verified already split into a compact per-method dispatcher alongside `ChatSessionContext`, `ChatHistoryPager`, `ChatSendPipeline`, and `ChatHistoryCoordinator`).
+  - **PR #239** (`da1d98af`, **closed `#60`**): verified `NetworkMonitorTest` passes standalone and eliminated remaining `Thread.sleep` calls in `HermesWsClientTest.kt` and `VoiceSocketSessionTest.kt` (only intentional stalled-driver mock in `MicCaptureTeardownTest.kt` remains). GitHub Actions **13/13 green**.
+  - **PR #240** (`4c685a32`, part of `#205`): fixed two Arabic RTL UI bugs caught on `apollo_api37` (`ComposerToolbar.kt` LTR model scroll/viewport clip, `ContextUsageChip.kt` `TextDirection.Content` bidi order; before/after + narrow screenshots on `pr-assets-205-verification` @ `739c2fd8`) and added/extended targeted `androidTest` coverage. Verified: **9/9 instrumented classes (46/46 tests)** passed on `apollo_api37` (incl. `ComposerInteractionTest`, `ContextUsageComponentsTest`, `ModelPillNarrowWidthTest`, `MediaViewerDeviceTest`, `CodeBlockDirectionTest`, `VoiceNoteGestureTest`, `AudioTrack22kHzDeviceTest`, `NotificationReplyUncertainDeviceTest`, `SentFileProviderDeviceTest`), live `apollo_api37` vs isolated Hermes v0.21.6 (320 dp narrow phone, Arabic RTL code block + composer + context meter, Skills screen, System backup Create → Download → Pick → Confirm → Restore — minor picker display quirk: showed document ID `msf:25` instead of filename), zero crashes, GitHub Actions **13/13 green**.
+- **Unchanged holds / unverified gates** (#31, #32, #56, #60, #178 and #197 are done; 10 open issues remain: `#4`, `#29`, `#30`, `#34`, `#57`, `#65`, `#177`, `#180`, `#193`, `#205`): `#116` (Kotlin 2.5.0 / CodeQL `v4.39.7`), `#34` (cross-host `fdroid build` +
   `diffoscope`, signature decision, external `fdroiddata` MR), and physical-phone / live-server
   checks (`#177`, `#193`, `#57`, `#4`, `#29` Doze/battery, `#30` in-place upgrade from a previously
-  installed APK, `#205` multi-provider login and compute-host `pending` `/compress`).
+  installed APK, `#205` group chats desktop lease/running desktop, EN/DE-only strings, real Nous
+  billing cancel/resume, unacked push notification reply, external-app intent, live hub skill uninstall).
 
 ## Live check of the held-back PRs, 2026-12-26
 
