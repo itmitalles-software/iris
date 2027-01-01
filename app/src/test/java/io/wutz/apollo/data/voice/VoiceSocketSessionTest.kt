@@ -5,8 +5,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.WebSocket
@@ -38,12 +40,13 @@ class VoiceSocketSessionTest {
      * Polls until [condition] holds or [timeoutMs] has passed. A fixed sleep before a positive assertion fails on a
      * loaded runner; callers assert the condition afterwards, so a timeout still fails the test.
      */
-    private fun awaitTrue(
+    private suspend fun awaitTrue(
         timeoutMs: Long = 5_000,
         condition: () -> Boolean,
     ) {
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
-        while (!condition() && System.nanoTime() < deadline) Thread.sleep(10)
+        withTimeout(timeoutMs) {
+            while (!condition()) delay(10)
+        }
     }
 
     @Before
@@ -151,6 +154,7 @@ class VoiceSocketSessionTest {
 
     @Test
     fun `speak stream reports the server's fallback verdict`() {
+        val closed = CountDownLatch(1)
         server.enqueue(
             MockResponse().withClosingWebSocketUpgrade(
                 object : WebSocketListener() {
@@ -163,6 +167,14 @@ class VoiceSocketSessionTest {
                             webSocket.close(1000, null)
                         }
                     }
+
+                    override fun onClosed(
+                        webSocket: WebSocket,
+                        code: Int,
+                        reason: String,
+                    ) {
+                        closed.countDown()
+                    }
                 },
             ),
         )
@@ -173,7 +185,7 @@ class VoiceSocketSessionTest {
         session.finish()
 
         assertTrue(callbacks.terminal.await(5, TimeUnit.SECONDS))
-        Thread.sleep(200)
+        assertTrue(closed.await(5, TimeUnit.SECONDS))
         assertEquals(listOf("fallback"), callbacks.events.toList())
     }
 
@@ -198,7 +210,16 @@ class VoiceSocketSessionTest {
                         code: Int,
                         reason: String,
                     ) {
+                        webSocket.send("""{"type":"format","sample_rate":16000,"channels":1}""")
+                        webSocket.send(byteArrayOf(1, 2).toByteString())
                         webSocket.close(1000, null)
+                    }
+
+                    override fun onClosed(
+                        webSocket: WebSocket,
+                        code: Int,
+                        reason: String,
+                    ) {
                         closed.countDown()
                     }
                 },
@@ -213,7 +234,6 @@ class VoiceSocketSessionTest {
 
         assertTrue(closed.await(5, TimeUnit.SECONDS))
         assertEquals(SpeakStreamProtocol.stopFrame(), received.last())
-        Thread.sleep(200)
         assertTrue(callbacks.events.isEmpty())
     }
 
@@ -316,10 +336,22 @@ class VoiceSocketSessionTest {
     @Test
     fun `transcribe stream times out to null`() =
         runBlocking {
-            server.enqueue(MockResponse().withClosingWebSocketUpgrade(ClosingListener()))
+            val opened = CountDownLatch(1)
+            server.enqueue(
+                MockResponse().withClosingWebSocketUpgrade(
+                    object : ClosingListener() {
+                        override fun onOpen(
+                            webSocket: WebSocket,
+                            response: okhttp3.Response,
+                        ) {
+                            opened.countDown()
+                        }
+                    },
+                ),
+            )
             val session = TranscribeStreamSession(scope, 16_000, {}, opener)
             session.open()
-            Thread.sleep(300)
+            assertTrue(opened.await(5, TimeUnit.SECONDS))
             assertNull(session.finish(300))
             // A slow or dropped socket is not a refusal: the next utterance tries live STT again.
             assertFalse(session.wasRejected)

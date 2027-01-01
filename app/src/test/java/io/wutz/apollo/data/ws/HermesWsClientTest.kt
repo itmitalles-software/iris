@@ -827,11 +827,8 @@ class HermesWsClientTest {
             mockWebServer.enqueue(MockResponse().withClosingWebSocketUpgrade(object : WebSocketListener() {}))
             val disconnectedGeneration = client.transport.connectionGenerationForTest.get()
             val replacementConnect = thread { client.connect() }
-            val generationDeadline = System.currentTimeMillis() + 5_000
-            while (client.transport.connectionGenerationForTest.get() == disconnectedGeneration &&
-                System.currentTimeMillis() < generationDeadline
-            ) {
-                Thread.sleep(10)
+            withTimeout(5_000) {
+                client.connectionStatus.first { it == ConnectionStatus.CONNECTED }
             }
             assertTrue(client.transport.connectionGenerationForTest.get() > disconnectedGeneration)
             val currentGeneration = client.transport.connectionGenerationForTest.get()
@@ -839,9 +836,6 @@ class HermesWsClientTest {
             releaseRefresh.countDown()
             staleConnect.join(5_000)
             replacementConnect.join(5_000)
-            withTimeout(5_000) {
-                client.connectionStatus.first { it == ConnectionStatus.CONNECTED }
-            }
 
             assertFalse(staleConnect.isAlive)
             assertFalse(replacementConnect.isAlive)
@@ -1342,13 +1336,12 @@ class HermesWsClientTest {
 
         try {
             // After connect(), status stays CONNECTING until the server answers the upgrade
-            var status: ConnectionStatus
-            val deadline = System.currentTimeMillis() + 2000
-            do {
-                status = client.connectionStatus.value
-                if (status == ConnectionStatus.CONNECTING) break
-                Thread.sleep(10)
-            } while (System.currentTimeMillis() < deadline)
+            val status =
+                runBlocking {
+                    withTimeout(2_000) {
+                        client.connectionStatus.first { it == ConnectionStatus.CONNECTING }
+                    }
+                }
             assertEquals(ConnectionStatus.CONNECTING, status)
         } finally {
             upgradeGate.countDown()
